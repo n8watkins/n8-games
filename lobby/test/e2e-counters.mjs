@@ -139,6 +139,8 @@ function pageHelpers() {
   window.__paths = {};
   // When this page heard its move key come up (its own clock): a charge let go (its own dash starts then).
   addEventListener("keyup", (e) => e.code === "KeyX" && (window.__keyUpAt = performance.now()), true);
+  // And down: a plain kick of its own is drawn from then (scene.js, onBump), not from the room's answer.
+  addEventListener("keydown", (e) => e.code === "KeyX" && !e.repeat && (window.__keyDownAt = performance.now()), true);
   window.__afterDraw = new Set();
   const patch = () => {
     const view = globalThis.__partyRoom?.view;
@@ -293,12 +295,19 @@ try {
      * A move the room says in two words (a tug of war: one from each robot, with the piece's same
      * `rev`) is drawn from the first of them (main.js), so it is timed from the first: on a busy
      * machine the second can reach the page a good while later.
+     * `ownKick`: what Pat's plain kick sets going, which his own page draws from when his key went
+     * down, up to IMPACT_MS before the room's answer (scene.js and room3d.js, onBump), so on his
+     * page it is timed from there.
      */
-    async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`) {
+    async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`, { ownKick = false } = {}) {
       const heard = await heardOn(page, test);
       const last = heard.at(-1);
       const first = last?.rev === undefined || last.to === undefined ? last : heard.find((m) => m.to === last.to && m.rev === last.rev);
-      const at = first?.at ?? null;
+      let at = first?.at ?? null;
+      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P && first.c === undefined) {
+        const down = await page.evaluate(() => window.__keyDownAt ?? null);
+        if (down !== null && at - down < 600) at = Math.max(down, at - IMPACT_MS);
+      }
       if (at === null) return { ok: false, story: "the page never heard it" };
       const path = await pathOf(page, s);
       const frames = path.filter((f) => f.t >= at + fromMs && f.t <= at + toMs);
@@ -863,8 +872,8 @@ try {
     await sleep(1300);
     for (const [name, page] of pages) {
       // Standing until Bo reaches her, then over.
-      const before = await drewDuring(page, A, (m) => m.t === "b" && m.dm, 0, (domino?.dm?.at ?? 0) - 30, (f) => !tipped(f), (f) => `${Math.round(f.tilt)}`);
-      const after_ = await drewDuring(page, A, (m) => m.t === "b" && m.dm, (domino?.dm?.at ?? 0) + 150, (domino?.dm?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
+      const before = await drewDuring(page, A, (m) => m.t === "b" && m.dm, 0, (domino?.dm?.at ?? 0) - 30, (f) => !tipped(f), (f) => `${Math.round(f.tilt)}`, { ownKick: true });
+      const after_ = await drewDuring(page, A, (m) => m.t === "b" && m.dm, (domino?.dm?.at ?? 0) + 150, (domino?.dm?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`, { ownKick: true });
       seen(domino?.dm ? (before.ok === false ? false : after_.ok) : false, `${look}: ${name} draws Ada standing until Bo reaches her, then knocked over (${calm(name) ? "less motion; " : ""}before: ${before.story}; after: ${after_.story})`);
     }
 
