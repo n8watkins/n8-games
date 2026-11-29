@@ -688,36 +688,45 @@ try {
       const taken = stolen ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the page never heard it" };
       seen(stolen ? taken.ok : notLate ? false : null, `${look}: ${name} draws Bo taken over to Cy, at ${stolen?.x} (${calm(name) ? "less motion; " : ""}${taken.story})`);
     }
-    await rested(A, B, C);
     // Ada and Cy the same way from Bo, throwing together: their tips reach him at once.
-    await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 440, -1]);
-    await sleep(400);
-    await watchAll([B], 3000);
-    mark = ada.seen.length;
-    // Each hook is bracketed by a ping on its own socket: the room's clock at each, whatever this
-    // process did in between (see roomClock).
-    const sentAt = [roomClock(ada)];
-    ada.send({ t: "hook" });
-    sentAt.push(roomClock(ada), roomClock(cy));
-    cy.send({ t: "hook" });
-    sentAt.push(roomClock(cy));
-    const [adaBefore, adaAfter, cyBefore, cyAfter] = await Promise.all(sentAt);
-    // Each hook is known only to lie between the pings around it, and on a busy machine those can
-    // be far apart. The tug is judged only when even the furthest apart the pings allow is within a
-    // tug's window: hooks that may have been handled further apart were perhaps not thrown at once,
-    // however they were sent, and are no tug of war to judge (the draws are not seen either).
-    const clocked = ![adaBefore, adaAfter, cyBefore, cyAfter].includes(null);
-    const least = clocked ? Math.max(0, cyBefore - adaAfter, adaBefore - cyAfter) : 0;
-    const most = clocked ? Math.max(cyAfter - adaBefore, adaAfter - cyBefore) : 0;
-    const apart = least === most ? `${least}` : `${least} to ${most}`;
-    const atOnce = most < TUG_MS - 30;
-    const tug = await after((m) => m.t === "hk" && m.o === "tug", 3000, mark);
-    // (Each robot's word on it comes in the same wake-up of the room.)
-    await sleep(300);
+    // Each hook is known only to lie between the pings around it on its own socket (see roomClock),
+    // and on a busy machine those can be far apart. The tug is judged only when even the furthest
+    // apart the pings allow is within a tug's window: hooks that may have been handled further apart
+    // were perhaps not thrown at once, however they were sent, so they prove nothing either way and
+    // the throw is made again (up to three times; after that it is not seen, which fails the run).
+    let tug = null;
+    let tugged = false;
+    let atOnce = false;
+    let tugSaid = "";
+    for (let attempt = 1; attempt <= 3 && !(tugged || atOnce); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the tug of war again: ${tugSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B, C);
+      await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 440, -1]);
+      await sleep(400);
+      await watchAll([B], 3000);
+      mark = ada.seen.length;
+      // Both pings first, then both hooks back to back, then both pings again: nothing of this
+      // process between the two hooks.
+      const before = [roomClock(ada), roomClock(cy)];
+      ada.send({ t: "hook" });
+      cy.send({ t: "hook" });
+      const [adaBefore, cyBefore, adaAfter, cyAfter] = await Promise.all([...before, roomClock(ada), roomClock(cy)]);
+      const clocked = ![adaBefore, adaAfter, cyBefore, cyAfter].includes(null);
+      const least = clocked ? Math.max(0, cyBefore - adaAfter, adaBefore - cyAfter) : 0;
+      const most = clocked ? Math.max(cyAfter - adaBefore, adaAfter - cyBefore) : 0;
+      const apart = least === most ? `${least}` : `${least} to ${most}`;
+      atOnce = most < TUG_MS - 30;
+      tug = await after((m) => m.t === "hk" && m.o === "tug", 3000, mark);
+      // (Each robot's word on it comes in the same wake-up of the room.)
+      await sleep(300);
+      const both = ada.seen.slice(mark).filter((m) => m.t === "hk" && m.o === "tug");
+      tugged = !!tug && both.length === 2 && both.every((m) => m.to === B && m.x === tug.x) && new Set(both.map((m) => m.s)).size === 2;
+      tugSaid = `Ada and Cy hook Bo at once: a tug of war, and Bo stays where he is (${JSON.stringify(both.map((m) => ({ s: m.s, to: m.to, x: m.x })))}; the room handled the hooks ${apart} ms apart, a tug's window is ${TUG_MS}; the room said ${saidSince(mark)}; at ${JSON.stringify((await where()).map((m) => m && Math.round(m.x)))}; throw ${attempt})`;
+    }
     await counterShot("tug-of-war");
-    const both = ada.seen.slice(mark).filter((m) => m.t === "hk" && m.o === "tug");
-    const tugged = !!tug && both.length === 2 && both.every((m) => m.to === B && m.x === tug.x) && new Set(both.map((m) => m.s)).size === 2;
-    const tugSaid = `Ada and Cy hook Bo at once: a tug of war, and Bo stays where he is (${JSON.stringify(both.map((m) => ({ s: m.s, to: m.to, x: m.x })))}; the room handled the hooks ${apart} ms apart, a tug's window is ${TUG_MS}; the room said ${saidSince(mark)}; at ${JSON.stringify((await where()).map((m) => m && Math.round(m.x)))})`;
     if (tugged || atOnce) check(tugged, tugSaid);
     else seen(null, tugSaid, "the room may have handled the two hooks too far apart for a tug of war");
     await sleep(1200);
