@@ -290,9 +290,15 @@ try {
      * What a page drew of seat `s` from `fromMs` to `toMs` after it heard the message `test`
      * picks (its last one): ok when every frame in that stretch passes `shows`, null when none fell
      * in it, false when one did not (or the page never heard it). `story` says which.
+     * A move the room says in two words (a tug of war: one from each robot, with the piece's same
+     * `rev`) is drawn from the first of them (main.js), so it is timed from the first: on a busy
+     * machine the second can reach the page a good while later.
      */
     async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`) {
-      const at = (await heardOn(page, test)).at(-1)?.at ?? null;
+      const heard = await heardOn(page, test);
+      const last = heard.at(-1);
+      const first = last?.rev === undefined || last.to === undefined ? last : heard.find((m) => m.to === last.to && m.rev === last.rev);
+      const at = first?.at ?? null;
       if (at === null) return { ok: false, story: "the page never heard it" };
       const path = await pathOf(page, s);
       const frames = path.filter((f) => f.t >= at + fromMs && f.t <= at + toMs);
@@ -349,7 +355,11 @@ try {
       const heardKc = (await heardOn(page, (m) => m.t === "kc")).at(-1)?.at ?? null;
       const heardB = (await heardOn(page, (m) => m.t === "b" && m.c !== undefined)).at(-1)?.at ?? null;
       const path = await pathOf(page, P);
-      const holding = heardKc === null || heardB === null ? [] : path.filter((f) => f.t > heardKc + 220 && f.t < heardB - 20);
+      // Until the release: the room's word of it on another page; on Pat's own, his key coming up,
+      // which his page acts on at once, however late the room's word reaches it on a busy machine.
+      const keyUp = page === pat ? await page.evaluate(() => window.__keyUpAt ?? null) : null;
+      const letGo = heardB === null ? null : Math.min(heardB, keyUp ?? Infinity);
+      const holding = heardKc === null || letGo === null ? [] : path.filter((f) => f.t > heardKc + 220 && f.t < letGo - 20);
       seen(heardKc === null || heardB === null ? false : holding.length === 0 ? null : holding.every((f) => f.charge > 0 && f.charging), `${look}: ${name} draws Pat wound up and glowing while he holds (${calm(name) ? "less motion; " : ""}${holding.length} frames: ${holding.map((f) => `${Math.round(f.t - heardKc)}ms:${f.charge}`).join(", ")})`);
       // The dash: from where he stood to where the room put him, within the kick's wind-up: from
       // the room's word on another page, from the release on Pat's own (it dashes at once).
@@ -648,18 +658,22 @@ try {
     await sleep(250);
     const cyThrown = roomClock(cy);
     cy.send({ t: "hook" });
+    const cyThrownAfter = roomClock(cy);
     // Ada's pull takes Bo off his feet from 283 ms (her tip) and 100 ms (the room's allowance) after
     // her throw, for PULL_MS, and Cy's tip needs 240 ms to reach him: a throw later than 360 ms after
-    // Ada's found Bo already set down, and was no steal to judge.
-    const [adaAt, , cyAt] = await Promise.all([adaThrown, adaThrownAfter, cyThrown]);
-    const lateBy = adaAt === null || cyAt === null ? 0 : cyAt - adaAt;
-    const notLate = lateBy <= 360;
+    // Ada's found Bo already set down, and one within 60 ms of hers reached him before her pull did.
+    // Each hook is known only to lie between the pings around it, and on a busy machine those can
+    // be far apart: the steal is judged only when every moment the pings allow is a steal's.
+    const [adaAt, adaAtLatest, cyAt, cyAtLatest] = await Promise.all([adaThrown, adaThrownAfter, cyThrown, cyThrownAfter]);
+    const known = ![adaAt, adaAtLatest, cyAt, cyAtLatest].includes(null);
+    const lateBy = known ? `${cyAt - adaAtLatest} to ${cyAtLatest - adaAt}` : "an unknown time";
+    const notLate = !known || (cyAt - adaAtLatest >= 60 && cyAtLatest - adaAt <= 360);
     const stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
     await counterShot("steal");
     const stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
     const stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's)`;
     if (stealRight || notLate) check(stealRight, stealSaid);
-    else seen(null, stealSaid, "the room had Cy's hook too long after Ada's, with Bo set down already");
+    else seen(null, stealSaid, "the room may have had Cy's hook too soon or too long after Ada's for a steal");
     await sleep(1600);
     for (const [name, page] of pages) {
       const taken = stolen ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the page never heard it" };
@@ -679,11 +693,15 @@ try {
     cy.send({ t: "hook" });
     sentAt.push(roomClock(cy));
     const [adaBefore, adaAfter, cyBefore, cyAfter] = await Promise.all(sentAt);
-    // The least the room's own clock puts the two hooks apart. Hooks the room handled further apart
-    // than a tug's window were not thrown at once, however they were sent: that is no tug of war to
-    // judge (the draws are not seen), not a tug that failed.
-    const apart = [adaBefore, adaAfter, cyBefore, cyAfter].includes(null) ? 0 : Math.max(0, cyBefore - adaAfter, adaBefore - cyAfter);
-    const atOnce = apart < TUG_MS - 30;
+    // Each hook is known only to lie between the pings around it, and on a busy machine those can
+    // be far apart. The tug is judged only when even the furthest apart the pings allow is within a
+    // tug's window: hooks that may have been handled further apart were perhaps not thrown at once,
+    // however they were sent, and are no tug of war to judge (the draws are not seen either).
+    const clocked = ![adaBefore, adaAfter, cyBefore, cyAfter].includes(null);
+    const least = clocked ? Math.max(0, cyBefore - adaAfter, adaBefore - cyAfter) : 0;
+    const most = clocked ? Math.max(cyAfter - adaBefore, adaAfter - cyBefore) : 0;
+    const apart = least === most ? `${least}` : `${least} to ${most}`;
+    const atOnce = most < TUG_MS - 30;
     const tug = await after((m) => m.t === "hk" && m.o === "tug", 3000, mark);
     // (Each robot's word on it comes in the same wake-up of the room.)
     await sleep(300);
@@ -692,7 +710,7 @@ try {
     const tugged = !!tug && both.length === 2 && both.every((m) => m.to === B && m.x === tug.x) && new Set(both.map((m) => m.s)).size === 2;
     const tugSaid = `Ada and Cy hook Bo at once: a tug of war, and Bo stays where he is (${JSON.stringify(both.map((m) => ({ s: m.s, to: m.to, x: m.x })))}; the room handled the hooks ${apart} ms apart, a tug's window is ${TUG_MS}; the room said ${saidSince(mark)}; at ${JSON.stringify((await where()).map((m) => m && Math.round(m.x)))})`;
     if (tugged || atOnce) check(tugged, tugSaid);
-    else seen(null, tugSaid, "the room handled the two hooks too far apart for a tug of war");
+    else seen(null, tugSaid, "the room may have handled the two hooks too far apart for a tug of war");
     await sleep(1200);
     for (const [name, page] of pages) {
       const held = tug ? await drewDuring(page, B, (m) => m.t === "hk" && m.o === "tug", 120, TUG_HOLD_MS - 140, (f) => f.fright === "tug" && f.stretch > 1.15 && Math.abs(f.x - tug.x) <= 6, (f) => `${f.fright}:${f.stretch.toFixed(2)}@${Math.round(f.x)}`) : { ok: false, story: "the page never heard it" };
