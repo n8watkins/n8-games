@@ -68,9 +68,11 @@ try {
     context.on("request", (r) => JOIN_API.test(r.url()) && pinHits.push({ who: name, method: r.method(), page: new URL(r.frame().url()).pathname }));
     return page;
   }
-  /** A still, once the page's entrances (fades, swings: not the floaters' endless drift) have played. */
+  /** Until the page's entrances (fades, swings: not the floaters' endless drift) have played, `ms` at most. */
+  const entered = (page, ms = 2500) => page.evaluate((cap) => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, cap))]), ms).catch(() => null);
+  /** A still, once the page's entrances have played. */
   const shot = async (page, name, opts = {}) => {
-    await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 2500))])).catch(() => null);
+    await entered(page);
     await takeStill(page, { path: `${out}/${name}.png`, ...opts });
   };
   const home = async (page) => {
@@ -82,13 +84,26 @@ try {
   const pinOf = (page) => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)).pin, SESSION);
   const hitsOf = (who) => pinHits.filter((h) => h.who === who);
   async function looksRight(page, label) {
+    // Measured once the view has come in: mid-entrance a 44-pixel button moved by a fraction
+    // measured 43.99 high (on a busy machine its 0.4 s entrance was still playing when it was read).
+    await entered(page, 10000);
     const m = await page.evaluate(() => {
       const small = [];
       for (const el of document.querySelectorAll("button, a, input")) {
         if (el.closest("[hidden], [inert]") || el.classList.contains("detail")) continue;
         // A radio button's target is its whole label.
         const r = (el.matches("input[type=radio], input[type=checkbox]") && el.closest("label")) ? el.closest("label").getBoundingClientRect() : el.getBoundingClientRect();
-        if (r.width && r.height && (r.height < 44 || r.width < 44)) small.push(`${el.className || el.tagName}: ${Math.round(r.width)}x${Math.round(r.height)}`);
+        if (r.width && r.height && (r.height < 44 || r.width < 44)) {
+          // Its size to the hundredth, its own box, and anything drawn moved or scaled around it (an
+          // entrance still playing), so a target a hair short says why.
+          const moved = [];
+          for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+            const s = getComputedStyle(a);
+            const how = [s.transform !== "none" && s.transform, s.scale !== "none" && `scale ${s.scale}`, s.translate !== "none" && `translate ${s.translate}`, a.getAnimations().length && `${a.getAnimations().length} animating`].filter(Boolean);
+            if (how.length) moved.push(`${a.tagName.toLowerCase()}${a.id ? "#" + a.id : a.className ? "." + String(a.className).split(" ")[0] : ""} ${how.join(", ")}`);
+          }
+          small.push(`${el.className || el.tagName}: ${r.width.toFixed(2)}x${r.height.toFixed(2)} (box ${el.offsetWidth}x${el.offsetHeight}${moved.length ? `; ${moved.join("; ")}` : ""})`);
+        }
       }
       return { wide: document.documentElement.scrollWidth > innerWidth, small };
     });
