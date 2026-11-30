@@ -311,6 +311,12 @@ try {
     await link.scrollIntoViewIfNeeded();
     const [res] = await Promise.all([eve.waitForNavigation({ url: (url) => url.pathname + url.search === path }), link.tap()]);
     check(res?.ok() === true, `${id}'s demo opens (${res?.status()})`);
+    if (id === "hot-potato") {
+      // The game reads ?players=1 (games/hot-potato/public/game.js): the demo opens ready to play alone.
+      await eve.waitForSelector("#s-start");
+      const players = (await eve.locator("#s-players").textContent()).trim();
+      check(players === "Players (just you)", `and Hot Potato's demo opens ready to play alone: "${players}"`);
+    }
     await eve.goBack();
     await eve.waitForSelector("body[data-ready]");
     check(new URL(eve.url()).pathname === "/", `and the back button comes home from ${id}`);
