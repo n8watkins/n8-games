@@ -505,24 +505,41 @@ try {
 
   // The safe time itself: knocked by one, she cannot be knocked by the other until she has been up a while.
   // Set out afresh in the middle of the room, so nothing but the safe time decides it.
+  // Each step sends the pieces from where the room has them and waits for its word that they stand
+  // where they were sent. The spam above walks a piece that is on the floor, and the room ignores
+  // that without a word, so a client can be wrong about where it stands; a move worked out from
+  // there is refused, and Bea, left in Vic's way, was once knocked over with her and was then out of
+  // reach of everything after.
+  const gangCode = gang[0].code;
+  const placedBy = async (spots, what) => {
+    let at = (await debug(gangCode)).room.view.members;
+    for (const [c] of spots) [c.x, c.rev] = [Math.round(at[c.seat].x), at[c.seat].rev];
+    for (const [c, x] of spots) c.goto(x);
+    for (let i = 0; i < 40; i++) {
+      at = (await debug(gangCode)).room.view.members;
+      if (spots.every(([c, x]) => Math.abs(at[c.seat].x - x) <= 8 && !(at[c.seat].down > 0))) return true;
+      await sleep(100);
+    }
+    console.log(`  (${what}: not all placed: ${spots.map(([c, x]) => `${c.seat} at ${Math.round(at[c.seat].x)}${at[c.seat].down > 0 ? " down" : ""}, asked ${x}`).join("; ")})`);
+    return false;
+  };
   await sleep(BUMP_COOLDOWN_MS + 200);
-  vic.goto(700);
-  ada.goto(590);
-  bea.goto(1500);
+  await placedBy([[vic, 700], [ada, 590], [bea, 1500]], "set out");
   face(ada, 1);
-  await sleep(300);
+  await sleep(100);
   mark = vic.seen.length;
   ada.send({ t: "b" });
   const first = await vic.wait((m) => m.t === "b" && m.s === 1, 3000, mark);
   check(first.to === 0, "(one player knocks her)");
-  await sleep(STUN_MS + 150); // she is up
-  bea.goto(first.x + 110);
+  // Bea comes up close behind her while she is still down (nobody can knock her then), and kicks once she is up.
+  const beside = await placedBy([[bea, first.x + 110]], "Bea beside her");
   face(bea, -1);
-  await sleep(150);
+  await sleep(Math.max(0, first.at + STUN_MS + 150 - Date.now())); // she is up
   mark = vic.seen.length;
   bea.send({ t: "b" });
   const safe = await vic.wait((m) => m.t === "b" && m.s === 2, 3000, mark);
-  check(safe.to === -1, `${safe.at - first.at} ms after a knock, just up, a second player's bump from ${bea.x - vic.x} units away hits nothing (it hit ${safe.to === -1 ? "nobody" : "seat " + safe.to}): she is safe for ${IMMUNE_MS} ms after getting up`);
+  // Only a miss from beside her, within her safe time, shows the safe time (one from out of reach proves nothing).
+  check(beside && safe.to === -1 && safe.at - first.at < STUN_MS + IMMUNE_MS, `${safe.at - first.at} ms after a knock, just up, a second player's bump from ${bea.x - vic.x} units away hits nothing (it hit ${safe.to === -1 ? "nobody" : "seat " + safe.to}): she is safe for ${IMMUNE_MS} ms after getting up`);
   await sleep(BUMP_COOLDOWN_MS + 100);
   mark = vic.seen.length;
   bea.send({ t: "b" });

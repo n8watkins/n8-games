@@ -4,6 +4,24 @@ import { POSITION_SLACK } from "../shared/world.js";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Where a kick (`b`) put the piece in `seat`, as the room says it, or null when it did not move it:
+ * [x, rev, knocked]. Every piece a kick can move, as the page follows them (lobby/public/main.js):
+ * the one kicked (`to`), one it was thrown into (`dm`, the domino) or a curling stone reached
+ * (`cv`), the stone itself (`cu`), a piece freed from a cut chain (`cut`), and the kicker when it
+ * bounced off a hardened slime (`bo`), was scared off a faded ghost (`sc`) or dashed on a charged
+ * kick (`kx`). A client that missed one keeps an old `rev`, and the room then ignores its moves.
+ */
+export function kickMoved(msg, seat) {
+  if (msg.to === seat) return [msg.x, msg.rev, true];
+  for (const hit of [msg.dm, msg.cv]) if (hit?.to === seat) return [hit.x, hit.rev, true];
+  if (msg.cu?.s === seat) return [msg.cu.x, msg.cu.rev, false];
+  if (msg.cut === seat) return [msg.x, msg.rev, false];
+  if (msg.s === seat && (msg.bo !== undefined || msg.sc !== undefined)) return [msg.x, msg.rev, true];
+  if (msg.s === seat && msg.kx !== undefined) return [msg.kx, msg.kr, false];
+  return null;
+}
+
 /** The room API at `base` ("http://localhost:8791"): {api, call, connect}. */
 export function partyApi(base) {
   const api = base + "/api/lobby";
@@ -96,7 +114,11 @@ export function partyApi(base) {
         if (me && (me.rev !== c.rev || c.x === 0)) placed(me.x, me.rev);
       }
       if (msg.t === "vote" && c.room) c.room.vote = msg.vote;
-      if ((msg.t === "b" && msg.to === c.seat) || msg.t === "fix") placed(msg.x, msg.rev, msg.t === "b");
+      if (msg.t === "fix") placed(msg.x, msg.rev);
+      if (msg.t === "b") {
+        const spot = kickMoved(msg, c.seat);
+        if (spot) placed(...spot);
+      }
       seen.push(msg);
       for (const w of [...waiters]) {
         if (w.test(msg)) {
