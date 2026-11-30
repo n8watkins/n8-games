@@ -1,12 +1,16 @@
-// The front page preview: the games, the props that live around them, and joining a party.
+// The front page preview: the games, the props that live around them, the page coming into
+// view as it scrolls, and joining a party.
 //
-// - Each game's card starts as its poster; where a clip of the game is known (by the game's id),
-//   the poster gives way to the clip, which plays only while the card is on screen.
+// - Each game starts as its poster; where a clip of the game is known (by the game's id), the
+//   poster gives way to the clip, which plays only while it is on screen.
 // - The props. Some drift in the wide margins of a big screen, behind the page. Others perch on
-//   the page itself: the pawn beside the title, a prop on each game's picture, the robot on the
+//   the page itself: the pawn beside the title, a prop on each game's picture, the slime on the
 //   code field. They bob, sway when the page is scrolled, lean toward a mouse that comes near,
-//   hop when tapped near, and now and then one hops and a neighbor answers. A prop is placed only
-//   where it covers no words, field or button, and every move is transform or opacity.
+//   hop when tapped near, pop up when their place comes into view, and now and then one hops and
+//   a neighbor answers. A prop is placed only where it covers no words, field or button (and
+//   only once its part of the page is in), and every move is transform or opacity.
+// - Coming into view: each [data-reveal] part rises (or slides, or stamps, for the stickers) in
+//   the first time it is seen, a few at a time in turn. Never under reduced motion.
 // - Joining with a code. A party has one four-digit code whether it is on the Floor or at the
 //   Table (lobby/shared/mode.js), so one field joins either: the code is looked up, said wrong
 //   here if it matches no party, and the party room's way in takes the player to wherever the
@@ -74,7 +78,7 @@ const PERCHES = [
 
 /** The pawn beside the title: in the free room to the right of the title (and of the line, when they share a row). */
 function heroSpot(plate, s) {
-  const text = $("hero").querySelector(".hero-text").getBoundingClientRect();
+  const text = $("hero").querySelector(".hero-line").getBoundingClientRect();
   const wrap = document.querySelector(".wrap");
   const pad = parseFloat(getComputedStyle(wrap).paddingRight) || 16;
   const right = wrap.getBoundingClientRect().right - pad + scrollX;
@@ -161,6 +165,8 @@ function layout() {
 
   // On the page: only where the prop, with its bob, hop and lean, covers nothing.
   const perchPlan = perches.map((p) => {
+    // Not before its part of the page has come in (it is still moving into place).
+    if (revealOn && p.def.anchor.closest("[data-reveal]:not(.is-in)")) return null;
     const r0 = p.def.anchor.getBoundingClientRect();
     if (!r0.width) return null;
     const r = { left: r0.left + scrollX, right: r0.right + scrollX, top: r0.top + scrollY, bottom: r0.bottom + scrollY };
@@ -180,6 +186,9 @@ function layout() {
 }
 
 function place(p, plan) {
+  // A percher that appears pops up as it does.
+  if (plan && !p.shown && !p.inner && p.placedOnce !== undefined) setTimeout(() => act(p, "pop"), 60);
+  p.placedOnce = true;
   p.shown = !!plan;
   p.el.hidden = !plan;
   if (!plan) {
@@ -311,21 +320,6 @@ function wake() {
     },
     { passive: true },
   );
-  // Each percher pops up the first time its place comes into view.
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const p = perches.find((q) => q.def.anchor === e.target);
-        if (p && !p.popped && p.shown) {
-          p.popped = true;
-          setTimeout(() => act(p, "pop"), 250);
-        }
-      }
-    },
-    { threshold: 0.4 },
-  );
-  for (const p of perches) io.observe(p.def.anchor);
   ambient = setTimeout(chatter, 4000);
   document.addEventListener("visibilitychange", () => {
     clearTimeout(ambient);
@@ -338,6 +332,34 @@ const relayout = () => laid || (laid = requestAnimationFrame(() => ((laid = 0), 
 new ResizeObserver(relayout).observe(document.body);
 document.fonts?.ready.then(relayout);
 addEventListener("load", relayout);
+
+// ---------------------------------------------------------------- coming into view
+
+/** Whether parts of the page wait to come in (never under reduced motion, or without observers). */
+const revealOn = !reduced && "IntersectionObserver" in window;
+function wakeReveals() {
+  if (!revealOn) return;
+  document.documentElement.classList.add("reveal-on");
+  const io = new IntersectionObserver(
+    (entries) => {
+      // The ones that come in together go in turn, a beat apart.
+      entries
+        .filter((e) => e.isIntersecting)
+        .forEach((e, i) => {
+          e.target.style.setProperty("--i", String(i));
+          e.target.classList.add("is-in");
+          io.unobserve(e.target);
+        });
+    },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+  );
+  for (const el of document.querySelectorAll("[data-reveal]")) io.observe(el);
+  // Once a part has settled, the props are placed again: one may now sit on it.
+  document.addEventListener("transitionend", (e) => {
+    if (e.propertyName === "transform" && e.target.matches?.("[data-reveal].is-in")) relayout();
+  });
+}
+wakeReveals();
 
 // ---------------------------------------------------------------- the games' clips
 
@@ -439,14 +461,6 @@ form.addEventListener("submit", async (e) => {
   }
   location.assign(joinPath(code));
 });
-// The chip in the first screen leads to the field, ready to type.
-$("codeChip").addEventListener("click", (e) => {
-  e.preventDefault();
-  form.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
-  field.focus({ preventScroll: true });
-  history.replaceState(null, "", "#join");
-});
-
 wakeDemos();
 wake();
 relayout();

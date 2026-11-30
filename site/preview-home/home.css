@@ -223,8 +223,8 @@ a {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 14px;
-  padding: max(28px, env(safe-area-inset-top, 0px)) 0 24px;
+  gap: 24px;
+  padding: max(28px, env(safe-area-inset-top, 0px)) 0 26px;
 }
 .plate {
   padding: 0.06em 0.32em 0;
@@ -240,37 +240,12 @@ a {
 .plate span {
   color: var(--title-accent);
 }
-.hero-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 10px;
-}
 .hero-line {
   max-width: 28ch;
   font: 700 clamp(19px, 4.6vw, 24px) / 1.3 var(--text);
   text-wrap: balance;
 }
-/* The way to a friend's party, from the first screen: it leads to the code field below. */
-.code-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 16px 4px;
-  border-radius: 999px;
-  border: 2px solid var(--ink);
-  background: var(--plate);
-  color: var(--ink);
-  font: 700 16px/1.1 var(--text);
-  text-decoration: none;
-}
-.code-chip b {
-  font: 800 17px/1 var(--display);
-  color: var(--title-accent);
-}
-/* Wide screens: the name and the line side by side, so the games show in the first screen. */
+/* Wide screens: the name and the line side by side. */
 @media (min-width: 760px) {
   .hero {
     flex-direction: row;
@@ -280,40 +255,20 @@ a {
   .plate {
     font-size: 72px;
   }
-  .hero-text {
-    margin-top: 0;
-  }
 }
-/* A phone held sideways: a smaller name, so the first card starts in view. */
+/* A phone held sideways: a smaller name, so the join field starts in view. */
 @media (max-height: 500px) and (orientation: landscape) {
   .hero {
     flex-direction: row;
     align-items: center;
     gap: 24px;
-    padding-block: 16px 12px;
-  }
-  .hero-text {
-    margin-top: 0;
-    gap: 10px;
+    padding-block: 16px 14px;
   }
   .plate {
     font-size: 44px;
   }
   .hero-line {
     font-size: 18px;
-  }
-}
-
-.enter {
-  animation: rise 0.7s var(--ease-out) both;
-}
-.hero-text.enter {
-  animation-delay: 0.12s;
-}
-@keyframes rise {
-  from {
-    opacity: 0.01;
-    transform: translateY(20px) scale(0.97);
   }
 }
 
@@ -330,6 +285,10 @@ a {
   font: 800 clamp(30px, 8vw, 44px) / 1.08 var(--display);
   rotate: -2deg;
 }
+.sticker-alt {
+  background: var(--apricot);
+  rotate: 2deg;
+}
 @media (max-height: 500px) and (orientation: landscape) {
   .sticker {
     font-size: 28px;
@@ -342,18 +301,12 @@ a {
   padding: 3px 10px 2px;
   border-radius: 999px;
   border: 2px solid var(--ink);
+  background: var(--apricot);
+  color: var(--on-sticker);
   font: 800 12px/1.3 var(--text);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-}
-.chip-solo {
-  background: var(--chip);
-  color: #fff;
-}
-.chip-friends {
-  background: var(--apricot);
-  color: var(--on-sticker);
 }
 .btn {
   display: inline-flex;
@@ -392,143 +345,38 @@ a {
   box-shadow: 0 4px 0 var(--ink);
 }
 
-/* ---------- The games: each card is the game moving, and a way to play it ---------- */
-.grid {
+/* ---------- First: join a party, or start one ---------- */
+.actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 22px;
-  padding: 0;
-  list-style: none;
+  margin-bottom: 44px;
 }
-.game {
+.join,
+.start {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  /* The picture keeps its size; the words take the rest, so Play sits at the foot of every card in a row. */
-  grid-template-rows: auto 1fr;
-  overflow: hidden;
-  border-radius: 22px;
-  border: 3px solid var(--ink);
-  background: var(--card);
-  box-shadow: 0 7px 0 var(--ink);
-}
-/* The demo: a still until the clip is in, then the game playing on its own. */
-.demo {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  background: #10141f;
-  border-bottom: 3px solid var(--ink);
-}
-.demo img,
-.demo video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-/* The clips are recorded on phones held upright or sideways: each crop keeps the play in view. */
-[data-game="hot-potato"] .demo video {
-  object-position: 50% 62%;
-}
-[data-game="paper-masks"] .demo video {
-  object-position: 50% 52%;
-}
-[data-game="who-am-i"] .demo video {
-  object-position: 50% 30%;
-}
-.game-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px 16px 18px;
-}
-.game h3 {
-  font: 800 26px/1.1 var(--display);
-}
-.game p {
-  font-size: 15.5px;
-  line-height: 1.4;
-  color: var(--ink-soft);
-}
-.meta {
-  font: 800 13px/1.3 var(--text);
-}
-.game .btn {
-  margin-top: auto;
-}
-.meta {
-  margin-bottom: 10px;
-}
-
-@media (hover: hover) {
-  .game {
-    transition: translate 0.18s var(--ease-out);
-  }
-  .game:hover {
-    translate: 0 -3px;
-  }
-}
-
-@media (min-width: 640px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-/* Wide: the three you can play alone in a row, the two at the Table under them, wider, so no
-   hole is left in the second row. */
-@media (min-width: 980px) {
-  .grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .game {
-    grid-column: span 2;
-  }
-  .game:nth-child(n + 4) {
-    grid-column: span 3;
-  }
-  /* Played on phones held upright: the picture beside the words, not over them. */
-  .game:nth-child(n + 4) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .game:nth-child(n + 4) .demo {
-    aspect-ratio: auto;
-    min-height: 300px;
-    border-bottom: 0;
-    border-right: 3px solid var(--ink);
-  }
-  /* The picture fills the height the words set; its own shape never stretches the card. */
-  .game:nth-child(n + 4) .demo :is(img, video) {
-    position: absolute;
-    inset: 0;
-  }
-}
-
-/* ---------- Playing together: join with a code, or start a party ---------- */
-.together {
-  margin-top: 44px;
-  scroll-margin-top: 16px;
-}
-.sticker-alt {
-  background: var(--apricot);
-  rotate: 2deg;
-}
-.join {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 10px;
-  max-width: 560px;
   padding: 18px 18px 14px;
   border-radius: 22px;
   border: 3px solid var(--ink);
   background: var(--card);
   box-shadow: 0 7px 0 var(--ink);
-  scroll-margin-top: 16px;
 }
-.join-title {
+/* Its buttons sit at its foot, level with the code field's row when the two are side by side. */
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 22px;
+}
+.join-title,
+.start-title {
   font: 800 30px/1.05 var(--display);
 }
-.join-help {
+.join-help,
+.start-help {
   max-width: 44ch;
   color: var(--ink-soft);
   font-size: 16px;
@@ -594,80 +442,354 @@ a {
 .join.is-found .join-say {
   color: #9debbd;
 }
+.start-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 12px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+@media (min-width: 760px) {
+  .actions {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
 
+/* ---------- The Floor and the Table, each with its games ---------- */
 .places {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 26px;
+  gap: 26px;
+  align-items: start;
 }
 .place {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  padding: 16px;
-  border-radius: 20px;
-  border: 2px solid var(--line);
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 3px solid var(--ink);
   background: var(--plate);
+  box-shadow: 0 7px 0 var(--ink);
 }
 .place-art {
-  width: 56px;
-  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 3px solid var(--ink);
+  background: #10141f;
 }
-.place-text {
+.place-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* The Floor's picture is square: the band with the pieces and the door. */
+  object-position: 50% 88%;
+}
+.place-head {
+  padding: 16px 18px 4px;
+}
+.place-head h2 {
+  font: 800 34px/1.05 var(--display);
+}
+.place-head p {
+  margin-top: 6px;
+  max-width: 46ch;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.place-foot {
+  padding: 4px 18px 22px;
+}
+@media (min-width: 980px) {
+  .places {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .place {
+    display: flex;
+    flex-direction: column;
+  }
+  .place .games {
+    flex: 1;
+  }
+}
+
+/* A game: its clip, and what it is. */
+.games {
+  display: grid;
+  gap: 16px;
+  padding: 14px 18px 18px;
+  list-style: none;
+}
+.game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 18px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+}
+/* The demo: a still until the clip is in, then the game playing on its own. */
+.demo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #10141f;
+  border-bottom: 3px solid var(--ink);
+}
+.demo img,
+.demo video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The clips are recorded on phones held upright or sideways: each crop keeps the play in view. */
+[data-game="hot-potato"] .demo video {
+  object-position: 50% 62%;
+}
+[data-game="paper-masks"] .demo video {
+  object-position: 50% 52%;
+}
+[data-game="who-am-i"] .demo video {
+  object-position: 50% 30%;
+}
+.game-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 5px;
+  padding: 12px 14px 16px;
 }
-.place h3 {
+.game h3 {
   font: 800 24px/1.1 var(--display);
 }
-.place p {
+.game p {
   font-size: 15.5px;
   line-height: 1.4;
   color: var(--ink-soft);
 }
-.place .btn {
+.meta {
+  font: 800 13px/1.3 var(--text);
+}
+.game .btn {
   margin-top: 8px;
 }
-@media (min-width: 640px) {
-  .places {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* A panel wide enough: each game's clip beside its words. */
+@container (min-width: 440px) {
+  .game {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
   }
-}
-@media (min-width: 980px) {
-  .together {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0 28px;
-    align-items: start;
+  .demo {
+    aspect-ratio: auto;
+    min-height: 176px;
+    border-bottom: 0;
+    border-right: 3px solid var(--ink);
   }
-  .together > .sticker {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-  .places {
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 0;
+  /* The picture fills the height the words set; its own shape never stretches the row. */
+  .demo :is(img, video) {
+    position: absolute;
+    inset: 0;
   }
 }
 
-.foot {
-  margin-top: 40px;
-  padding: 22px 0 max(28px, env(safe-area-inset-bottom, 0px));
-  border-top: 2px dashed var(--line);
+/* Hot Potato: neither the Floor nor the Table, one phone passed round. */
+.one-phone {
+  container-type: inline-size;
+  margin-top: 26px;
+}
+.one-phone .games {
+  padding: 0;
+}
+.one-phone .game {
+  border-radius: 22px;
+  box-shadow: 0 7px 0 var(--ink);
+}
+.one-phone h2 {
+  font: 800 30px/1.1 var(--display);
+}
+.one-phone .game-text {
+  padding: 16px 18px 20px;
+}
+@container (min-width: 640px) {
+  .one-phone .game {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .one-phone .demo {
+    min-height: 240px;
+  }
+  .one-phone .game-text {
+    justify-content: center;
+    padding: 22px 26px;
+  }
+}
+
+/* ---------- Credits ---------- */
+.credits {
+  margin-top: 52px;
+}
+.credit-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.credit {
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  border: 2px solid var(--line);
+  background: var(--plate);
+}
+.credit h3 {
+  font: 800 24px/1.1 var(--display);
+}
+.credit p {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.credit a {
+  color: var(--ink);
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+.yt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  vertical-align: bottom;
+  text-decoration: none;
+}
+.yt span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.yt-icon {
+  flex: none;
+  width: 26px;
+  height: auto;
+}
+.credit-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+@media (min-width: 760px) {
+  .credit-cards {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+/* ---------- The n8builds footer: this page is part of n8builds ---------- */
+.site-foot {
+  margin-top: 56px;
+  border-top: 2px solid var(--line);
+  background: #070d24;
+}
+.site-foot-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: 26px max(16px, env(safe-area-inset-right, 0px)) max(28px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   color: var(--ink-soft);
   font-size: 15px;
-  /* Roomy lines, so the links are easy to tap one by one. */
-  line-height: 2;
 }
-.foot a {
-  white-space: nowrap;
+.site-foot a {
   color: var(--ink);
-  font-weight: 700;
+  text-decoration: none;
+}
+.site-foot a:hover {
+  text-decoration: underline;
   text-underline-offset: 3px;
+}
+.n8b {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 800 19px/1 var(--display);
+}
+.n8b img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 700;
+}
+.site-links a::after {
+  content: "↗";
+  margin-left: 5px;
+  color: var(--ink-soft);
+  font-size: 0.85em;
+}
+.copy {
+  font-size: 13.5px;
+}
+@media (max-width: 759px) {
+  .site-foot-in {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- Coming into view as the page scrolls ----------
+   home.js marks the page with .reveal-on (never under reduced motion) and each [data-reveal]
+   element with .is-in the first time it comes into view, staggered by --i. Opacity and
+   transform only, once each. */
+.reveal-on [data-reveal] {
+  opacity: 0;
+  transform: translateY(26px) scale(0.98);
+  transition:
+    opacity 0.7s var(--ease-out),
+    transform 0.8s var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+.reveal-on .game[data-reveal] {
+  transform: translateX(-22px);
+}
+.reveal-on [data-reveal="stamp"] {
+  transform: scale(1.35) rotate(-6deg);
+  transition-timing-function: var(--ease-out), cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition-duration: 0.35s, 0.55s;
+}
+.reveal-on [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+/* The name settles onto the page as it opens. */
+.reveal-on .plate {
+  animation: settle 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.reveal-on .hero-line {
+  animation: rise 0.7s var(--ease-out) 0.15s both;
+}
+@keyframes settle {
+  from {
+    opacity: 0.01;
+    transform: translateY(-26px) rotate(-6deg) scale(1.08);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0.01;
+    transform: translateY(20px) scale(0.97);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
