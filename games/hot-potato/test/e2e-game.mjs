@@ -1323,7 +1323,9 @@ task("rest", "verdict and pause", async () => {
   // Straight after a refusal with no appeal ("???"): the screen holds it, then the go button takes it.
   await say(page, [[100, "final", [["???", 0.9]]]]);
   const b = await pauseAndGoOn();
-  await page.waitForTimeout(800);
+  // Once the go button has settled (the page's own timer: a fixed 800 ms here found a busy page
+  // still settling, with the keyboard on nothing yet).
+  await page.waitForFunction(() => document.activeElement?.id === "g-go", null, { timeout: 5000 }).catch(() => null);
   const then = await page.evaluate(() => document.activeElement?.id);
   check(b.shown && b.settling && b.id === "gi" && then === "g-go", `with no appeal, the keyboard waits on the screen and then takes the go button (${b.id}, then ${then})`);
   check(errors.length === 0, `verdict and pause: no console errors ${errors.join(" | ")}`);
@@ -1352,8 +1354,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       let flash = 0;
       let n = 0;
       let deepest = -Infinity;
+      // How many frames fell in each phase, and the longest stretch between two frames: what was
+      // watched, whatever the frame rate.
+      const phases = {};
+      let gap = 0;
+      let last = null;
       for (; n < frames && !(until && until.includes(window.__hotPotato.round().phase)); n++) {
-        await new Promise((ok) => requestAnimationFrame(ok));
+        const t = await new Promise((ok) => requestAnimationFrame(ok));
+        if (last !== null) gap = Math.max(gap, t - last);
+        last = t;
+        const phase = window.__hotPotato.round().phase;
+        phases[phase] = (phases[phase] ?? 0) + 1;
         flash = Math.max(flash, Number(getComputedStyle(document.querySelector(".ground .flash")).opacity));
         for (const el of document.querySelectorAll('#pot [data-part="spud"] [data-part], #pot [data-part^="bulb"], #pot [data-part^="alarm"], #pot [data-part^="light"], #pot [data-part="breach"]')) {
           if (el.closest('[opacity="0"]') || el.closest("[clip-path]") || el.tagName === "g") continue;
@@ -1364,7 +1375,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
           if (by > 1 && by > (out.get(el.dataset.part)?.by ?? 0)) out.set(el.dataset.part, { by, at: `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)} (${window.__hotPotato.round().phase})` });
         }
       }
-      return { out: [...out].map(([part, w]) => `${part} ${w.by.toFixed(1)} px off at ${w.at}`), flash, frames: n, deepest };
+      return { out: [...out].map(([part, w]) => `${part} ${w.by.toFixed(1)} px off at ${w.at}`), flash, frames: n, deepest, phases, gap: Math.round(gap) };
     }, { frames, until });
   // The last stage, every frame of a turn in which nothing is heard (its fuse burning, the stress
   // climbing) and of the doom after it, to the burst: the worst of the shake, not one moment of it.
@@ -1375,7 +1386,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
   await page.waitForTimeout(3500);
   await page.evaluate(() => window.__turns.push([[100, "final", [["Zzzz", 0.9]]]]));
   const stressed = await watching;
-  check(stressed.out.length === 0 && stressed.frames > 200, `${name}: at the last stage, shaking through the fuse and the doom (${stressed.frames} frames), he (body, face, sprouts), the bulbs and the tray's lights are inside the screen (closest ${(-stressed.deepest).toFixed(1)} px from the edge) ${stressed.out.slice(0, 4).join(" | ")}`);
+  // Watched through the fuse and the doom, never a quarter of a second unwatched. (It asked for more
+  // than 200 frames: a busy machine drew 169 in the same time, every one of them inside the screen.)
+  const covered = (stressed.phases.doom ?? 0) >= 3 && Object.keys(stressed.phases).some((p) => p !== "doom") && stressed.gap <= 250;
+  check(stressed.out.length === 0 && covered, `${name}: at the last stage, shaking through the fuse and the doom (${stressed.frames} frames: ${JSON.stringify(stressed.phases)}, at most ${stressed.gap} ms apart), he (body, face, sprouts), the bulbs and the tray's lights are inside the screen (closest ${(-stressed.deepest).toFixed(1)} px from the edge) ${stressed.out.slice(0, 4).join(" | ")}`);
   await waitPhase(page, "burst", 15000);
   const burst = await outside({ frames: 60 });
   check(burst.out.length === 0, `${name}: through the burst, "BREACH!" stays inside the screen ${burst.out.slice(0, 4).join(" | ")}`);

@@ -136,7 +136,8 @@ describe("Hot Potato, one phone", () => {
   });
 
   it("links its demo, a page the site serves, in the same tab, and never a party", () => {
-    expect(potato.links.map((l) => [l.text, l.href, l.target])).toEqual([["Play the demo", "/one-device/hot-potato/", null]]);
+    // Ready to play alone: one player (the game reads ?players=1 and ignores what it does not know).
+    expect(potato.links.map((l) => [l.text, l.href, l.target])).toEqual([["Play the demo", "/one-device/hot-potato/?players=1", null]]);
     expect(servedPage("/one-device/hot-potato/")).toBe(true);
   });
 });
@@ -144,7 +145,7 @@ describe("Hot Potato, one phone", () => {
 describe("the demos and the parties", () => {
   it("has exactly three demos, one label for all", () => {
     const demos = linksIn(html).filter((l) => l.text === "Play the demo");
-    expect(demos.map((l) => l.href)).toEqual(["/cork-and-bell/", "/tin-derby/", "/one-device/hot-potato/"]);
+    expect(demos.map((l) => l.href)).toEqual(["/cork-and-bell/", "/tin-derby/", "/one-device/hot-potato/?players=1"]);
   });
 
   it("starts a party on the Floor or at the Table from the top of the page", () => {
