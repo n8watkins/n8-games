@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { STEPS, releaseIdIn, releaseMismatch, stepPort } from "../../.github/scripts/predeploy-steps.mjs";
+import { GATE_BUSY_SHARE, STEPS, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "../../.github/scripts/predeploy-steps.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const scripts = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).scripts;
@@ -69,5 +69,32 @@ describe("the gate's check that its local Workers and their pages name one build
     expect(releaseIdIn(`export const RELEASE = Object.freeze({"id":"${A}","site":"0.1.0"});`)).toBe(A);
     expect(releaseIdIn("export const RELEASE = {};")).toBeNull();
     expect(releaseIdIn(null)).toBeNull();
+  });
+});
+
+describe("the gate starts its steps while the CPU has room", () => {
+  it("reads the CPU's time from /proc/stat, waiting on the disk counted as idle", () => {
+    const stat = "cpu  100 5 50 800 40 3 2 0 0 0\ncpu0 50 2 25 400 20 1 1 0 0 0\nintr 12345\n";
+    expect(cpuTimes(stat)).toEqual({ idle: 840, total: 1000 });
+    expect(cpuTimes("no such line")).toBeNull();
+    expect(cpuTimes(null)).toBeNull();
+  });
+
+  it("works out the busy share between two readings", () => {
+    expect(busyShare({ idle: 800, total: 1000 }, { idle: 1100, total: 2000 })).toBeCloseTo(0.7);
+    expect(busyShare({ idle: 800, total: 1000 }, { idle: 1800, total: 2000 })).toBe(0);
+    // Unknown: no reading, or no time passed.
+    expect(busyShare(null, { idle: 1, total: 2 })).toBeNull();
+    expect(busyShare({ idle: 1, total: 2 }, { idle: 1, total: 2 })).toBeNull();
+  });
+
+  it("starts the next step under the line, holds it back over it, and always starts one when none runs", () => {
+    expect(GATE_BUSY_SHARE).toBe(0.7);
+    expect(mayStartStep(3, 0.5)).toBe(true);
+    expect(mayStartStep(3, 0.7)).toBe(false);
+    expect(mayStartStep(3, 0.95)).toBe(false);
+    expect(mayStartStep(0, 1)).toBe(true);
+    // No reading of the CPU (no /proc/stat): never held back.
+    expect(mayStartStep(3, null)).toBe(true);
   });
 });

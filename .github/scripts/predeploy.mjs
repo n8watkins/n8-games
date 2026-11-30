@@ -29,7 +29,8 @@
 //   storage folder, because test:cork reads the server-wide room budget and must be alone on
 //   its server, and test:room writes to a score board. The unit tests run first, alone; then
 //   the Workers start one at a time (each start-up rebuilds dist/public, which they all serve),
-//   then the steps run together. Each step's output is kept and printed whole when the step
+//   then the steps start one after another, each as soon as the CPU is under GATE_BUSY_SHARE
+//   busy (predeploy-steps.mjs), and run together. Each step's output is kept and printed whole when the step
 //   ends; the first failure stops the others. PREDEPLOY_SEQUENTIAL=1 keeps the steps one after
 //   another on the card too.
 //   The gate holds CARD_TOKENS of the card's tokens (one per browser drawing at once, see
@@ -58,7 +59,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STEPS, releaseIdIn, releaseMismatch, stepPort } from "./predeploy-steps.mjs";
+import { GATE_BUSY_SHARE, STEPS, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "./predeploy-steps.mjs";
 
 // The deploy's own run of the gate (`npm run deploy` runs `predeploy`, which passes --deploy):
 // before anything else, the tree must be what a deploy may ship (scripts/release.mjs,
@@ -421,11 +422,10 @@ async function sideBySideSteps() {
         `so its card browsers take turns; under gpu-run, give the gate its ${CARD_TOKENS}: gpu-run --tokens ${CARD_TOKENS} --admit-timeout-runs ...)`,
     );
 
-  console.log("\nStarted side by side:");
-  STEPS.forEach(([name], i) => console.log(`  ${name} against ${workers[i].base}`));
   let failed = false;
   const stopping = [];
-  const running = STEPS.map(([name, script], i) => {
+  const running = [];
+  const launch = ([name, script], i) => {
     const t = Date.now();
     const target = workers[i].own ? `--port=${workers[i].port}` : `--base=${workers[i].base}`;
     const child = spawn(npm, ["run", script, "--", target], { stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -444,6 +444,7 @@ async function sideBySideSteps() {
       const finish = (code) => {
         if (ended) return;
         ended = true;
+        step.ended = true;
         clearTimeout(drainLimit);
         const status = step.stopped ? "stopped" : code === 0 ? "ok" : "FAIL";
         const r = { name, status, seconds: seconds(t) };
@@ -471,8 +472,42 @@ async function sideBySideSteps() {
       child.on("error", () => finish(1));
     });
     cleanups.push(() => stopStep(step));
-    return step;
-  });
+    running.push(step);
+  };
+  // One step after another, each as soon as the CPU has room for it (GATE_BUSY_SHARE, over two
+  // seconds), or at once when none of the gate's steps is running. On a quiet machine they all
+  // start within half a minute; on a busy one the gate stops adding to the load until there is
+  // room, and only takes longer. (Without /proc/stat it never holds one back.)
+  const readCpu = () => {
+    try {
+      return cpuTimes(readFileSync("/proc/stat", "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const busyOver = async (ms) => {
+    const before = readCpu();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return busyShare(before, readCpu());
+  };
+  console.log(`\nStarted side by side, each once the CPU is under ${Math.round(GATE_BUSY_SHARE * 100)}% busy (or at once when none runs):`);
+  for (let i = 0; i < STEPS.length && !failed; i++) {
+    let heldFrom = null;
+    for (;;) {
+      const live = running.filter((s) => !s.ended).length;
+      const busy = live === 0 ? null : await busyOver(2000);
+      if (failed || mayStartStep(live, busy)) break;
+      if (heldFrom === null) {
+        heldFrom = Date.now();
+        console.log(`  (holding back ${STEPS[i][0]}: the CPU is ${Math.round(busy * 100)}% busy, ${live} of the gate's steps running)`);
+      }
+    }
+    if (failed) break;
+    console.log(`  ${STEPS[i][0]} against ${workers[i].base}${heldFrom === null ? "" : ` (held back ${seconds(heldFrom)} s)`}`);
+    launch(STEPS[i], i);
+  }
+  // The steps it never started, once one had failed: stopped, as the ones it stopped.
+  for (const [name] of STEPS.slice(running.length)) results.push({ name, status: "stopped", seconds: 0 });
   await Promise.all(running.map((s) => s.done));
   await Promise.all(stopping);
   // A step that ran a Worker of its own must have stopped it, also when the gate stopped the step.
