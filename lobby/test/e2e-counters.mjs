@@ -30,7 +30,7 @@ import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_STA
 import { HARDEN_MS } from "../shared/slime.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
 import { CURL_MS } from "../shared/counters.js";
-import { PULL_MS, TUG_HOLD_MS } from "../shared/robot.js";
+import { HOOK_LATE_MS, PULL_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt } from "../shared/robot.js";
 import { wallFor } from "../shared/rooms.js";
 import { FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
@@ -58,7 +58,7 @@ const check = (ok, what) => {
 const UNSEEN_SHARE = 0.25;
 const drawn = { all: 0, unseen: [], byCheck: new Map() };
 const checkId = (what) => what.split(" (")[0].replace(/^(flat|3d|3D): /, "").replace(/-?\d+(\.\d+)?/g, "#");
-const seen = (ok, what) => {
+const seen = (ok, what, why = "no frame fell inside it") => {
   drawn.all++;
   const id = checkId(what);
   const tally = drawn.byCheck.get(id) ?? { seen: 0, unseen: 0 };
@@ -66,7 +66,7 @@ const seen = (ok, what) => {
   if (ok === null) {
     tally.unseen++;
     drawn.unseen.push(what);
-    console.log("seen? " + what + " (not seen: no frame fell inside it)");
+    console.log("seen? " + what + " (not seen: " + why + ")");
     return;
   }
   tally.seen++;
@@ -139,6 +139,8 @@ function pageHelpers() {
   window.__paths = {};
   // When this page heard its move key come up (its own clock): a charge let go (its own dash starts then).
   addEventListener("keyup", (e) => e.code === "KeyX" && (window.__keyUpAt = performance.now()), true);
+  // And down: a plain kick of its own is drawn from then (scene.js, onBump), not from the room's answer.
+  addEventListener("keydown", (e) => e.code === "KeyX" && !e.repeat && (window.__keyDownAt = performance.now()), true);
   window.__afterDraw = new Set();
   const patch = () => {
     const view = globalThis.__partyRoom?.view;
@@ -243,6 +245,21 @@ try {
     await Promise.all([be(ada, "ghost"), be(cy, "slime")]);
     await sleep(LOOK_COOLDOWN_MS);
     const after = (test, ms = 3000, from = ada.seen.length) => ada.wait(test, ms, from).catch(() => null);
+    /**
+     * The room's own clock, read through a bare socket: the room answers a ping with the time it
+     * handled it (`s`), and handles one socket's words in the order they were sent. A ping sent just
+     * before and just after a move therefore brackets the moment the room handled that move,
+     * however long this process (or the machine) took to send or hear anything. A move whose
+     * outcome depends on timing (two hooks "at once", a fade within a pull) is judged on this, not
+     * on when this process saw what: a busy machine can leave a message unread for longer than a
+     * pull lasts.
+     */
+    let pings = 0;
+    const roomClock = (c) => {
+      const n = (pings += 1);
+      c.send({ t: "ping", c: n });
+      return c.wait((m) => m.t === "pong" && m.c === n, 10000).then((m) => m.s, () => null);
+    };
     /** Until the seats are up, safe no more and their moves ready, by the room's word. */
     const rested = async (...seats) => {
       for (let i = 0; i < 80; i++) {
@@ -275,9 +292,28 @@ try {
      * What a page drew of seat `s` from `fromMs` to `toMs` after it heard the message `test`
      * picks (its last one): ok when every frame in that stretch passes `shows`, null when none fell
      * in it, false when one did not (or the page never heard it). `story` says which.
+     * A move the room says in two words (a tug of war: one from each robot, with the piece's same
+     * `rev`) is drawn from the first of them (main.js), so it is timed from the first: on a busy
+     * machine the second can reach the page a good while later.
+     * `ownKick`: what Pat's kick sets going, which his own page draws from its own start of the
+     * kick, not the room's answer (scene.js and room3d.js, onBump): a plain kick from when his key
+     * went down, up to IMPACT_MS before the answer; a charged one from when his key came up, its
+     * dash's start (move-state.js, heardChargedKick). On his page it is timed from there.
      */
-    async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`) {
-      const at = (await heardOn(page, test)).at(-1)?.at ?? null;
+    async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`, { ownKick = false } = {}) {
+      const heard = await heardOn(page, test);
+      const last = heard.at(-1);
+      const first = last?.rev === undefined || last.to === undefined ? last : heard.find((m) => m.to === last.to && m.rev === last.rev);
+      let at = first?.at ?? null;
+      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P) {
+        if (first.c === undefined) {
+          const down = await page.evaluate(() => window.__keyDownAt ?? null);
+          if (down !== null && at - down < 600) at = Math.max(down, at - IMPACT_MS);
+        } else {
+          const up = await page.evaluate(() => window.__keyUpAt ?? null);
+          if (up !== null && up <= at) at = up;
+        }
+      }
       if (at === null) return { ok: false, story: "the page never heard it" };
       const path = await pathOf(page, s);
       const frames = path.filter((f) => f.t >= at + fromMs && f.t <= at + toMs);
@@ -334,7 +370,11 @@ try {
       const heardKc = (await heardOn(page, (m) => m.t === "kc")).at(-1)?.at ?? null;
       const heardB = (await heardOn(page, (m) => m.t === "b" && m.c !== undefined)).at(-1)?.at ?? null;
       const path = await pathOf(page, P);
-      const holding = heardKc === null || heardB === null ? [] : path.filter((f) => f.t > heardKc + 220 && f.t < heardB - 20);
+      // Until the release: the room's word of it on another page; on Pat's own, his key coming up,
+      // which his page acts on at once, however late the room's word reaches it on a busy machine.
+      const keyUp = page === pat ? await page.evaluate(() => window.__keyUpAt ?? null) : null;
+      const letGo = heardB === null ? null : Math.min(heardB, keyUp ?? Infinity);
+      const holding = heardKc === null || letGo === null ? [] : path.filter((f) => f.t > heardKc + 220 && f.t < letGo - 20);
       seen(heardKc === null || heardB === null ? false : holding.length === 0 ? null : holding.every((f) => f.charge > 0 && f.charging), `${look}: ${name} draws Pat wound up and glowing while he holds (${calm(name) ? "less motion; " : ""}${holding.length} frames: ${holding.map((f) => `${Math.round(f.t - heardKc)}ms:${f.charge}`).join(", ")})`);
       // The dash: from where he stood to where the room put him, within the kick's wind-up: from
       // the room's word on another page, from the release on Pat's own (it dashes at once).
@@ -345,7 +385,7 @@ try {
       seen(heardB === null || dashFrom === null || !b ? false : dashing.length === 0 ? null : dashing.some(between), `${look}: Pat is drawn dashing (${name}: from ${at[P].x} to ${b?.kx}: ${dashing.map((f) => `${Math.round(f.t - dashFrom)}ms:${Math.round(f.x)}`).join(", ")})`);
       const landed = await drewDuring(page, P, (m) => m.t === "b" && m.c !== undefined, 160, 700, (f) => Math.abs(f.x - b.kx) <= 6);
       seen(b ? landed.ok : false, `${look}: ${name} then draws him where the room put him, ${b?.kx} (${landed.story})`);
-      const thrown = await drewDuring(page, B, (m) => m.t === "b" && m.c !== undefined, IMPACT_MS + 80, STUN_MS - GETUP_MS, (f) => f.knock && f.dizzy);
+      const thrown = await drewDuring(page, B, (m) => m.t === "b" && m.c !== undefined, IMPACT_MS + 80, STUN_MS - GETUP_MS, (f) => f.knock && f.dizzy, undefined, { ownKick: true });
       seen(b ? thrown.ok : false, `${look}: ${name} draws Bo knocked flying, eyes shut (${thrown.story})`);
     }
 
@@ -382,7 +422,7 @@ try {
     await sleep(STUN_MS + (b?.ke ?? 0) + 300);
     for (const [name, page] of pages) {
       // Still lying down, eyes shut, after a plain knock would have had him up.
-      const lying = await drewDuring(page, P, (m) => m.t === "b" && m.bo !== undefined, STUN_MS + 20, STUN_MS + (b?.ke ?? 0) - GETUP_MS - 40, (f) => f.knock && f.dizzy, (f) => `${f.knock ? "knocked" : "up"}${f.dizzy ? " shut" : ""}`);
+      const lying = await drewDuring(page, P, (m) => m.t === "b" && m.bo !== undefined, STUN_MS + 20, STUN_MS + (b?.ke ?? 0) - GETUP_MS - 40, (f) => f.knock && f.dizzy, (f) => `${f.knock ? "knocked" : "up"}${f.dizzy ? " shut" : ""}`, { ownKick: true });
       seen(b?.ke > 0 ? lying.ok : false, `${look}: ${name} draws Pat still down after a kick's knock would be over (${calm(name) ? "less motion; " : ""}${lying.story})`);
     }
 
@@ -414,7 +454,7 @@ try {
     for (const [name, page] of pages) {
       // Frozen, eyes wide, at where his dash ended, when a plain scare would already have him running.
       const from = IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + 60;
-      const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`);
+      const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`, { ownKick: true });
       seen(b ? frozen.ok : false, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
     }
 
@@ -620,41 +660,96 @@ try {
     section(`${look}: steal and tug of war: Cy (now a robot) and Ada both hook Bo`);
     await be(cy, "robot");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B, C);
-    await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 380, -1]);
-    await sleep(400);
-    await watchAll([B], 3500);
-    mark = ada.seen.length;
     // Cy throws a while after Ada: his tip reaches Bo in the air on Ada's chain.
-    ada.send({ t: "hook" });
-    await sleep(250);
-    cy.send({ t: "hook" });
-    const stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
+    // Ada's pull takes Bo off his feet from 283 ms (her tip) and 100 ms (the room's allowance) after
+    // her throw, for PULL_MS, and Cy's tip needs 240 ms to reach him: a throw later than 360 ms after
+    // Ada's found Bo already set down, and one within 60 ms of hers reached him before her pull did.
+    // Each hook is known only to lie between the pings around it (see roomClock), and on a busy
+    // machine the sleep between them can run long: the steal is judged only when every moment the
+    // pings allow is a steal's, and otherwise thrown again (up to three times, as the tug of war).
+    let stolen = null;
+    let stealRight = false;
+    let notLate = false;
+    let stealSaid = "";
+    for (let attempt = 1; attempt <= 3 && !(stealRight || notLate); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the steal again: ${stealSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B, C);
+      await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 380, -1]);
+      await sleep(400);
+      await watchAll([B], 3500);
+      mark = ada.seen.length;
+      const adaThrown = roomClock(ada);
+      ada.send({ t: "hook" });
+      const adaThrownAfter = roomClock(ada);
+      await sleep(250);
+      const cyThrown = roomClock(cy);
+      cy.send({ t: "hook" });
+      const cyThrownAfter = roomClock(cy);
+      const [adaAt, adaAtLatest, cyAt, cyAtLatest] = await Promise.all([adaThrown, adaThrownAfter, cyThrown, cyThrownAfter]);
+      const known = ![adaAt, adaAtLatest, cyAt, cyAtLatest].includes(null);
+      const lateBy = known ? `${cyAt - adaAtLatest} to ${cyAtLatest - adaAt}` : "an unknown time";
+      notLate = !known || (cyAt - adaAtLatest >= 60 && cyAtLatest - adaAt <= 360);
+      stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
+      stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
+      stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's; throw ${attempt})`;
+    }
     await counterShot("steal");
-    check(stolen?.o === "pull" && stolen.to === B && stolen.st === A, `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })})`);
+    if (stealRight || notLate) check(stealRight, stealSaid);
+    else seen(null, stealSaid, "the room may have had Cy's hook too soon or too long after Ada's for a steal");
     await sleep(1600);
     for (const [name, page] of pages) {
-      const taken = await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6);
-      seen(stolen ? taken.ok : false, `${look}: ${name} draws Bo taken over to Cy, at ${stolen?.x} (${calm(name) ? "less motion; " : ""}${taken.story})`);
+      // Drawn only when the room said it was a steal: a miss or a plain pull is no steal to draw.
+      const taken = stealRight ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the room said no steal" };
+      seen(stealRight ? taken.ok : notLate ? false : null, `${look}: ${name} draws Bo taken over to Cy, at ${stolen?.x} (${calm(name) ? "less motion; " : ""}${taken.story})`);
     }
-    await rested(A, B, C);
     // Ada and Cy the same way from Bo, throwing together: their tips reach him at once.
-    await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 440, -1]);
-    await sleep(400);
-    await watchAll([B], 3000);
-    mark = ada.seen.length;
-    ada.send({ t: "hook" });
-    cy.send({ t: "hook" });
-    const tug = await after((m) => m.t === "hk" && m.o === "tug", 3000, mark);
-    // (Each robot's word on it comes in the same wake-up of the room.)
-    await sleep(300);
+    // Each hook is known only to lie between the pings around it on its own socket (see roomClock),
+    // and on a busy machine those can be far apart. The tug is judged only when even the furthest
+    // apart the pings allow is within a tug's window: hooks that may have been handled further apart
+    // were perhaps not thrown at once, however they were sent, so they prove nothing either way and
+    // the throw is made again (up to three times; after that it is not seen, which fails the run).
+    let tug = null;
+    let tugged = false;
+    let atOnce = false;
+    let tugSaid = "";
+    for (let attempt = 1; attempt <= 3 && !(tugged || atOnce); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the tug of war again: ${tugSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B, C);
+      await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 440, -1]);
+      await sleep(400);
+      await watchAll([B], 3000);
+      mark = ada.seen.length;
+      // Both pings first, then both hooks back to back, then both pings again: nothing of this
+      // process between the two hooks.
+      const before = [roomClock(ada), roomClock(cy)];
+      ada.send({ t: "hook" });
+      cy.send({ t: "hook" });
+      const [adaBefore, cyBefore, adaAfter, cyAfter] = await Promise.all([...before, roomClock(ada), roomClock(cy)]);
+      const clocked = ![adaBefore, adaAfter, cyBefore, cyAfter].includes(null);
+      const least = clocked ? Math.max(0, cyBefore - adaAfter, adaBefore - cyAfter) : 0;
+      const most = clocked ? Math.max(cyAfter - adaBefore, adaAfter - cyBefore) : 0;
+      const apart = least === most ? `${least}` : `${least} to ${most}`;
+      atOnce = most < TUG_MS - 30;
+      tug = await after((m) => m.t === "hk" && m.o === "tug", 3000, mark);
+      // (Each robot's word on it comes in the same wake-up of the room.)
+      await sleep(300);
+      const both = ada.seen.slice(mark).filter((m) => m.t === "hk" && m.o === "tug");
+      tugged = !!tug && both.length === 2 && both.every((m) => m.to === B && m.x === tug.x) && new Set(both.map((m) => m.s)).size === 2;
+      tugSaid = `Ada and Cy hook Bo at once: a tug of war, and Bo stays where he is (${JSON.stringify(both.map((m) => ({ s: m.s, to: m.to, x: m.x })))}; the room handled the hooks ${apart} ms apart, a tug's window is ${TUG_MS}; the room said ${saidSince(mark)}; at ${JSON.stringify((await where()).map((m) => m && Math.round(m.x)))}; throw ${attempt})`;
+    }
     await counterShot("tug-of-war");
-    const both = ada.seen.slice(mark).filter((m) => m.t === "hk" && m.o === "tug");
-    check(tug && both.length === 2 && both.every((m) => m.to === B && m.x === tug.x) && new Set(both.map((m) => m.s)).size === 2, `Ada and Cy hook Bo at once: a tug of war, and Bo stays where he is (${JSON.stringify(both.map((m) => ({ s: m.s, to: m.to, x: m.x })))})`);
+    if (tugged || atOnce) check(tugged, tugSaid);
+    else seen(null, tugSaid, "the room may have handled the two hooks too far apart for a tug of war");
     await sleep(1200);
     for (const [name, page] of pages) {
-      const held = await drewDuring(page, B, (m) => m.t === "hk" && m.o === "tug", 120, TUG_HOLD_MS - 140, (f) => f.fright === "tug" && f.stretch > 1.15 && Math.abs(f.x - tug.x) <= 6, (f) => `${f.fright}:${f.stretch.toFixed(2)}@${Math.round(f.x)}`);
-      seen(tug ? held.ok : false, `${look}: ${name} draws Bo stretched between the two chains where he stood (${calm(name) ? "less motion; " : ""}${held.story})`);
+      const held = tug ? await drewDuring(page, B, (m) => m.t === "hk" && m.o === "tug", 120, TUG_HOLD_MS - 140, (f) => f.fright === "tug" && f.stretch > 1.15 && Math.abs(f.x - tug.x) <= 6, (f) => `${f.fright}:${f.stretch.toFixed(2)}@${Math.round(f.x)}`) : { ok: false, story: "the page never heard it" };
+      seen(tug ? held.ok : atOnce ? false : null, `${look}: ${name} draws Bo stretched between the two chains where he stood (${calm(name) ? "less motion; " : ""}${held.story})`);
     }
 
     section(`${look}: plant: Cy goes up on his legs as Ada's hook lands, and Ada is dragged to him`);
@@ -664,9 +759,12 @@ try {
     await watchAll([A, C], 3000);
     mark = ada.seen.length;
     const cyFrom = cy.seen.length;
-    const legsGo = answer(cy, (m) => m.t === "hook" && m.s === A, { t: "stilts" }, 60);
+    // Cy's legs go up in the same breath as Ada's hook leaves, so the room has them up long before
+    // the tip lands (it takes 283 ms to get there). Answering what he hears would put them up when
+    // this process gets round to hearing it: later than the tip, on a busy machine.
     ada.send({ t: "hook" });
-    await legsGo;
+    cy.send({ t: "stilts" });
+    await after((m) => m.t === "stilts" && m.s === C, 3000, mark);
     const plant = await after((m) => m.t === "hk" && m.s === A && m.o !== "jumped", 3000, mark);
     await counterShot("plant");
     check(plant?.o === "plant" && plant.to === C && plant.x > hx + 60, `Cy holds his ground and Ada is dragged to him (${JSON.stringify(plant && { o: plant.o, to: plant.to, x: plant.x })}; the room said ${saidSince(mark)}; to Cy: ${cy.seen.slice(cyFrom).filter((m) => /-no$|^no$|err/.test(m.t)).map((m) => `${m.t}:${m.why}`).join(" ")})`);
@@ -682,18 +780,57 @@ try {
     section(`${look}: the empty hook: Bo (now a ghost), pulled, fades and slips the hook; Ada is spooked`);
     await be(bo, "ghost");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B);
-    await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 220, -1]);
-    await sleep(400);
-    await watchAll([A, B], 3000);
-    mark = ada.seen.length;
-    const fadeGo = answer(bo, (m) => m.t === "hk" && m.o === "pull" && m.to === B, { t: "fade" }, 60);
-    ada.send({ t: "hook" });
-    await fadeGo;
-    const empty = await after((m) => m.t === "fade" && m.s === B, 3000, mark);
+    // Bo fades 60 ms after he hears the pull, and a ping after the fade tells the room's clock at it
+    // (see roomClock); another before and after Ada's hook says when the room had the hook.
+    // The room cannot have pulled Bo before its hook's tip reached him and its allowance for the
+    // network (HOOK_LATE_MS) passed: the earliest a pull can have begun, on the room's clock. A fade
+    // the room handled by the time that pull is over (PULL_MS, with a little slack) found Bo at the
+    // end of it: he slipped nothing short of it. This process hears the pull as late as the machine
+    // lets it (a pull is 260 ms), so only the room's clock can say that the fade was in time; one
+    // that may have come too late proves nothing, and the hook is thrown again (up to three times).
+    let empty = null;
+    let emptyPull = null;
+    let slipRight = false;
+    let slipShort = false;
+    let fadeInTime = false;
+    let slipSaid = "";
+    for (let attempt = 1; attempt <= 3 && (attempt === 1 || (slipRight && !slipShort && !fadeInTime)); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the empty hook again: ${slipSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B);
+      await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 220, -1]);
+      await sleep(400);
+      await watchAll([A, B], 3000);
+      mark = ada.seen.length;
+      const boFrom = bo.seen.length;
+      const fadeGo = bo
+        .wait((m) => m.t === "hk" && m.o === "pull" && m.to === B, 4000, bo.seen.length)
+        .then(() => sleep(60))
+        .then(() => (bo.send({ t: "fade" }), roomClock(bo)))
+        .catch(() => null);
+      const hookFrom = roomClock(ada);
+      ada.send({ t: "hook" });
+      const hookTo = roomClock(ada);
+      const [fadedBy, hookedFrom] = await Promise.all([fadeGo, hookFrom]);
+      await hookTo;
+      empty = await after((m) => m.t === "fade" && m.s === B, 3000, mark);
+      emptyPull = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A)?.x ?? null;
+      const hookHeld = { at: hookedFrom, x0: ada.x, dir: 1 };
+      const tipMet = firstCatch(hookHeld, [{ seat: B, at: () => bo.x }], hookedFrom, hookEndsAt(hookHeld));
+      const pullEnds = tipMet && hookedFrom !== null ? tipMet.t + HOOK_LATE_MS + PULL_MS : null;
+      fadeInTime = fadedBy !== null && pullEnds !== null && fadedBy <= pullEnds - 30;
+      slipShort = !!empty && Math.abs(empty.gx - (hx + 220)) < Math.abs((emptyPull ?? hx) - (hx + 220));
+      slipRight = empty?.ct === "empty" && empty.to === A;
+      // What the room said meanwhile, and anything it refused Ada or Bo: when nothing came of the
+      // hook at all, this is what says why.
+      const refused = [ada, bo].flatMap((c) => c.seen.slice(c === ada ? mark : boFrom).filter((m) => /-no$|^no$|err/.test(m.t)).map((m) => `${c === ada ? "Ada" : "Bo"} ${m.t}:${m.why}`));
+      slipSaid = `Bo slips the hook at ${empty?.gx}, short of ${emptyPull}, and Ada is spooked (${JSON.stringify(empty && { ct: empty.ct, gx: empty.gx, to: empty.to, x: empty.x })}; the room handled the fade by ${fadedBy}, the pull ends by ${pullEnds} at the earliest; the room said ${saidSince(mark)}${refused.length ? `; refused: ${refused.slice(-4).join(" ")}` : ""}; throw ${attempt})`;
+    }
     await counterShot("empty-hook");
-    const emptyPull = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A)?.x ?? null;
-    check(empty?.ct === "empty" && empty.to === A && Math.abs(empty.gx - (hx + 220)) < Math.abs((emptyPull ?? hx) - (hx + 220)), `Bo slips the hook at ${empty?.gx}, short of ${emptyPull}, and Ada is spooked (${JSON.stringify(empty && { ct: empty.ct, gx: empty.gx, to: empty.to, x: empty.x })})`);
+    if (slipRight && !slipShort && !fadeInTime) seen(null, slipSaid, "the room handled the fade after the pull was over");
+    else check(slipRight && slipShort, slipSaid);
     await sleep(1500);
     for (const [name, page] of pages) {
       const slipped = await drewDuring(page, B, (m) => m.t === "fade" && m.ct === "empty", MOVED.freed.ms + 60, MOVED.freed.ms + 700, (f) => Math.abs(f.x - empty.gx) <= 6);
@@ -777,8 +914,8 @@ try {
     await sleep(1300);
     for (const [name, page] of pages) {
       // Standing until Bo reaches her, then over.
-      const before = await drewDuring(page, A, (m) => m.t === "b" && m.dm, 0, (domino?.dm?.at ?? 0) - 30, (f) => !tipped(f), (f) => `${Math.round(f.tilt)}`);
-      const after_ = await drewDuring(page, A, (m) => m.t === "b" && m.dm, (domino?.dm?.at ?? 0) + 150, (domino?.dm?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
+      const before = await drewDuring(page, A, (m) => m.t === "b" && m.dm, 0, (domino?.dm?.at ?? 0) - 30, (f) => !tipped(f), (f) => `${Math.round(f.tilt)}`, { ownKick: true });
+      const after_ = await drewDuring(page, A, (m) => m.t === "b" && m.dm, (domino?.dm?.at ?? 0) + 150, (domino?.dm?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`, { ownKick: true });
       seen(domino?.dm ? (before.ok === false ? false : after_.ok) : false, `${look}: ${name} draws Ada standing until Bo reaches her, then knocked over (${calm(name) ? "less motion; " : ""}before: ${before.story}; after: ${after_.story})`);
     }
 
@@ -810,11 +947,11 @@ try {
     check(curl && !lightNow(curl.cv.x) && !lightNow(curl.cu.x) && curl.cu.x > pool.x, `Bo is knocked out of the light, and the stone slides on past it into the dark (${curl?.cv?.x}, ${curl?.cu?.x}; the light ${Math.round(pool.x - pool.half)} to ${Math.round(pool.x + pool.half)})`);
     await sleep(1600);
     for (const [name, page] of pages) {
-      const sliding = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + 60, IMPACT_MS + CURL_MS - 60, (f) => f.fright === "curl", (f) => `${f.fright}@${Math.round(f.x)}`);
+      const sliding = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + 60, IMPACT_MS + CURL_MS - 60, (f) => f.fright === "curl", (f) => `${f.fright}@${Math.round(f.x)}`, { ownKick: true });
       seen(curl ? sliding.ok : false, `${look}: ${name} draws Cy sliding as a stone (${calm(name) ? "less motion; " : ""}${sliding.story})`);
-      const rested_ = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + CURL_MS + 80, IMPACT_MS + CURL_MS + 900, (f) => Math.abs(f.x - curl.cu.x) <= 6);
+      const rested_ = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + CURL_MS + 80, IMPACT_MS + CURL_MS + 900, (f) => Math.abs(f.x - curl.cu.x) <= 6, undefined, { ownKick: true });
       seen(curl ? rested_.ok : false, `${look}: ${name} draws the stone come to rest where the room put it, ${curl?.cu?.x} (${rested_.story})`);
-      const knocked_ = await drewDuring(page, B, (m) => m.t === "b" && m.cv, (curl?.cv?.at ?? 0) + 150, (curl?.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
+      const knocked_ = await drewDuring(page, B, (m) => m.t === "b" && m.cv, (curl?.cv?.at ?? 0) + 150, (curl?.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`, { ownKick: true });
       seen(curl ? knocked_.ok : false, `${look}: ${name} draws Bo knocked over as the stone reaches him (${calm(name) ? "less motion; " : ""}${knocked_.story})`);
     }
 

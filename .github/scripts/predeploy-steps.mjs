@@ -52,3 +52,35 @@ export function releaseMismatch(releases, fileId) {
 
 /** The release id in a release.js module's text, or null. */
 export const releaseIdIn = (text) => /"id":"([0-9a-f]{12})"/.exec(text ?? "")?.[1] ?? null;
+
+/**
+ * The share of the CPU above which the gate starts no more of its steps (side by side), unless
+ * none of them is running. Its timed steps (a tug of war is two hooks within 120 ms) give way when
+ * the machine has no time to spare for them: all sixteen started at once on a machine other work
+ * already kept busy, and each run failed on a different one (2026-11-29, load 38 to 44 on 14
+ * threads). Started while the CPU has room, they wait instead, and the gate only takes longer.
+ */
+export const GATE_BUSY_SHARE = 0.7;
+
+/**
+ * The CPU's time so far from the first line of /proc/stat ("cpu  user nice system idle iowait
+ * irq softirq steal ..."): {idle, total}, waiting on the disk counted as idle. Null for text
+ * that is not such a line (no /proc/stat: the gate then never holds a step back).
+ */
+export function cpuTimes(text) {
+  const fields = /^cpu\s+(.*)$/m.exec(text ?? "")?.[1]?.trim().split(/\s+/).map(Number);
+  if (!fields || fields.length < 4 || fields.some((n) => !Number.isFinite(n))) return null;
+  const total = fields.slice(0, 8).reduce((a, b) => a + b, 0);
+  return { idle: fields[3] + (fields[4] ?? 0), total };
+}
+
+/** The share of the CPU that was busy between two readings of cpuTimes, 0 to 1 (null if unknown). */
+export function busyShare(before, after) {
+  if (!before || !after) return null;
+  const total = after.total - before.total;
+  if (!(total > 0)) return null;
+  return Math.min(1, Math.max(0, 1 - (after.idle - before.idle) / total));
+}
+
+/** Whether the gate may start its next step now: always when none of its steps runs, else while the CPU has room. */
+export const mayStartStep = (running, busy) => running === 0 || busy === null || busy < GATE_BUSY_SHARE;
