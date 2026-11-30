@@ -64,6 +64,9 @@ const MIN_GUTTER = 120;
  * where no words are; the title's pawn stands in the room to its right.
  */
 const PERCHES = [
+  // First come, first placed: one that would touch a prop already placed is left out.
+  { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: heroSpot, r: -4 },
+  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), r: 6 },
   ...[...document.querySelectorAll(".game[data-perch]")].map((card, i) => ({
     img: card.dataset.perch,
     anchor: card.querySelector(".demo"),
@@ -72,8 +75,6 @@ const PERCHES = [
     at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.14 }),
     r: i % 2 ? 8 : -8,
   })),
-  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), r: 6 },
-  { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: heroSpot, r: -4 },
 ];
 
 /** The pawn beside the title: in the free room to the right of the title (and of the line, when they share a row). */
@@ -163,7 +164,8 @@ function layout() {
     return { s, x: d.left ? gutter / 2 : vw - gutter / 2, y: clamp(d.y * pageH, 60, pageH - 140), dx: clamp(d.dx, -room, room) };
   });
 
-  // On the page: only where the prop, with its bob, hop and lean, covers nothing.
+  // On the page: only where the prop, with its bob, hop and lean, covers nothing, other props included.
+  const taken = [];
   const perchPlan = perches.map((p) => {
     // Not before its part of the page has come in (it is still moving into place).
     if (revealOn && p.def.anchor.closest("[data-reveal]:not(.is-in)")) return null;
@@ -176,7 +178,8 @@ function layout() {
     // Its reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up).
     const reach = { l: at.x - s / 2 - 6, r: at.x + s / 2 + 6, t: at.y - s / 2 - 20, b: at.y + s / 2 + 6 };
     if (reach.l < 2 || reach.r > vw - 2) return null;
-    if (blocks.some((b) => hits(reach, b))) return null;
+    if (blocks.some((b) => hits(reach, b)) || taken.some((b) => hits(reach, b))) return null;
+    taken.push(reach);
     return { s, x: at.x, y: at.y };
   });
 

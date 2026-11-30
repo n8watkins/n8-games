@@ -471,7 +471,10 @@ a {
   box-shadow: 0 7px 0 var(--ink);
 }
 .place-art {
+  /* One panel across a tablet: a band, not a wall (the full width, cut to this height). */
+  width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: 280px;
   overflow: hidden;
   border-bottom: 3px solid var(--ink);
   background: #10141f;
