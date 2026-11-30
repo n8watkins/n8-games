@@ -1,4 +1,4 @@
-// The one quiet line that says which build a page is: on the front page under "Made in the open",
+// The one quiet line that says which build a page is: in the front page's footer,
 // in the Floor's room picker and at the foot of the Table. It reads the page's own release record,
 // from its own release's folder (the build makes this import relative): the id and the site's
 // version of the record /api/version answers with (scripts/release.mjs, pageRecord).

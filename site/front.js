@@ -1,4 +1,4 @@
-// The front page's one bit of script: a short line about the party this device has just come
+// The front page's note: a short line about the party this device has just come
 // from, at the top of the page. The party room (lobby/public/farewell.js) leaves the note in
 // sessionStorage and comes here; this reads it once.
 //
