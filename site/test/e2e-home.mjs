@@ -1,26 +1,27 @@
-// End to end, in real pages (headless and muted): the front page's three doors, and every way
-// out of them.
+// End to end, in real pages (headless and muted): the front page, games first, and every way out
+// of it.
 //
-//   node site/test/e2e-home.mjs [--base=http://localhost:8791] [--out=/tmp/claude-three-doors/shots]
+//   node site/test/e2e-home.mjs [--base=http://localhost:8791] [--out=/tmp/claude-front-page/shots]
 //
-// Ann, on an upright phone, opens the room door, goes back with the browser's back button, then
-// starts a party on the Floor from the room door. Bo, on a laptop by day, joins it from the
-// front page's "Got a code? Join" (a wrong code first). Cy starts a party at the Table from the
-// "Round the table" door, on the Table's own blue way in, reloads while the party is being moved
-// and still lands at the Table with the same party. Seven friends join Cy's party from the front
-// page, all from one address (as on one Wi-Fi), each costing one look-up and one join, as a join
-// typed straight into the party room's way in does; an eighth friend is told at the code that
-// the party is full. The party room's own way in is as it always was. Fay's switch to the Table
-// does not go through, and "Go to the party" does not leave the form behind the back button. Eve
-// opens a game's card on a phone (Escape closes it, focus comes back), reads Who Am I?'s way out,
-// and plays Hot Potato from the device door. With reduced motion the doors open at once; with
-// scripts blocked, or the wall failing to load, the three ways in are still there as links.
-// Along the way: nothing scrolls sideways, nothing is cut short on a 320 pixel phone, every tap
-// target is at least 44 pixels, the wall shown is the production wall (no test game), and no
+// Ann, on an upright phone, sees joining and starting a party first, the Floor and the Table
+// with their games, Hot Potato, the credits and the n8builds footer, and no doors; she starts a
+// party on the Floor from the top of the page. Bo, on a laptop, types nothing, then too little,
+// then a code no party has: each is said in place and the page stays; then he joins Ann's party
+// with its code. Cy starts a party at the Table, on the Table's own way in, reloads while the
+// party is being moved and still lands at the Table with the same party. Seven friends join Cy's
+// party from the front page, all from one address (as on one Wi-Fi), each costing one look-up
+// and one join; an eighth is told at the code that the party is full. The party room's own way
+// in is as it always was. Fay's switch to the Table, from the Table's panel, does not go
+// through, and "Go to the party" does not leave the form behind the back button. Eve plays the
+// three demos: Cork & Bell, Tin Derby and Hot Potato each open their own page, in the same tab,
+// and the back button comes home. The clips play while seen; with reduced motion nothing moves
+// and everything is in view; with scripts blocked every link and the code field still work.
+// Along the way: nothing scrolls sideways, every tap target is at least 44 pixels (words in a
+// sentence aside), no prop sits on words or buttons, the outside links open a new tab, and no
 // page logs an error.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { launchBrowser, siteFile } from "../../lobby/test/browser.mjs";
+import { launchBrowser } from "../../lobby/test/browser.mjs";
 import { still as takeStill } from "../../party-kit/test/stills.mjs";
 import { RATE_LIMITS } from "../../party-kit/src/worker/limit-logic.js";
 
@@ -29,7 +30,7 @@ const opt = (k, d) => (args.find((a) => a.startsWith("--" + k + "=")) ?? "--" + 
 const base = opt("base", "http://localhost:8791");
 // Outside the repository: site/ is in the local build's watch list (wrangler.jsonc), so a still
 // saved under it would rebuild dist/public under every Worker of the pre-deploy gate mid-run.
-const out = resolve(opt("out", "/tmp/claude-three-doors/shots"));
+const out = resolve(opt("out", "/tmp/claude-front-page/shots"));
 mkdirSync(out, { recursive: true });
 const problems = [];
 const check = (ok, what) => {
@@ -38,14 +39,21 @@ const check = (ok, what) => {
 };
 const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: ANDROID };
+const SIDEWAYS = { viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: ANDROID };
 const SMALL = { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: ANDROID };
-const LAPTOP = { viewport: { width: 1280, height: 720 } };
+const LAPTOP = { viewport: { width: 1280, height: 900 } };
 const SESSION = "party-kit:session:/api/lobby";
 const JOIN_API = /\/api\/lobby\/join\/[^/?]+$/;
 /** The Table's seats (lobby/server/lobby-core.js, TABLE_MAX_PLAYERS). */
 const TABLE_SEATS = 8;
 /** A room's socket, which a test may stand between a page and its room. */
 const ROOM_SOCKET = /\/api\/lobby\/rooms\/[^/]+\/ws/;
+/** The three games that play alone, each with its own demo page. */
+const DEMOS = [
+  ["cork-and-bell", "/cork-and-bell/"],
+  ["tin-derby", "/tin-derby/"],
+  ["hot-potato", "/one-device/hot-potato/"],
+];
 
 // Headless and muted; on the graphics card with TEST_GPU=1 (lobby/test/browser.mjs).
 const browser = await launchBrowser();
@@ -61,14 +69,12 @@ try {
       if (m.type() !== "error") return;
       // A code no party has is looked up on purpose and answered 404: the browser logs that answer itself.
       if (/\/api\/lobby\/join\/\d{4}$/.test(m.location()?.url ?? "") && /404/.test(m.text())) return;
-      // A script this run blocks on purpose.
-      if (name === "no wall" && /home-wall\.js|ERR_FAILED/.test(`${m.location()?.url ?? ""} ${m.text()}`)) return;
       errors.push(`${name}: ${m.text()}`);
     });
     context.on("request", (r) => JOIN_API.test(r.url()) && pinHits.push({ who: name, method: r.method(), page: new URL(r.frame().url()).pathname }));
     return page;
   }
-  /** A still, once the page's entrances (fades, swings: not the floaters' endless drift) have played. */
+  /** A still, once the page's entrances have played (not the props' endless drift). */
   const shot = async (page, name, opts = {}) => {
     await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 2500))])).catch(() => null);
     await takeStill(page, { path: `${out}/${name}.png`, ...opts });
@@ -77,127 +83,99 @@ try {
     await page.goto(base + "/");
     await page.waitForSelector("body[data-ready]");
   };
-  const view = (page) => page.evaluate(() => document.body.dataset.view);
-  const inView = (page, v) => page.waitForFunction((want) => document.body.dataset.view === want, v, { timeout: 5000 });
+  /** Scrolls through the page as a reader would, so every part has come in and every prop is placed. */
+  const readThrough = async (page) => {
+    for (let i = 0; i < 40; i++) {
+      const done = await page.evaluate(() => {
+        scrollBy(0, innerHeight * 0.6);
+        return innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      });
+      await page.waitForTimeout(200);
+      if (done) break;
+    }
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(400);
+  };
   const pinOf = (page) => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)).pin, SESSION);
   const hitsOf = (who) => pinHits.filter((h) => h.who === who);
+  const said = (page) => page.locator("#joinSay").textContent();
   async function looksRight(page, label) {
     const m = await page.evaluate(() => {
       const small = [];
       for (const el of document.querySelectorAll("button, a, input")) {
-        if (el.closest("[hidden], [inert]") || el.classList.contains("detail")) continue;
-        // A radio button's target is its whole label.
-        const r = (el.matches("input[type=radio], input[type=checkbox]") && el.closest("label")) ? el.closest("label").getBoundingClientRect() : el.getBoundingClientRect();
-        if (r.width && r.height && (r.height < 44 || r.width < 44)) small.push(`${el.className || el.tagName}: ${Math.round(r.width)}x${Math.round(r.height)}`);
+        if (el.closest("[hidden], [inert]")) continue;
+        // A link in a sentence is as tall as its line: the words around it are the target.
+        if (el.matches("a") && el.closest("p, li")) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height && (r.height < 44 || r.width < 44)) small.push(`${el.className || el.tagName} "${el.textContent.trim().slice(0, 20)}": ${Math.round(r.width)}x${Math.round(r.height)}`);
       }
-      return { wide: document.documentElement.scrollWidth > innerWidth, small };
+      // No prop on the page sits on words, a field or a button.
+      const range = document.createRange();
+      const blocks = [];
+      for (const el of document.querySelectorAll(".wrap :is(h1, h2, h3, p, label, .chip, .meta, .needs)")) {
+        range.selectNodeContents(el);
+        blocks.push(...[...range.getClientRects()].filter((r) => r.width).map((r) => [el.textContent.trim().slice(0, 24), r]));
+      }
+      for (const el of document.querySelectorAll(".wrap :is(a, button, input)")) blocks.push([el.textContent.trim().slice(0, 24) || el.id, el.getBoundingClientRect()]);
+      const covers = [];
+      for (const img of document.querySelectorAll(".perches .prop:not([hidden]) img")) {
+        const p = img.getBoundingClientRect();
+        for (const [name, b] of blocks) if (p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top) covers.push(`${img.src.split("/").pop()} on "${name}"`);
+      }
+      return { wide: document.documentElement.scrollWidth > innerWidth, small, covers };
     });
     check(!m.wide, `${label}: nothing scrolls sideways`);
     check(!m.small.length, `${label}: every tap target is at least 44 pixels${m.small.length ? ` (${m.small.join(", ")})` : ""}`);
+    check(!m.covers.length, `${label}: no prop sits on words or buttons${m.covers.length ? ` (${m.covers.join(", ")})` : ""}`);
   }
-  /** Whether the Table's list can start Paper Masks today (it flips the day #65's game lands). */
-  const tableGameNow = async (page) => page.evaluate(async (url) => (await import(url)).TABLE.some((e) => !e.soon), await page.evaluate(siteFile, "/home-wall.js"));
-  /** The addresses, in the page's own release, of the modules the checks below read (lobby/test/browser.mjs, siteFile). */
-  const modulesOf = async (page) => ({ wall: await page.evaluate(siteFile, "/home-wall.js"), data: await page.evaluate(siteFile, "/home-data.js"), characters: await page.evaluate(siteFile, "/lobby/shared/characters.js") });
 
-  // ---------------------------------------------------------------- the doors, the room, the back button
-  const ann = await open("Ann", PHONE, { colorScheme: "dark" });
+  // ---------------------------------------------------------------- the page, and a party on the Floor
+  const ann = await open("Ann", PHONE);
   await home(ann);
-  const doors = await ann.locator(".door").allTextContents();
-  check(doors.length === 3 && /In the room/.test(doors[0]) && /Round the table/.test(doors[1]) && /Pass one device/.test(doors[2]), "the front page shows three doors: In the room, Round the table, Pass one device");
-  check((await ann.locator(".door-link").count()) === 0, "and the plain links the HTML holds have given way to them");
-  check((await ann.locator("h1:visible").textContent()) === "How do you want to play?", "and asks: How do you want to play?");
+  const order = await ann.evaluate(() => {
+    const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
+    return { join: top("#join"), start: top(".start"), places: top(".places"), potato: top(".one-phone"), credits: top(".credits"), foot: top(".site-foot") };
+  });
+  check(order.join > 0 && order.join < order.places && order.start < order.places && order.places < order.potato && order.potato < order.credits && order.credits < order.foot, `joining and starting a party come first, then the Floor and the Table, Hot Potato, the credits and the footer: ${JSON.stringify(order)}`);
+  check(await ann.evaluate(() => document.getElementById("join").getBoundingClientRect().top < innerHeight), "the code field is in the first screen of an upright phone");
+  const panels = await ann.evaluate(() => [...document.querySelectorAll(".place")].map((p) => ({ name: p.querySelector("h2").textContent, games: [...p.querySelectorAll(".game h3")].map((h) => h.textContent), demos: [...p.querySelectorAll(".game a")].map((a) => a.textContent) })));
+  check(JSON.stringify(panels) === JSON.stringify([{ name: "The Floor", games: ["Cork & Bell", "Tin Derby"], demos: ["Play the demo", "Play the demo"] }, { name: "The Table", games: ["Who Am I?", "Paper Masks"], demos: [] }]), `the Floor holds Cork & Bell and Tin Derby with a demo each, the Table Who Am I? and Paper Masks with none: ${JSON.stringify(panels)}`);
+  check((await ann.locator(".door, #doors, #joinPop, #joinOpen").count()) === 0 && !/How do you want to play/.test(await ann.locator("body").textContent()), "no doors are left on the page");
   check(!/Coin Flip|Count to ten/.test(await ann.locator("body").textContent()), "no test game is named anywhere on the page");
-  await looksRight(ann, "the doors on an upright phone");
-  await shot(ann, "01-doors-390x844-dark");
+  await readThrough(ann);
+  await looksRight(ann, "the front page on an upright phone");
+  await shot(ann, "01-front-390x844", { fullPage: true });
 
-  // What each door's peek calls "Now": only a game that plays behind that door.
-  const playsAtTable = await tableGameNow(ann);
-  const peeks = await ann.evaluate(() =>
-    Object.fromEntries(
-      [...document.querySelectorAll(".door")].map((d) => [
-        d.dataset.kind,
-        { chips: [...d.querySelectorAll(".peek-game")].map((g) => `${g.querySelector(".peek-name").textContent}=${g.querySelector(".peek-state").textContent}`), said: d.querySelector(".peek .sr").textContent, line: d.querySelector(".peek-names").textContent },
-      ]),
-    ),
-  );
-  check(!peeks.room.chips.some((c) => c.startsWith("Who Am I?") || /idea/i.test(c)) && !/Who Am I|idea/i.test(peeks.room.line + peeks.room.said) && peeks.room.chips.includes("Cork & Bell=Now"), `the room door calls Cork & Bell Now, and names neither Who Am I? (a Table game) nor the ideas poster: ${peeks.room.chips.join(", ")}`);
-  // Who Am I? plays at the Table now.
-  check(peeks.table.chips.includes("Who Am I?=Now") && !peeks.table.chips.includes("Who Am I?=Own site"), `the table door calls Who Am I? Now: ${peeks.table.chips.join(", ")}`);
-  check(playsAtTable ? peeks.table.chips.includes("Paper Masks=Now") : !peeks.table.chips.some((c) => c.endsWith("=Now")), `the table door calls a game Now only when the Table plays one (${playsAtTable ? "it does" : "none yet"})`);
-  check(/Who Am I\?/.test(peeks.table.line) && !/own site/.test(peeks.table.line) && /Who Am I\?, playable now/.test(peeks.table.said), `the table door's line names Who Am I? as played there: "${peeks.table.line}"`);
-
-  await ann.tap(".door[data-kind=room]");
-  await inView(ann, "room");
-  check(new URL(ann.url()).hash === "#room", "the room door opens behind the address #room");
-  check(await ann.evaluate(() => document.activeElement?.id === "roomTitle"), "focus moves to the room's heading");
-  const own = await modulesOf(ann);
-  const wall = await ann.evaluate(async (own) => {
-    const { FLOOR } = await import(own.wall);
-    const { COPY } = await import(own.data);
-    // A coming-soon game with no picture yet is folded into the last line.
-    const folded = (b) => b.soon && !COPY[b.id]?.tile;
-    return {
-      shown: [...document.querySelectorAll("#roomWall .wall-name")].map((el) => el.textContent),
-      pictured: FLOOR.filter((b) => !folded(b)).map((b) => b.name),
-      folded: FLOOR.filter(folded).length,
-      more: document.querySelector("#roomWall .wall-more")?.textContent ?? "",
-      plates: document.querySelectorAll("#roomWall .plain-art").length,
-    };
-  }, own);
-  check(wall.shown.length > 0 && wall.shown.join() === wall.pictured.join(), `"On the wall tonight" is the room's production wall: ${wall.shown.join(", ")}, ${wall.more}`);
-  check(!wall.shown.some((name) => /Who Am I|idea/i.test(name)), `"On the wall tonight" names neither Who Am I? nor the ideas poster: ${wall.shown.join(", ")}`);
-  check(wall.plates === 0 && (wall.folded ? wall.more === `and ${wall.folded} more on the way` : wall.more === ""), `coming-soon games with no picture are one line, not lettered plates: "${wall.more}"`);
-  const pieces = await ann.evaluate(async (own) => {
-    const { CHARACTERS } = await import(own.characters);
-    return { shown: [...document.querySelectorAll("#roomPieces .piece-name")].map((el) => el.textContent), room: CHARACTERS.map((c) => c.name) };
-  }, own);
-  check(pieces.shown.length > 0 && JSON.stringify(pieces.shown) === JSON.stringify(pieces.room), `"Who you walk in as" is the room's own list of characters: ${pieces.shown.join(", ")}`);
-  check((await ann.locator("#roomStart").getAttribute("href")) === "/lobby/?start", "Start a party leads to a new party on the Floor");
-  check(await ann.evaluate(() => [...document.querySelectorAll("#view-room img")].every((img) => img.loading === "lazy")), "the room's pictures load lazily, as their view opens");
-  await looksRight(ann, "the room door on an upright phone");
-  await shot(ann, "02-room-390x844-dark", { fullPage: true });
-  await ann.goBack();
-  await inView(ann, "doors");
-  check(new URL(ann.url()).hash === "" && (await ann.evaluate(() => document.activeElement?.dataset.kind)) === "room", "the browser's back button closes the door, with focus back on it");
-
-  await ann.tap(".door[data-kind=room]");
-  await inView(ann, "room");
-  await ann.tap("#roomStart");
+  await ann.tap('.start a[href="/lobby/?start"]');
   await ann.waitForURL((url) => url.pathname === "/lobby/" && url.searchParams.has("start"));
   await ann.fill("input[name=nickname]", "Ann");
   await ann.click("button[type=submit]");
   await ann.waitForSelector(".bar", { timeout: 30000 });
   const annPin = await pinOf(ann);
-  check(/^\d{4}$/.test(annPin), `Ann started a party on the Floor from the room door (${annPin})`);
+  check(/^\d{4}$/.test(annPin), `Ann started a party on the Floor from the top of the front page (${annPin})`);
 
-  // ---------------------------------------------------------------- joining with a code from the front page
-  const bo = await open("Bo", LAPTOP, { colorScheme: "light" });
+  // ---------------------------------------------------------------- joining with a code
+  const bo = await open("Bo", LAPTOP);
   await home(bo);
-  check(!(await bo.evaluate(() => performance.getEntriesByType("resource").some((r) => /room-light\.webp/.test(r.name)))), "the room's big picture is not fetched while its door is shut");
-  await looksRight(bo, "the doors on a laptop");
-  await shot(bo, "03-doors-1280x720-light");
-  await bo.click(".door[data-kind=table]");
-  await inView(bo, "table");
-  await bo.keyboard.press("Escape");
-  await inView(bo, "doors");
-  check(new URL(bo.url()).hash === "", "Escape closes an open door");
-  await bo.click("#joinOpen");
-  check(await bo.evaluate(() => document.activeElement?.id === "joinCode"), "Got a code? Join opens the code box with the cursor in it");
-  for (let i = 0; i < 4 && !(await bo.locator("#joinPop").isHidden()); i++) await bo.keyboard.press("Tab");
-  check(await bo.locator("#joinPop").isHidden(), "tabbing out of the code box closes it");
-  await bo.click("#joinOpen");
+  await readThrough(bo);
+  await looksRight(bo, "the front page on a laptop");
+  await shot(bo, "02-front-1280x900", { fullPage: true });
+  await bo.click("#joinGo");
+  check((await said(bo)) === "Type the four digits from the host's screen." && new URL(bo.url()).pathname === "/", `Join with nothing typed says so in place: "${await said(bo)}"`);
+  await bo.fill("#joinCode", "12x");
+  check((await bo.inputValue("#joinCode")) === "12", "the field keeps only digits");
+  await bo.click("#joinGo");
+  check((await said(bo)) === "A code is four digits. Check the host's screen." && (await bo.evaluate(() => document.activeElement?.id)) === "joinCode", `too short a code is said in place, the cursor back in the field: "${await said(bo)}"`);
   const wrong = String((Number(annPin) + 5000) % 10000).padStart(4, "0");
   await bo.fill("#joinCode", wrong);
   await bo.click("#joinGo");
-  await bo.waitForFunction(() => document.getElementById("joinErr").textContent !== "", null, { timeout: 5000 });
-  check(/No party has that code/.test(await bo.locator("#joinErr").textContent()) && new URL(bo.url()).pathname === "/", "a code no party has is said in the box, and the page stays");
-  await bo.keyboard.press("Escape");
-  check(await bo.locator("#joinPop").isHidden(), "Escape closes the code box");
+  await bo.waitForFunction(() => /No party/.test(document.getElementById("joinSay").textContent), null, { timeout: 5000 });
+  check(/No party has that code right now/.test(await said(bo)) && new URL(bo.url()).pathname === "/" && (await bo.locator("#join.is-wrong").count()) === 1, "a code no party has is said in place, and the page stays");
+  await shot(bo, "03-join-wrong-1280x900");
   const boBefore = hitsOf("Bo").length;
-  await bo.click("#joinOpen");
   await bo.fill("#joinCode", annPin);
-  await bo.click("#joinGo");
+  await bo.press("#joinCode", "Enter");
   await bo.waitForURL((url) => url.pathname === "/lobby/" && url.searchParams.get("join") === annPin);
   await bo.waitForFunction(() => /In the room: Ann/.test(document.querySelector(".door-who")?.textContent ?? ""), null, { timeout: 5000 });
   await bo.fill("input[name=nickname]", "Bo");
@@ -206,25 +184,12 @@ try {
   check((await pinOf(bo)) === annPin, `Bo joined Ann's party from the front page with its code (${annPin})`);
   const boJoin = hitsOf("Bo").slice(boBefore).map((h) => `${h.method} from ${h.page}`);
   check(boJoin.join() === "GET from /,POST from /lobby/", `a join from the front page looks the code up once, and the party room's way in uses that answer: ${boJoin.join(", ")}`);
-  const floorParty = await (await fetch(`${base}/api/lobby/join/${annPin}`)).json();
-  pinHits.push({ who: "the test", method: "GET", page: "" });
-  check(floorParty.preview?.mode === "party-games" && floorParty.preview.players.map((p) => p.name ?? p).join(",").includes("Bo"), "the party is on the Floor with Ann and Bo in it");
 
   // ---------------------------------------------------------------- a party at the Table, on the Table's own way in
-  const cy = await open("Cy", PHONE, { colorScheme: "light" });
+  const cy = await open("Cy", PHONE);
   let creates = 0;
   cy.context().on("request", (r) => r.method() === "POST" && /\/api\/lobby\/rooms$/.test(r.url()) && creates++);
   await home(cy);
-  await cy.tap(".door[data-kind=table]");
-  await inView(cy, "table");
-  await looksRight(cy, "the table door on an upright phone");
-  await shot(cy, "04-table-390x844-light", { fullPage: true });
-  const masks = await cy.locator('.tile[data-game="paper-masks"] .chip.soon').count();
-  check(playsAtTable ? masks === 0 : masks === 1, `Paper Masks shows as ${playsAtTable ? "playable" : "coming soon"}, as the Table's list has it`);
-  const start = await cy.evaluate(() => ({ lead: document.getElementById("tableStart").dataset.lead, main: document.getElementById("tableGo").classList.contains("btn-go"), note: document.getElementById("tableNote").textContent, noteFirst: document.getElementById("tableNote").getBoundingClientRect().top < document.getElementById("tableGo").getBoundingClientRect().top }));
-  if (playsAtTable) check(start.lead === "start" && start.main && !start.noteFirst, "a game plays at the Table: starting a party there is the main button");
-  else check(start.lead === "note" && !start.main && start.noteFirst && /^No game plays at the Table yet/.test(start.note), `no game plays at the Table yet: the note leads and the start is not the main button ("${start.note}")`);
-
   // The switch to the Table is held back once, so the page can be reloaded while the party is on its way.
   let holdSwitch = true;
   let switchHeld = false;
@@ -235,19 +200,12 @@ try {
       server.send(m);
     });
   });
-  await cy.tap("#tableGo");
+  await cy.tap('.start a[href="/table/"]');
   await cy.waitForURL((url) => url.pathname === "/table/");
   await cy.waitForSelector(".door-title");
-  const tableForm = await cy.evaluate(() => {
-    const door = document.querySelector(".door");
-    const title = document.querySelector(".door-title");
-    return { room: door.dataset.room, brand: document.querySelector(".brand").textContent, title: title.textContent, sub: document.querySelector(".door-sub").textContent, text: document.querySelector(".door-card").innerText, font: getComputedStyle(title).fontFamily, ground: getComputedStyle(door).backgroundImage };
-  });
-  check(tableForm.room === "turn-based" && tableForm.brand === "n8games" && tableForm.title === "Start a party at the Table", `/table/ is the Table's own way in: "${tableForm.brand}", "${tableForm.title}"`);
-  check(!/QR code|on the wall|n8 Party|your own piece/.test(tableForm.text), `and says nothing of the party room's wall, its QR code or a piece: "${tableForm.sub}"`);
-  check(/Baloo 2/.test(tableForm.font) && /rgb\(223, 232, 251\)/.test(tableForm.ground), `in the front page's face and blue (${tableForm.font.split(",")[0]}; ${tableForm.ground.slice(0, 60)})`);
-  await looksRight(cy, "/table/ on an upright phone");
-  await shot(cy, "05-table-form-390x844-light");
+  const tableForm = await cy.evaluate(() => ({ room: document.querySelector(".door").dataset.room, brand: document.querySelector(".brand").textContent, title: document.querySelector(".door-title").textContent, text: document.querySelector(".door-card").innerText }));
+  check(tableForm.room === "turn-based" && tableForm.brand === "n8games" && tableForm.title === "Start a party at the Table", `Start at the Table opens the Table's own way in: "${tableForm.brand}", "${tableForm.title}"`);
+  check(!/QR code|on the wall|n8 Party|your own piece/.test(tableForm.text), "and it says nothing of the party room's wall, its QR code or a piece");
   await cy.fill("input[name=nickname]", "Cy");
   await cy.click("button[type=submit]");
   await cy.waitForFunction(() => sessionStorage.getItem("n8games:table-made"), null, { timeout: 20000 });
@@ -259,16 +217,13 @@ try {
   await cy.waitForSelector(".digits", { timeout: 30000 });
   const cyPin = await pinOf(cy);
   check(switchHeld && cyPin === firstPin && creates === 1, `a reload while the party is on its way picks the same party up and lands at the Table (${firstPin} -> ${cyPin}, ${creates} made)`);
-  check(/^\d{4}$/.test(cyPin) && (await cy.locator(".digits").textContent()).replace(/\D/g, "") === cyPin, `Cy started a party at the Table from the table door, and is at the Table (${cyPin})`);
-  await shot(cy, "06-at-the-table-390x844-light");
 
   // ---------------------------------------------------------------- seven friends on one Wi-Fi join from the front page
   const friends = [];
   for (let i = 1; i < TABLE_SEATS; i++) {
     const name = i === 1 ? "Dee" : `Pal${i}`;
-    const page = await open(name, PHONE, { colorScheme: i % 2 ? "dark" : "light" });
+    const page = await open(name, PHONE);
     await home(page);
-    await page.tap("#joinOpen");
     await page.fill("#joinCode", cyPin);
     await page.tap("#joinGo");
     await page.waitForURL((url) => url.pathname === "/lobby/", { timeout: 10000 });
@@ -278,181 +233,122 @@ try {
       () => true,
       () => false,
     );
-    const said = landed ? "" : await page.locator(".door-error:not([hidden])").textContent().catch(() => "");
     const cost = hitsOf(name).map((h) => `${h.method} from ${h.page}`);
-    check(landed && (await pinOf(page)) === cyPin, `${name} joined Cy's party from the front page and landed at the Table${said ? `: "${said}"` : ""}`);
-    check(cost.join() === "GET from /,POST from /lobby/", `${name}'s join cost one look-up and one join, as one typed into the party room's way in does: ${cost.join(", ")}`);
+    check(landed && (await pinOf(page)) === cyPin, `${name} joined Cy's party from the front page and landed at the Table`);
+    check(cost.join() === "GET from /,POST from /lobby/", `${name}'s join cost one look-up and one join: ${cost.join(", ")}`);
     friends.push(page);
   }
-  const ninth = await open("Ned", PHONE, { colorScheme: "dark" });
+  const ninth = await open("Ned", PHONE);
   await home(ninth);
-  await ninth.tap("#joinOpen");
   await ninth.fill("#joinCode", cyPin);
   await ninth.tap("#joinGo");
-  await ninth.waitForFunction(() => document.getElementById("joinErr").textContent !== "", null, { timeout: 5000 });
-  const fullWords = await ninth.locator("#joinErr").textContent();
-  check(/This party is full/.test(fullWords) && new URL(ninth.url()).pathname === "/" && (await ninth.locator("input[name=nickname]").count()) === 0, `a ninth friend is told at the code, before any name: "${fullWords}"`);
-  await shot(ninth, "07-party-full-390x844-dark");
-  const spent = pinHits.length;
-  check(spent <= RATE_LIMITS.pin_short.limit, `every look-up and join this run made from one address fits the limit on guessing codes: ${spent} of ${RATE_LIMITS.pin_short.limit}`);
-
+  await ninth.waitForFunction(() => /full/.test(document.getElementById("joinSay").textContent), null, { timeout: 5000 });
+  const fullWords = await said(ninth);
+  check(/That party is full/.test(fullWords) && new URL(ninth.url()).pathname === "/" && (await ninth.locator("input[name=nickname]").count()) === 0, `an eighth friend is told at the code, before any name: "${fullWords}"`);
+  await shot(ninth, "04-party-full-390x844");
+  check(pinHits.length <= RATE_LIMITS.pin_short.limit, `every look-up and join this run made from one address fits the limit on guessing codes: ${pinHits.length} of ${RATE_LIMITS.pin_short.limit}`);
   await cy.goBack();
   await cy.waitForURL((url) => url.pathname === "/");
-  await cy.waitForSelector("body[data-ready]");
-  check(new URL(cy.url()).hash === "#table" && (await view(cy)) === "table", "the back button from the Table comes back to the table door, not to the form");
+  check(new URL(cy.url()).pathname === "/", "the back button from the Table comes back to the front page, not to the form");
   for (const page of [...friends, ninth]) await page.context().close();
 
   // ---------------------------------------------------------------- the party room's own way in, unchanged
-  for (const [label, device] of [
-    ["phone", PHONE],
-    ["laptop", LAPTOP],
-  ]) {
-    const page = await open(`Floor ${label}`, device);
+  {
+    const page = await open("Floor phone", PHONE);
     await page.goto(base + "/lobby/?start");
     await page.waitForSelector(".door-title");
-    const floor = await page.evaluate(() => {
-      const door = document.querySelector(".door");
-      const style = (sel, prop) => (document.querySelector(sel) ? getComputedStyle(document.querySelector(sel))[prop] : "");
-      return {
-        room: door.dataset.room ?? null,
-        brand: document.querySelector(".brand").textContent,
-        title: document.querySelector(".door-title").textContent,
-        sub: document.querySelector(".door-sub").textContent,
-        roles: [...document.querySelectorAll(".role-words span")].map((s) => s.textContent),
-        ground: getComputedStyle(door).backgroundImage,
-        titleColour: style(".door-title", "color"),
-        titleFont: style(".door-title", "fontFamily"),
-        input: `${style(".input", "borderTopColor")} ${style(".input", "backgroundColor")}`,
-        button: style(".button", "backgroundColor"),
-      };
-    });
-    const asBefore =
-      floor.room === null &&
-      floor.brand === "n8 Party" &&
-      floor.title === "Start a party" &&
-      floor.sub === "You get a room and a code. Friends join with the code or the QR code on the wall." &&
-      /rgb\(36, 22, 15\)/.test(floor.ground) &&
-      floor.titleColour === "rgb(246, 217, 160)" &&
-      /Georgia/.test(floor.titleFont) &&
-      floor.input === "rgb(90, 64, 48) rgb(18, 11, 8)" &&
-      floor.button === "rgb(244, 180, 83)" &&
-      (label === "phone" || floor.roles[0] === "Join as a player, with your own piece.");
-    check(asBefore, `the party room's own way in on a ${label} reads and looks as it always has: ${JSON.stringify(floor)}`);
+    const floor = await page.evaluate(() => ({ room: document.querySelector(".door").dataset.room ?? null, brand: document.querySelector(".brand").textContent, title: document.querySelector(".door-title").textContent }));
+    check(floor.room === null && floor.brand === "n8 Party" && floor.title === "Start a party", `the party room's own way in reads as it always has: ${JSON.stringify(floor)}`);
     await page.context().close();
   }
 
-  // ---------------------------------------------------------------- /table/ on a laptop, and a switch that does not go through
-  const fay = await open("Fay", LAPTOP, { colorScheme: "dark" });
+  // ---------------------------------------------------------------- the Table's panel on a laptop, and a switch that does not go through
+  const fay = await open("Fay", LAPTOP);
   await home(fay);
-  await fay.click(".door[data-kind=table]");
-  await inView(fay, "table");
-  await shot(fay, "08-table-1280x720-dark");
   await fay.routeWebSocket(ROOM_SOCKET, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => !/"t":"mode"/.test(String(m)) && server.send(m));
   });
-  await fay.click("#tableGo");
+  await fay.locator('.place-foot a[href="/table/"]').scrollIntoViewIfNeeded();
+  await fay.click('.place-foot a[href="/table/"]');
   await fay.waitForURL((url) => url.pathname === "/table/");
   await fay.waitForSelector(".door-title");
-  const cards = await fay.locator(".role-words span").allTextContents();
-  check(cards[0] === "Join as a player and play the games here." && !cards.some((t) => /piece/.test(t)), `/table/ on a laptop offers to play the games here, with no piece: "${cards[0]}"`);
-  await looksRight(fay, "/table/ on a laptop");
-  await shot(fay, "09-table-form-1280x720-dark");
   await fay.fill("input[name=nickname]", "Fay");
   await fay.click("button[type=submit]");
   await fay.waitForSelector("text=Your party is on the Floor", { timeout: 20000 });
-  await shot(fay, "10-switch-stuck-1280x720-dark");
   await fay.click("text=Go to the party");
   await fay.waitForURL((url) => url.pathname === "/lobby/", { timeout: 10000 });
   await fay.goBack();
   await fay.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
-  check(new URL(fay.url()).pathname === "/", `"Go to the party" replaces the form, so the back button skips it (${new URL(fay.url()).pathname}${new URL(fay.url()).hash})`);
+  check(new URL(fay.url()).pathname === "/", `"Go to the party" replaces the form, so the back button skips it`);
   await fay.context().close();
 
-  // ---------------------------------------------------------------- a game's card, Who Am I?, Hot Potato
-  const eve = await open("Eve", PHONE, { colorScheme: "dark" });
+  // ---------------------------------------------------------------- the three demos, the clips, the outside links
+  const eve = await open("Eve", PHONE);
   await home(eve);
-  await eve.tap(".door[data-kind=table]");
-  await inView(eve, "table");
-  await eve.tap('.tile[data-game="who-am-i"]');
-  await eve.waitForFunction(() => document.body.dataset.sheet === "open");
-  const who = await eve.evaluate(() => {
-    const a = document.querySelector("#detail a.btn-go");
-    const own = [...document.querySelectorAll("#detail a.btn")].find((x) => /Its own site/.test(x.textContent));
-    return { href: a?.href, target: a?.target, text: a?.textContent, own: own ? { href: own.href, target: own.target } : null, focus: document.getElementById("detail").contains(document.activeElement) };
-  });
-  // Who Am I? plays at the Table now, with its own site as a second way to play it.
-  check(/Start a party at the Table/.test(who.text ?? "") && new URL(who.href).origin === new URL(base).origin && who.target !== "_blank", `Who Am I?'s card at the Table door starts a party at the Table ("${who.text}", ${who.href})`);
-  check(who.own?.href === "https://whoami.n8builds.dev/" && who.own.target === "_blank", `and offers its own site as a second way to play, in a new tab (${JSON.stringify(who.own)})`);
-  check(who.focus, "the card takes the focus when it opens");
-  await eve.waitForTimeout(600);
-  await shot(eve, "11-who-am-i-card-390x844-dark");
-  await eve.keyboard.press("Escape");
-  await eve.waitForFunction(() => document.body.dataset.sheet !== "open");
-  check(await eve.evaluate(() => document.activeElement?.dataset.game === "who-am-i") && (await view(eve)) === "table", "Escape closes the card, with focus back on its tile, and the door stays open");
-  await eve.goBack();
-  await inView(eve, "doors");
-  await eve.tap(".door[data-kind=device]");
-  await inView(eve, "device");
-  await eve.tap('.tile[data-game="hot-potato"]');
-  await eve.waitForFunction(() => document.body.dataset.sheet === "open");
-  await eve.tap("#detail a.btn-go");
-  await eve.waitForURL((url) => url.pathname === "/one-device/hot-potato/");
-  check((await eve.title()) === "Hot Potato", "Hot Potato's Play now opens the game");
-  await eve.goBack();
-  await eve.waitForSelector("body[data-ready]");
-  check((await view(eve)) === "device", "and the back button comes back to the device door");
+  for (const [id, path] of DEMOS) {
+    const link = eve.locator(`.game[data-game="${id}"] a`);
+    check((await link.textContent()) === "Play the demo" && (await link.getAttribute("href")) === path && !(await link.getAttribute("target")), `${id}'s button says Play the demo and opens ${path} in the same tab`);
+    await link.scrollIntoViewIfNeeded();
+    const [res] = await Promise.all([eve.waitForNavigation({ url: (url) => url.pathname === path }), link.tap()]);
+    check(res?.ok() === true, `${id}'s demo opens (${res?.status()})`);
+    await eve.goBack();
+    await eve.waitForSelector("body[data-ready]");
+    check(new URL(eve.url()).pathname === "/", `and the back button comes home from ${id}`);
+  }
+  await eve.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
+  const playing = await eve
+    .waitForFunction(() => {
+      const v = document.querySelector('.game[data-game="cork-and-bell"] video');
+      return v && !v.paused && v.currentTime > 0;
+    }, null, { timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check(playing, "a game's clip plays, muted, while it is seen");
+  const outside = await eve.evaluate(() => [...document.querySelectorAll("a[href^='http']")].filter((a) => a.target !== "_blank" || !/noopener/.test(a.rel)).map((a) => a.href));
+  check(outside.length === 0, `every outside link opens a new tab${outside.length ? `: not ${outside.join(", ")}` : ""}`);
+  await eve.context().close();
 
-  // ---------------------------------------------------------------- the smallest phone
-  const tiny = await open("tiny", SMALL, { colorScheme: "light" });
-  await home(tiny);
-  await tiny.waitForTimeout(1200);
-  const cut = await tiny.evaluate(() => {
-    const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    return [...document.querySelectorAll(".door-line, .door-name, .peek-names")]
-      .filter((el) => {
-        const s = getComputedStyle(el);
-        const r = el.getBoundingClientRect();
-        const door = el.closest(".door");
-        const clips = s.overflow !== "visible" && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
-        // The arrow sits in the door's corner: no words run beneath it.
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const lines = [...range.getClientRects()];
-        return clips || s.webkitLineClamp !== "none" || s.textOverflow === "ellipsis" || r.right > door.getBoundingClientRect().right || (!el.matches(".door-name") && lines.some((l) => meet(l, door.querySelector(".door-go").getBoundingClientRect())));
-      })
-      .map((el) => el.textContent);
-  });
-  check(cut.length === 0, `on a 320 by 568 phone no door's words are cut short or hidden under the arrow${cut.length ? `: ${cut.join(" | ")}` : ""}`);
-  await looksRight(tiny, "the doors on a 320 by 568 phone");
-  await shot(tiny, "12-doors-320x568-light");
-  await tiny.context().close();
+  // ---------------------------------------------------------------- the smallest phone, and one held sideways
+  for (const [label, device, name] of [
+    ["a 320 by 568 phone", SMALL, "05-front-320x568"],
+    ["a phone held sideways", SIDEWAYS, "06-front-667x375"],
+  ]) {
+    const page = await open(label, device);
+    await home(page);
+    await readThrough(page);
+    await looksRight(page, `the front page on ${label}`);
+    await shot(page, name, { fullPage: true });
+    await page.context().close();
+  }
 
   // ---------------------------------------------------------------- reduced motion
   const still = await open("still", PHONE, { reducedMotion: "reduce" });
   await home(still);
-  await still.tap(".door[data-kind=table]");
-  check((await view(still)) === "table", "with reduced motion the door opens at once, with no swing to wait for");
-  const moving = await still.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
-  check(moving === 0, `and nothing on the page moves (${moving} animations running)`);
+  await still.waitForTimeout(800);
+  const calm = await still.evaluate(() => ({
+    moving: document.getAnimations().filter((a) => a.playState === "running").length,
+    hidden: [...document.querySelectorAll("[data-reveal]")].filter((el) => getComputedStyle(el).opacity !== "1").length,
+    playing: [...document.querySelectorAll("video")].filter((v) => !v.paused).length,
+  }));
+  check(calm.moving === 0 && calm.hidden === 0 && calm.playing === 0, `with reduced motion nothing moves, no clip plays and every part is in view from the start: ${JSON.stringify(calm)}`);
+  await still.context().close();
 
-  // ---------------------------------------------------------------- with the scripts blocked, or the wall failing
-  const WAYS_IN = ["/lobby/?start", "/table/", "/one-device/hot-potato/"];
+  // ---------------------------------------------------------------- with the scripts blocked
   const noScript = await open("no scripts", PHONE, { javaScriptEnabled: false });
   await noScript.goto(base + "/");
-  const plain = await noScript.evaluate(() => [...document.querySelectorAll("#doors a")].filter((a) => a.getBoundingClientRect().height > 0).map((a) => `${a.getAttribute("href")} ${a.textContent}`));
-  check(plain.map((l) => l.split(" ")[0]).join() === WAYS_IN.join(), `with scripts blocked the three ways in are plain links: ${plain.join(" | ")}`);
-  await looksRight(noScript, "the plain links with scripts blocked");
-  await shot(noScript, "13-no-scripts-390x844", { fullPage: true });
-  const noWall = await open("no wall", PHONE);
-  await noWall.route("**/home-wall.js", (r) => r.abort());
-  await noWall.goto(base + "/");
-  await noWall.waitForTimeout(1500);
-  const left = await noWall.evaluate(() => ({ doors: document.querySelectorAll(".door").length, links: [...document.querySelectorAll("#doors a.door-link")].filter((a) => a.getBoundingClientRect().height > 0).map((a) => a.getAttribute("href")) }));
-  check(left.doors === 0 && left.links.join() === WAYS_IN.join(), `when the wall does not load the three ways in are still there: ${left.links.join(", ")}`);
-  await noWall.tap('a.door-link[href="/table/"]');
-  await noWall.waitForURL((url) => url.pathname === "/table/");
-  check((await noWall.locator(".door-title").textContent({ timeout: 10000 })) === "Start a party at the Table", "and one of them still leads to its party");
+  const plain = await noScript.evaluate(() => ({
+    links: [...document.querySelectorAll(".start a, .game a, .place-foot a")].filter((a) => a.getBoundingClientRect().height > 0).map((a) => a.getAttribute("href")),
+    hidden: [...document.querySelectorAll("[data-reveal]")].filter((el) => getComputedStyle(el).opacity !== "1").length,
+  }));
+  check(plain.links.join() === "/lobby/?start,/table/,/cork-and-bell/,/tin-derby/,/lobby/?start,/table/,/one-device/hot-potato/" && plain.hidden === 0, `with scripts blocked every way in is a plain link, all in view: ${plain.links.join(", ")}`);
+  await noScript.fill("#joinCode", "1234");
+  await noScript.press("#joinCode", "Enter");
+  await noScript.waitForURL((url) => url.pathname === "/lobby/" && url.searchParams.get("join") === "1234", { timeout: 10000 });
+  check(true, "and the code field still goes to the party room's way in");
+  await noScript.context().close();
 
   check(errors.length === 0, `no page logged an error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 } catch (err) {

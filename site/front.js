@@ -9,12 +9,12 @@
 //     it has gone, or does not answer, nothing is shown. The page never moves by itself, so a
 //     rejoin that fails cannot loop or flash.
 //
-// It also writes the quiet line under "Made in the open" that says which build this is.
+// It also writes the quiet line in the footer that says which build this is.
 import { releaseLine } from "/release-line.js";
 import { watchOutsideRelease } from "/release-switch.js";
 
 // Shown again (a tab left open across a deploy): a newer build loads, unless a code is being typed.
-watchOutsideRelease({ canReload: () => document.getElementById("joinPop")?.hidden !== false });
+watchOutsideRelease({ canReload: () => !document.getElementById("joinCode")?.value });
 
 const NOTE_KEY = "party-room:note";
 /** A note older than this is about a party long gone. */
