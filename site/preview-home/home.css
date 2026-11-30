@@ -90,39 +90,64 @@ a {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 
-/* ---------- The things that drift behind the page ---------- */
-.floaters {
+/* ---------- The props: drifting in the wide margins, perched on the page ----------
+   Each prop is a few nested boxes, each moving one way, so no animation fights another, and all
+   of it is transform or opacity. The outer box is placed by home.js (on layout, never per
+   frame); inside it: the drift (CSS), the reaction home.js sets (scroll, pointer), a hop or
+   wiggle (a class home.js adds now and then), then the idle bob (CSS). The picture itself never
+   moves, so its shadow is drawn once. */
+.floaters,
+.perches {
   position: absolute;
   inset: 0;
-  z-index: -1;
   pointer-events: none;
   overflow: hidden;
 }
-.fl {
-  position: absolute;
-  animation: drift var(--drift) var(--ease-soft) var(--delay) infinite alternate both;
+.floaters {
+  z-index: -1;
 }
-.fl img {
+.perches {
+  z-index: 2;
+}
+.prop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease-out);
+}
+.prop.is-placed {
+  opacity: 1;
+}
+.prop img {
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 6px 4px var(--shadow));
-  animation: bob var(--bob) var(--ease-soft) var(--delay) infinite alternate both;
+  filter: drop-shadow(0 5px 3px var(--shadow));
 }
-/* On a phone the edges are where the words are: fewer, smaller and fainter things there,
-   pushed half off the edge. */
-@media (max-width: 759px) {
-  .fl {
-    opacity: 0.45;
-    scale: 0.7;
-    translate: var(--edge, 0) 0;
-  }
-  .fl:nth-child(n + 7) {
-    display: none;
-  }
+.p-drift {
+  animation: drift var(--drift, 26s) var(--ease-soft) var(--delay, 0s) infinite alternate both;
+}
+.p-react {
+  transition: transform 0.6s var(--ease-out);
+}
+.p-bob {
+  animation: bob var(--bob, 4.4s) var(--ease-soft) var(--delay, 0s) infinite alternate both;
+}
+.p-act.hop {
+  animation: hop 0.9s var(--ease-out);
+}
+.p-act.wiggle {
+  animation: wiggle 1s var(--ease-soft);
+}
+.p-act.spin {
+  animation: spin 1.3s var(--ease-soft);
+}
+.p-act.pop {
+  animation: pop 0.8s var(--ease-out) both;
 }
 @keyframes drift {
   to {
-    transform: translate(var(--dx), var(--dy));
+    transform: translate(var(--dx, 0px), var(--dy, 0px));
   }
 }
 @keyframes bob {
@@ -131,6 +156,65 @@ a {
   }
   to {
     transform: translateY(calc(var(--amp) * -1)) rotate(calc(var(--r, 0deg) + var(--spin)));
+  }
+}
+@keyframes hop {
+  0%,
+  100% {
+    transform: none;
+  }
+  18% {
+    transform: translateY(2px) scale(1.08, 0.9);
+  }
+  45% {
+    transform: translateY(-16px) scale(0.96, 1.05) rotate(-6deg);
+  }
+  70% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+  85% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: rotate(-10deg);
+  }
+  40% {
+    transform: rotate(8deg);
+  }
+  60% {
+    transform: rotate(-5deg);
+  }
+  80% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes spin {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-12px) rotate(200deg);
+  }
+  99% {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pop {
+  from {
+    transform: translateY(10px) scale(0.4);
+  }
+  60% {
+    transform: translateY(-6px) scale(1.08);
+  }
+  to {
+    transform: none;
   }
 }
 
@@ -156,11 +240,35 @@ a {
 .plate span {
   color: var(--title-accent);
 }
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 10px;
+}
 .hero-line {
   max-width: 28ch;
-  margin-top: 10px;
   font: 700 clamp(19px, 4.6vw, 24px) / 1.3 var(--text);
   text-wrap: balance;
+}
+/* The way to a friend's party, from the first screen: it leads to the code field below. */
+.code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px 4px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--plate);
+  color: var(--ink);
+  font: 700 16px/1.1 var(--text);
+  text-decoration: none;
+}
+.code-chip b {
+  font: 800 17px/1 var(--display);
+  color: var(--title-accent);
 }
 /* Wide screens: the name and the line side by side, so the games show in the first screen. */
 @media (min-width: 760px) {
@@ -172,7 +280,7 @@ a {
   .plate {
     font-size: 72px;
   }
-  .hero-line {
+  .hero-text {
     margin-top: 0;
   }
 }
@@ -184,8 +292,9 @@ a {
     gap: 24px;
     padding-block: 16px 12px;
   }
-  .hero-line {
+  .hero-text {
     margin-top: 0;
+    gap: 10px;
   }
   .plate {
     font-size: 44px;
@@ -198,7 +307,7 @@ a {
 .enter {
   animation: rise 0.7s var(--ease-out) both;
 }
-.hero-line.enter {
+.hero-text.enter {
   animation-delay: 0.12s;
 }
 @keyframes rise {
@@ -365,83 +474,197 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Wide: the three you can play alone in a row, the two at the Table under them, wider, so no
+   hole is left in the second row. */
 @media (min-width: 980px) {
   .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .game {
+    grid-column: span 2;
+  }
+  .game:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  /* Played on phones held upright: the picture beside the words, not over them. */
+  .game:nth-child(n + 4) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .game:nth-child(n + 4) .demo {
+    aspect-ratio: auto;
+    min-height: 300px;
+    border-bottom: 0;
+    border-right: 3px solid var(--ink);
+  }
+  /* The picture fills the height the words set; its own shape never stretches the card. */
+  .game:nth-child(n + 4) .demo :is(img, video) {
+    position: absolute;
+    inset: 0;
   }
 }
 
-/* ---------- The party room, as one line ---------- */
-.friends {
+/* ---------- Playing together: join with a code, or start a party ---------- */
+.together {
+  margin-top: 44px;
+  scroll-margin-top: 16px;
+}
+.sticker-alt {
+  background: var(--apricot);
+  rotate: 2deg;
+}
+.join {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 12px 14px;
-  align-items: center;
-  margin-top: 34px;
-  padding: 14px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-width: 560px;
+  padding: 18px 18px 14px;
+  border-radius: 22px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 7px 0 var(--ink);
+  scroll-margin-top: 16px;
+}
+.join-title {
+  font: 800 30px/1.05 var(--display);
+}
+.join-help {
+  max-width: 44ch;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.join-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+/* The code: four big digits, as the host's screen shows them. */
+.join-code {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 260px;
+  height: 72px;
+  padding: 8px 0 0 0.3em;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
+  background: var(--ground);
+  color: var(--ink);
+  font: 800 clamp(36px, 11vw, 46px) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  text-align: center;
+  caret-color: var(--title-accent);
+}
+.join-code::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.55;
+}
+.join-code:focus-visible {
+  outline: 3px solid var(--title-accent);
+  outline-offset: 2px;
+}
+.btn-join {
+  flex: none;
+  min-height: 72px;
+  padding: 8px 24px 4px;
+  font-size: 26px;
+  border-radius: 16px;
+}
+.btn-join:disabled {
+  cursor: progress;
+  opacity: 0.8;
+}
+.join-say {
+  min-height: 1.4em;
+  font: 800 16px/1.4 var(--text);
+  color: var(--ink-soft);
+}
+.join.is-wrong .join-code {
+  border-color: #ff9a7a;
+}
+.join.is-wrong .join-say {
+  color: #ffb39a;
+}
+.join.is-found .join-code {
+  border-color: #7fe0a6;
+}
+.join.is-found .join-say {
+  color: #9debbd;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 26px;
+}
+.place {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 16px;
   border-radius: 20px;
-  border: 2px dashed var(--line);
+  border: 2px solid var(--line);
   background: var(--plate);
 }
-.friends-pawn {
-  width: 48px;
+.place-art {
+  width: 56px;
   height: auto;
 }
-.friends h2 {
-  font: 800 20px/1.15 var(--display);
-}
-.friends p {
-  font-size: 15px;
-  color: var(--ink-soft);
-}
-.friends p a {
-  color: var(--ink);
-  font-weight: 800;
-  text-underline-offset: 3px;
-}
-.code {
-  grid-column: 1 / -1;
+.place-text {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
-.code label {
-  font: 800 15px/1 var(--text);
+.place h3 {
+  font: 800 24px/1.1 var(--display);
 }
-.code input {
-  width: 6.5ch;
-  min-height: 44px;
-  padding: 4px 10px;
-  border-radius: 12px;
-  border: 2px solid var(--line);
-  background: var(--card);
-  color: var(--ink);
-  font: 800 20px/1 var(--display);
-  letter-spacing: 0.12em;
-  text-align: center;
-}
-.code input::placeholder {
+.place p {
+  font-size: 15.5px;
+  line-height: 1.4;
   color: var(--ink-soft);
-  opacity: 0.75;
 }
-@media (min-width: 760px) {
-  .friends {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
+.place .btn {
+  margin-top: 8px;
+}
+@media (min-width: 640px) {
+  .places {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .code {
-    grid-column: auto;
+}
+@media (min-width: 980px) {
+  .together {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 28px;
+    align-items: start;
+  }
+  .together > .sticker {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .places {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
   }
 }
 
 .foot {
+  margin-top: 40px;
   padding: 22px 0 max(28px, env(safe-area-inset-bottom, 0px));
+  border-top: 2px dashed var(--line);
   color: var(--ink-soft);
-  font-size: 14px;
-  /* Roomy lines, so the three links in the paragraph are easy to tap one by one. */
-  line-height: 2.1;
+  font-size: 15px;
+  /* Roomy lines, so the links are easy to tap one by one. */
+  line-height: 2;
 }
 .foot a {
+  white-space: nowrap;
   color: var(--ink);
   font-weight: 700;
   text-underline-offset: 3px;

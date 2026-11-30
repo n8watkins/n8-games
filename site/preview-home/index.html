@@ -15,20 +15,25 @@
   </head>
   <body>
     <!-- A preview of the new front page (feat/n8games-home-preview): the games themselves, each
-         playable from its card, in the look of https://n8builds.dev/builds/n8games. No doors: the
-         party room is one small line under the games. Built only with --preview, at /preview/home/. -->
+         playable from its card, in the look of https://n8builds.dev/builds/n8games. No doors.
+         Built only with --preview, at /preview/home/. The props are drawn by home.js: some drift
+         in the wide margins behind the page, others perch on the cards and the title. -->
     <div class="floaters" id="floaters" aria-hidden="true"></div>
+    <div class="perches" id="perches" aria-hidden="true"></div>
 
     <main class="wrap">
-      <section class="hero" aria-labelledby="title">
+      <section class="hero" id="hero" aria-labelledby="title">
         <h1 id="title" class="plate enter">n8<span>games</span></h1>
-        <p class="hero-line enter">Little party games you can play right now. Free, no app, no sign-up.</p>
+        <div class="hero-text enter">
+          <p class="hero-line">Little party games you can play right now. Free, no app, no sign-up.</p>
+          <a class="code-chip" id="codeChip" href="#join">Got a code? <b>Join a party</b></a>
+        </div>
       </section>
 
       <section aria-labelledby="gamesTitle">
         <h2 id="gamesTitle" class="sticker">Pick a game</h2>
         <ul class="grid" id="grid">
-          <li class="game" data-game="cork-and-bell">
+          <li class="game" data-game="cork-and-bell" data-perch="fl-cork.svg">
             <div class="demo"><img src="/art/tile-cork.webp" alt="Cork &amp; Bell: a fairground shooting gallery with teapots, stars and numbered targets." width="420" height="560" /></div>
             <div class="game-text">
               <span class="chip chip-solo">Play alone</span>
@@ -38,7 +43,7 @@
               <a class="btn btn-play" href="/cork-and-bell/">Play now</a>
             </div>
           </li>
-          <li class="game" data-game="hot-potato">
+          <li class="game" data-game="hot-potato" data-perch="fl-potato.svg">
             <div class="demo"><img src="/art/tile-potato.webp" alt="Hot Potato: a deadpan cartoon potato strapped into a lab machine." width="420" height="560" /></div>
             <div class="game-text">
               <span class="chip chip-solo">One phone</span>
@@ -48,7 +53,7 @@
               <a class="btn btn-play" href="/one-device/hot-potato/">Play now</a>
             </div>
           </li>
-          <li class="game" data-game="tin-derby">
+          <li class="game" data-game="tin-derby" data-perch="fl-key.webp">
             <div class="demo"><img src="/art/tile-derby.webp" alt="Tin Derby: a red wind-up tin car with a big key races a teal one across a checked tablecloth." width="420" height="560" /></div>
             <div class="game-text">
               <span class="chip chip-solo">Play alone</span>
@@ -58,7 +63,7 @@
               <a class="btn btn-play" href="/lobby/?start">Start a race</a>
             </div>
           </li>
-          <li class="game" data-game="who-am-i">
+          <li class="game" data-game="who-am-i" data-perch="fl-card.webp">
             <div class="demo"><img src="/art/tile-who.webp" alt="Who Am I?: a purple tile with a question mark." width="420" height="560" /></div>
             <div class="game-text">
               <span class="chip chip-friends">2 phones</span>
@@ -68,7 +73,7 @@
               <a class="btn btn-go" href="/table/">Start at the Table</a>
             </div>
           </li>
-          <li class="game" data-game="paper-masks">
+          <li class="game" data-game="paper-masks" data-perch="fl-mask-fox.webp">
             <div class="demo"><img src="/art/tile-masks.webp" alt="Paper Masks: three torn-paper faces on sticks, tied with a ribbon." width="420" height="560" /></div>
             <div class="game-text">
               <span class="chip chip-friends">3+ phones</span>
@@ -81,28 +86,51 @@
         </ul>
       </section>
 
-      <!-- The party room, reduced to one line: start one, or join a friend's with its code. -->
-      <section class="friends" aria-labelledby="friendsTitle">
-        <img class="friends-pawn" src="/art/fl-pawn.webp" alt="" width="48" height="48" />
-        <div class="friends-text">
-          <h2 id="friendsTitle">Playing with friends?</h2>
-          <p><a href="/lobby/?start">Open a party room</a>: everyone walks a little piece around and votes on the next game.</p>
-        </div>
-        <form class="code" action="/lobby/" method="get">
-          <label for="code">Got a code?</label>
-          <input id="code" name="join" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="0000" required />
-          <button class="btn btn-small" type="submit">Join</button>
+      <!-- Playing together: one party, one four-digit code. A party is on the Floor or at the
+           Table (lobby/shared/mode.js) and the host can move it; the code stays the same, so one
+           field joins either, and the party room's way in takes each player to wherever it is. -->
+      <section class="together" id="together" aria-labelledby="togetherTitle">
+        <h2 id="togetherTitle" class="sticker sticker-alt">Play together</h2>
+
+        <form class="join" id="join" action="/lobby/" method="get" novalidate>
+          <label class="join-title" for="joinCode">Join a party</label>
+          <p class="join-help" id="joinHelp">Type the four digits on the host's screen. One code works for the Table and the Floor: it takes you to wherever the party is.</p>
+          <div class="join-row">
+            <input class="join-code" id="joinCode" name="join" type="text" size="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="joinHelp joinSay" />
+            <button class="btn btn-play btn-join" id="joinGo" type="submit">Join</button>
+          </div>
+          <p class="join-say" id="joinSay" role="status" aria-live="polite"></p>
         </form>
+
+        <div class="places">
+          <div class="place">
+            <img class="place-art" src="/art/fl-pawn.webp" alt="" width="64" height="64" />
+            <div class="place-text">
+              <h3>The Floor</h3>
+              <p>Everyone walks a little piece around the room and votes on the next game. Cork &amp; Bell and Tin Derby play here.</p>
+              <a class="btn btn-go btn-small" href="/lobby/?start">Start on the Floor</a>
+            </div>
+          </div>
+          <div class="place">
+            <img class="place-art" src="/art/fl-card.webp" alt="" width="64" height="64" />
+            <div class="place-text">
+              <h3>The Table</h3>
+              <p>Sit, talk and take turns. Who Am I? and Paper Masks play here.</p>
+              <a class="btn btn-go btn-small" href="/table/">Start at the Table</a>
+            </div>
+          </div>
+        </div>
       </section>
 
       <footer class="foot">
         <p>
-          Open source:
-          <a href="https://github.com/n8watkins/n8-party-games">the code on GitHub</a>.
-          The games started from build prompts by
-          <a href="https://www.youtube.com/@nicksaraev">Nick Saraev</a>.
-          <a href="https://n8builds.dev/builds/n8games">How it's made</a>.
+          Every game here is open source. The code:
+          <a href="https://github.com/n8watkins/n8-party-games">n8-party-games</a>,
+          <a href="https://github.com/n8watkins/cork-and-bell">cork-and-bell</a> and
+          <a href="https://github.com/n8watkins/who-am-i">who-am-i</a>, on GitHub.
         </p>
+        <p>Cork &amp; Bell began from a build prompt by <a href="https://www.youtube.com/@nicksaraev">Nick Saraev</a>.</p>
+        <p><a href="https://n8builds.dev/builds/n8games">How n8games is made</a></p>
       </footer>
     </main>
   </body>
