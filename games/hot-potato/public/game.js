@@ -33,6 +33,8 @@ export const SETTLE_MS = 600;
 export const GRACE_MS = 1200;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
+/** Playing alone is the setup's "1 player"; the round itself is told `solo`. */
+export const SOLO_PLAYERS = 1;
 
 // Stress: how stressed the potato is within its stage (0 to 1), for the art only; it never
 // changes the rules. Each lost life starts the next stage at its baseline: 0 after one miss, more
@@ -53,12 +55,14 @@ const clampPlayers = (n) => Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.rou
  * A new round. `index` is the category's index (buildIndex in shared/logic.js), `players` 2 to 8,
  * `first` who holds it first (0 by default).
  */
-export function newRound({ index, players, first = 0 }) {
-  const n = clampPlayers(players);
+export function newRound({ index, players, first = 0, solo = false }) {
+  // Playing alone (`solo`): one player holds it every turn, and nothing else about the rules changes.
+  const n = solo ? 1 : clampPlayers(players);
   return {
     index,
     category: index.category,
     players: n,
+    solo,
     holder: ((first % n) + n) % n,
     stage: 0,
     phase: "ready",

@@ -137,6 +137,10 @@ legend { padding: 0; }
 /* The end's stats run over the burst potato's bulbs and splat: on a dark panel of their own. */
 .v-end .lede { width: fit-content; max-width: min(38ch, 100%); padding: 0.2em 0.65em 0.25em; background: rgba(20, 16, 44, 0.9); border-left: 3px solid var(--y); color: var(--soft); text-shadow: none; }
 /* The pitch only where there is height to spare over the potato. */
+/* Playing alone: the "New best!" plate on the end screen, under the score. */
+.newbest { margin: 6px auto 0; padding: 0.25em 0.8em 0.2em; background: var(--y); color: var(--ink); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); font: 400 clamp(18px, var(--u) * 1.3, 34px)/1 var(--display); text-transform: uppercase; letter-spacing: 0.05em; transform: var(--slant); animation: pop-best 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.newbest[hidden] { display: none; }
+@keyframes pop-best { from { opacity: 0; transform: var(--slant) scale(0.4); } to { opacity: 1; transform: var(--slant) scale(1); } }
 @container game (max-height: 760px) { .v-start .lede { display: none; } }
 
 /* ---------- Buttons ---------- */
@@ -339,6 +343,8 @@ legend { padding: 0; }
   /* The hint on the start screen, in its empty top corner (during a round it would cover the line). */
   .game[data-screen="start"] .turn-hint { display: block; position: absolute; right: 8px; top: 8px; z-index: 3; font: 400 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); padding: 4px 8px; background: var(--panel); border: 1px solid var(--edge); pointer-events: none; }
   .v-end .lede { font-size: 12px; margin-top: 2px; }
+  /* Beside the score, not over the burst. */
+  .newbest { position: absolute; right: max(12px, 14cqw); top: 18px; margin: 0; font-size: 18px; }
   /* The setup across the width, its rows tight, the title small, so a note and Start still fit. */
   .v-start .kicker { display: none; }
   .v-start .logo { font-size: 28px; }

@@ -10,6 +10,7 @@ import {
   LIGHTS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  SOLO_PLAYERS,
   appeal,
   artState,
   canAppeal,
@@ -28,6 +29,7 @@ import {
   stressOf,
   tick,
 } from "./game.js";
+import { bestFor, recordRun, soloScore } from "./best.js";
 import { CATEGORIES, CATEGORY_IDS, DEFAULT_CATEGORY, dataUrl } from "./shared/categories.js";
 import { buildIndex } from "./shared/logic.js";
 import { STAGE_BUZZ, BUZZ, createSounds } from "./sounds.js";
@@ -60,7 +62,7 @@ function loadSetup() {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
     return {
       category: CATEGORIES[saved.category] ? saved.category : fallback.category,
-      players: Number.isInteger(saved.players) ? Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, saved.players)) : fallback.players,
+      players: Number.isInteger(saved.players) ? Math.max(SOLO_PLAYERS, Math.min(MAX_PLAYERS, saved.players)) : fallback.players,
       sound: typeof saved.sound === "boolean" ? saved.sound : fallback.sound,
       buzz: typeof saved.buzz === "boolean" ? saved.buzz : fallback.buzz,
     };
@@ -214,7 +216,7 @@ $("s-cats").addEventListener("click", (e) => {
   loadIndex(setup.category).catch(() => {});
 });
 function setPlayers(n) {
-  setup.players = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, n));
+  setup.players = Math.max(SOLO_PLAYERS, Math.min(MAX_PLAYERS, n));
   saveSetup();
   renderSetup();
 }
@@ -257,10 +259,19 @@ function renderToggles() {
 function renderSetup() {
   for (const b of $("s-cats").querySelectorAll("[data-cat]")) b.setAttribute("aria-pressed", String(b.dataset.cat === setup.category));
   $("s-n").textContent = String(setup.players);
-  $("s-minus").disabled = setup.players <= MIN_PLAYERS;
+  $("s-players").textContent = solo() ? "Players (just you)" : "Players";
+  $("s-minus").disabled = setup.players <= SOLO_PLAYERS;
   $("s-plus").disabled = setup.players >= MAX_PLAYERS;
   renderToggles();
   renderModeNote();
+  renderStartLabel();
+}
+
+/** Playing alone is one player: the start button says so, and the best on this device shows. */
+const solo = () => setup.players === SOLO_PLAYERS;
+function renderStartLabel() {
+  const start = $("s-start");
+  if (!start.disabled) start.querySelector(".plate").textContent = solo() ? "Play alone" : "Start";
 }
 
 function showNote(html) {
@@ -300,13 +311,13 @@ async function beginRound() {
     index = await loadIndex(setup.category);
   } catch {
     start.disabled = false;
-    label.textContent = "Start";
+    label.textContent = solo() ? "Play alone" : "Start";
     showNote("<b>The list did not load.</b> Check the connection and try again.");
     return;
   }
   start.disabled = false;
-  label.textContent = "Start";
-  g = newRound({ index, players: setup.players, first: firstNext });
+  label.textContent = solo() ? "Play alone" : "Start";
+  g = newRound({ index, players: setup.players, first: firstNext, solo: solo() });
   // The next round starts with the next player along.
   firstNext = (g.holder + 1) % g.players;
   heardNow = "";
@@ -601,7 +612,8 @@ function afterEvents() {
     else if (ev.type === "burst") {
       listener?.abort();
       clearReact();
-      $("r-boom").textContent = playerName(g.burstOn);
+      $("r-boom").textContent = g.solo ? "BOOM" : playerName(g.burstOn);
+      $("r-boom-sub").textContent = g.solo ? "it burst in your hands" : "was holding it";
       sfx("crack");
       buzz(BUZZ.shudder);
       art.play("burst");
@@ -650,11 +662,18 @@ function render() {
   renderStress();
   life.setAttribute("aria-label", `${left} ${left === 1 ? "life" : "lives"} left`);
   $("g-left").textContent = left === 0 ? "No lives" : left === 1 ? "Last life" : `${left} lives`;
+  const best = g.solo ? bestFor(setup.category) : 0;
   const holding = g.phase === "doom" || g.phase === "burst" || g.phase === "over";
-  const who = playerName(holding ? (g.last?.by ?? g.holder) : g.holder);
-  const sub = holding ? "is holding it" : "is up";
-  $("g-up-name").textContent = who;
-  $("g-up-sub").textContent = sub;
+  if (g.solo) {
+    // Alone: the line says the score so far and the best to beat, instead of whose turn it is.
+    const n = soloScore(g);
+    $("g-up-name").textContent = `${n} ${n === 1 ? "word" : "words"}`;
+    $("g-up-sub").textContent = best ? `best ${best}` : "keep it alive";
+  } else {
+    const who = playerName(holding ? (g.last?.by ?? g.holder) : g.holder);
+    $("g-up-name").textContent = who;
+    $("g-up-sub").textContent = holding ? "is holding it" : "is up";
+  }
   const tag = $("g-tag");
   tag.classList.toggle("any", !g.need);
   $("g-letter").textContent = g.need ? showLetter(g.need) : "Any";
@@ -765,7 +784,7 @@ function renderStatus() {
     html = verdictLine(g.last);
     cls = "bad";
   } else if (g.phase === "burst" || g.phase === "over") {
-    html = `<span class="mark bad" aria-hidden="true"></span><span><b>It burst on ${esc(playerName(g.burstOn))}!</b></span>`;
+    html = `<span class="mark bad" aria-hidden="true"></span><span><b>It burst${g.solo ? "!" : ` on ${esc(playerName(g.burstOn))}!`}</b></span>`;
     cls = "bad";
   }
   st.className = `status${cls ? ` ${cls}` : ""}`;
@@ -793,16 +812,31 @@ function renderActs() {
 }
 
 function renderEnd() {
-  $("e-who").textContent = playerName(g.burstOn);
   const n = g.chain.length;
-  $("e-stats").textContent = `It stayed alive for ${n} ${n === 1 ? "word" : "words"} and ${g.misses} ${g.misses === 1 ? "miss" : "misses"}.`;
+  const nb = $("e-best");
+  nb.hidden = true;
+  $("e-kicker").textContent = g.solo ? "Your score" : "It burst on";
+  if (g.solo) {
+    // The score is the words the chain reached; the best stays on this device, per category.
+    const run = recordRun(setup.category, soloScore(g));
+    $("e-who").textContent = `${n} ${n === 1 ? "word" : "words"}`;
+    $("e-stats").textContent = run.best ? `Your best: ${run.best} ${run.best === 1 ? "word" : "words"}` : "No words this time. Beat that!";
+    if (run.isNew || run.first) {
+      nb.textContent = run.isNew ? "New best!" : "First best!";
+      nb.hidden = false;
+      void nb.offsetWidth;
+    }
+  } else {
+    $("e-who").textContent = playerName(g.burstOn);
+    $("e-stats").textContent = `It stayed alive for ${n} ${n === 1 ? "word" : "words"} and ${g.misses} ${g.misses === 1 ? "miss" : "misses"}.`;
+  }
   // The buttons' lamps light up again for the next round.
   game.style.setProperty("--lamp", LIGHTS[0]);
   $("e-chain").innerHTML = n
     ? g.chain
         .map((c) => {
           const w = c.said;
-          return `<li><span><b>${esc(w.charAt(0))}</b>${esc(w.slice(1, -1))}${w.length > 1 ? `<b>${esc(w.slice(-1))}</b>` : ""}</span><small>${esc(playerName(c.by))}</small></li>`;
+          return `<li><span><b>${esc(w.charAt(0))}</b>${esc(w.slice(1, -1))}${w.length > 1 ? `<b>${esc(w.slice(-1))}</b>` : ""}</span>${g.solo ? "" : `<small>${esc(playerName(c.by))}</small>`}</li>`;
         })
         .join("")
     : `<li class="none">No words this time.</li>`;
