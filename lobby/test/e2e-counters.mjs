@@ -295,18 +295,24 @@ try {
      * A move the room says in two words (a tug of war: one from each robot, with the piece's same
      * `rev`) is drawn from the first of them (main.js), so it is timed from the first: on a busy
      * machine the second can reach the page a good while later.
-     * `ownKick`: what Pat's plain kick sets going, which his own page draws from when his key went
-     * down, up to IMPACT_MS before the room's answer (scene.js and room3d.js, onBump), so on his
-     * page it is timed from there.
+     * `ownKick`: what Pat's kick sets going, which his own page draws from its own start of the
+     * kick, not the room's answer (scene.js and room3d.js, onBump): a plain kick from when his key
+     * went down, up to IMPACT_MS before the answer; a charged one from when his key came up, its
+     * dash's start (move-state.js, heardChargedKick). On his page it is timed from there.
      */
     async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`, { ownKick = false } = {}) {
       const heard = await heardOn(page, test);
       const last = heard.at(-1);
       const first = last?.rev === undefined || last.to === undefined ? last : heard.find((m) => m.to === last.to && m.rev === last.rev);
       let at = first?.at ?? null;
-      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P && first.c === undefined) {
-        const down = await page.evaluate(() => window.__keyDownAt ?? null);
-        if (down !== null && at - down < 600) at = Math.max(down, at - IMPACT_MS);
+      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P) {
+        if (first.c === undefined) {
+          const down = await page.evaluate(() => window.__keyDownAt ?? null);
+          if (down !== null && at - down < 600) at = Math.max(down, at - IMPACT_MS);
+        } else {
+          const up = await page.evaluate(() => window.__keyUpAt ?? null);
+          if (up !== null && up <= at) at = up;
+        }
       }
       if (at === null) return { ok: false, story: "the page never heard it" };
       const path = await pathOf(page, s);
@@ -379,7 +385,7 @@ try {
       seen(heardB === null || dashFrom === null || !b ? false : dashing.length === 0 ? null : dashing.some(between), `${look}: Pat is drawn dashing (${name}: from ${at[P].x} to ${b?.kx}: ${dashing.map((f) => `${Math.round(f.t - dashFrom)}ms:${Math.round(f.x)}`).join(", ")})`);
       const landed = await drewDuring(page, P, (m) => m.t === "b" && m.c !== undefined, 160, 700, (f) => Math.abs(f.x - b.kx) <= 6);
       seen(b ? landed.ok : false, `${look}: ${name} then draws him where the room put him, ${b?.kx} (${landed.story})`);
-      const thrown = await drewDuring(page, B, (m) => m.t === "b" && m.c !== undefined, IMPACT_MS + 80, STUN_MS - GETUP_MS, (f) => f.knock && f.dizzy);
+      const thrown = await drewDuring(page, B, (m) => m.t === "b" && m.c !== undefined, IMPACT_MS + 80, STUN_MS - GETUP_MS, (f) => f.knock && f.dizzy, undefined, { ownKick: true });
       seen(b ? thrown.ok : false, `${look}: ${name} draws Bo knocked flying, eyes shut (${thrown.story})`);
     }
 
@@ -416,7 +422,7 @@ try {
     await sleep(STUN_MS + (b?.ke ?? 0) + 300);
     for (const [name, page] of pages) {
       // Still lying down, eyes shut, after a plain knock would have had him up.
-      const lying = await drewDuring(page, P, (m) => m.t === "b" && m.bo !== undefined, STUN_MS + 20, STUN_MS + (b?.ke ?? 0) - GETUP_MS - 40, (f) => f.knock && f.dizzy, (f) => `${f.knock ? "knocked" : "up"}${f.dizzy ? " shut" : ""}`);
+      const lying = await drewDuring(page, P, (m) => m.t === "b" && m.bo !== undefined, STUN_MS + 20, STUN_MS + (b?.ke ?? 0) - GETUP_MS - 40, (f) => f.knock && f.dizzy, (f) => `${f.knock ? "knocked" : "up"}${f.dizzy ? " shut" : ""}`, { ownKick: true });
       seen(b?.ke > 0 ? lying.ok : false, `${look}: ${name} draws Pat still down after a kick's knock would be over (${calm(name) ? "less motion; " : ""}${lying.story})`);
     }
 
@@ -448,7 +454,7 @@ try {
     for (const [name, page] of pages) {
       // Frozen, eyes wide, at where his dash ended, when a plain scare would already have him running.
       const from = IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + 60;
-      const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`);
+      const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`, { ownKick: true });
       seen(b ? frozen.ok : false, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
     }
 
@@ -941,11 +947,11 @@ try {
     check(curl && !lightNow(curl.cv.x) && !lightNow(curl.cu.x) && curl.cu.x > pool.x, `Bo is knocked out of the light, and the stone slides on past it into the dark (${curl?.cv?.x}, ${curl?.cu?.x}; the light ${Math.round(pool.x - pool.half)} to ${Math.round(pool.x + pool.half)})`);
     await sleep(1600);
     for (const [name, page] of pages) {
-      const sliding = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + 60, IMPACT_MS + CURL_MS - 60, (f) => f.fright === "curl", (f) => `${f.fright}@${Math.round(f.x)}`);
+      const sliding = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + 60, IMPACT_MS + CURL_MS - 60, (f) => f.fright === "curl", (f) => `${f.fright}@${Math.round(f.x)}`, { ownKick: true });
       seen(curl ? sliding.ok : false, `${look}: ${name} draws Cy sliding as a stone (${calm(name) ? "less motion; " : ""}${sliding.story})`);
-      const rested_ = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + CURL_MS + 80, IMPACT_MS + CURL_MS + 900, (f) => Math.abs(f.x - curl.cu.x) <= 6);
+      const rested_ = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + CURL_MS + 80, IMPACT_MS + CURL_MS + 900, (f) => Math.abs(f.x - curl.cu.x) <= 6, undefined, { ownKick: true });
       seen(curl ? rested_.ok : false, `${look}: ${name} draws the stone come to rest where the room put it, ${curl?.cu?.x} (${rested_.story})`);
-      const knocked_ = await drewDuring(page, B, (m) => m.t === "b" && m.cv, (curl?.cv?.at ?? 0) + 150, (curl?.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
+      const knocked_ = await drewDuring(page, B, (m) => m.t === "b" && m.cv, (curl?.cv?.at ?? 0) + 150, (curl?.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`, { ownKick: true });
       seen(curl ? knocked_.ok : false, `${look}: ${name} draws Bo knocked over as the stone reaches him (${calm(name) ? "less motion; " : ""}${knocked_.story})`);
     }
 
