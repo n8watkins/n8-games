@@ -36,6 +36,11 @@ const PINNED = {
   "tin-derby/shared/rules.js": "games/tin-derby/shared/rules.js",
   "tin-derby/shared/replica.js": "games/tin-derby/shared/replica.js",
   "tin-derby/data/tune.js": "games/tin-derby/data/tune.js",
+  // Its solo demo, at the game's own address (/tin-derby/): the page and the room it runs on the player's device.
+  "tin-derby/index.html": "games/tin-derby/index.html",
+  "tin-derby/solo/app.js": "games/tin-derby/solo/app.js",
+  "tin-derby/solo/room.js": "games/tin-derby/solo/room.js",
+  "tin-derby/solo/solo.css": "games/tin-derby/solo/solo.css",
   // Paper Masks at the Table (games/paper-masks/public).
   "party/games/paper-masks.js": "games/paper-masks/public/paper-masks.js",
   "party/games/paper-masks.css": "games/paper-masks/public/paper-masks.css",
