@@ -30,7 +30,7 @@ import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_STA
 import { HARDEN_MS } from "../shared/slime.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
 import { CURL_MS } from "../shared/counters.js";
-import { HOOK_LATE_MS, PULL_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt } from "../shared/robot.js";
+import { HOOK_HOLD, HOOK_LATE_MS, PULL_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt, pullAt } from "../shared/robot.js";
 import { wallFor } from "../shared/rooms.js";
 import { FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
@@ -661,12 +661,31 @@ try {
     await be(cy, "robot");
     await sleep(LOOK_COOLDOWN_MS);
     // Cy throws a while after Ada: his tip reaches Bo in the air on Ada's chain.
-    // Ada's pull takes Bo off his feet from 283 ms (her tip) and 100 ms (the room's allowance) after
-    // her throw, for PULL_MS, and Cy's tip needs 240 ms to reach him: a throw later than 360 ms after
-    // Ada's found Bo already set down, and one within 60 ms of hers reached him before her pull did.
+    // Which throws do that is worked out by the room's own rules (shared/robot.js), from where the
+    // three stand: Ada's tip reaches Bo, the room pulls him HOOK_LATE_MS later for PULL_MS, carrying
+    // him away from Cy, and Cy's tip must reach him from Ada's catch until he lands. With the room on
+    // time that is a throw about 35 to 300 ms after Ada's (a room that judges late only widens it):
+    // one sooner reaches Bo before Ada's does, one later finds him set down. (A fixed 60 to 360 ms,
+    // worked by hand without Bo's flight away from Cy, once judged a throw 300 to 321 ms after hers
+    // a steal: the room said miss.)
     // Each hook is known only to lie between the pings around it (see roomClock), and on a busy
     // machine the sleep between them can run long: the steal is judged only when every moment the
     // pings allow is a steal's, and otherwise thrown again (up to three times, as the tug of war).
+    const stealsAfter = (lag, [adaX, boX, cyX]) => {
+      const adaHook = { at: 0, x0: adaX, dir: 1, past: [] };
+      const struck = firstCatch(adaHook, [{ seat: B, at: () => boX }], 0, hookEndsAt(adaHook));
+      if (!struck) return false;
+      const pull = { from: boX, to: adaX + HOOK_HOLD, at: struck.t + HOOK_LATE_MS };
+      const boAt = (t) => (t <= pull.at ? pull.from : t <= pull.at + PULL_MS ? pullAt(pull, t) : pull.to);
+      const cyHook = { at: lag, x0: cyX, dir: -1, past: [] };
+      const caught = firstCatch(cyHook, [{ seat: B, at: boAt }], lag, pull.at + PULL_MS);
+      return !!caught && caught.t >= struck.t;
+    };
+    /** Whether every lag from `lo` to `hi` (ms) is a steal's. */
+    const allSteal = (lo, hi, spots) => {
+      for (let lag = lo; lag < hi; lag += 5) if (!stealsAfter(lag, spots)) return false;
+      return stealsAfter(hi, spots);
+    };
     let stolen = null;
     let stealRight = false;
     let notLate = false;
@@ -680,18 +699,21 @@ try {
       await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 380, -1]);
       await sleep(400);
       await watchAll([B], 3500);
+      const placed = await where();
+      const spots = [A, B, C].map((s) => placed[s].x);
       mark = ada.seen.length;
       const adaThrown = roomClock(ada);
       ada.send({ t: "hook" });
       const adaThrownAfter = roomClock(ada);
-      await sleep(250);
+      // The middle of the window.
+      await sleep(150);
       const cyThrown = roomClock(cy);
       cy.send({ t: "hook" });
       const cyThrownAfter = roomClock(cy);
       const [adaAt, adaAtLatest, cyAt, cyAtLatest] = await Promise.all([adaThrown, adaThrownAfter, cyThrown, cyThrownAfter]);
       const known = ![adaAt, adaAtLatest, cyAt, cyAtLatest].includes(null);
       const lateBy = known ? `${cyAt - adaAtLatest} to ${cyAtLatest - adaAt}` : "an unknown time";
-      notLate = !known || (cyAt - adaAtLatest >= 60 && cyAtLatest - adaAt <= 360);
+      notLate = known && allSteal(cyAt - adaAtLatest, cyAtLatest - adaAt, spots);
       stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
       stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
       stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's; throw ${attempt})`;
