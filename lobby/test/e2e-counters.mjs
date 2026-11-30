@@ -654,39 +654,50 @@ try {
     section(`${look}: steal and tug of war: Cy (now a robot) and Ada both hook Bo`);
     await be(cy, "robot");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B, C);
-    await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 380, -1]);
-    await sleep(400);
-    await watchAll([B], 3500);
-    mark = ada.seen.length;
     // Cy throws a while after Ada: his tip reaches Bo in the air on Ada's chain.
-    // (The room's clock at each hook, as for the tug of war below: a sleep may run long.)
-    const adaThrown = roomClock(ada);
-    ada.send({ t: "hook" });
-    const adaThrownAfter = roomClock(ada);
-    await sleep(250);
-    const cyThrown = roomClock(cy);
-    cy.send({ t: "hook" });
-    const cyThrownAfter = roomClock(cy);
     // Ada's pull takes Bo off his feet from 283 ms (her tip) and 100 ms (the room's allowance) after
     // her throw, for PULL_MS, and Cy's tip needs 240 ms to reach him: a throw later than 360 ms after
     // Ada's found Bo already set down, and one within 60 ms of hers reached him before her pull did.
-    // Each hook is known only to lie between the pings around it, and on a busy machine those can
-    // be far apart: the steal is judged only when every moment the pings allow is a steal's.
-    const [adaAt, adaAtLatest, cyAt, cyAtLatest] = await Promise.all([adaThrown, adaThrownAfter, cyThrown, cyThrownAfter]);
-    const known = ![adaAt, adaAtLatest, cyAt, cyAtLatest].includes(null);
-    const lateBy = known ? `${cyAt - adaAtLatest} to ${cyAtLatest - adaAt}` : "an unknown time";
-    const notLate = !known || (cyAt - adaAtLatest >= 60 && cyAtLatest - adaAt <= 360);
-    const stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
+    // Each hook is known only to lie between the pings around it (see roomClock), and on a busy
+    // machine the sleep between them can run long: the steal is judged only when every moment the
+    // pings allow is a steal's, and otherwise thrown again (up to three times, as the tug of war).
+    let stolen = null;
+    let stealRight = false;
+    let notLate = false;
+    let stealSaid = "";
+    for (let attempt = 1; attempt <= 3 && !(stealRight || notLate); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the steal again: ${stealSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B, C);
+      await placeAll([ada, hx, 1], [bo, hx + 220, -1], [cy, hx + 380, -1]);
+      await sleep(400);
+      await watchAll([B], 3500);
+      mark = ada.seen.length;
+      const adaThrown = roomClock(ada);
+      ada.send({ t: "hook" });
+      const adaThrownAfter = roomClock(ada);
+      await sleep(250);
+      const cyThrown = roomClock(cy);
+      cy.send({ t: "hook" });
+      const cyThrownAfter = roomClock(cy);
+      const [adaAt, adaAtLatest, cyAt, cyAtLatest] = await Promise.all([adaThrown, adaThrownAfter, cyThrown, cyThrownAfter]);
+      const known = ![adaAt, adaAtLatest, cyAt, cyAtLatest].includes(null);
+      const lateBy = known ? `${cyAt - adaAtLatest} to ${cyAtLatest - adaAt}` : "an unknown time";
+      notLate = !known || (cyAt - adaAtLatest >= 60 && cyAtLatest - adaAt <= 360);
+      stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
+      stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
+      stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's; throw ${attempt})`;
+    }
     await counterShot("steal");
-    const stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
-    const stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's)`;
     if (stealRight || notLate) check(stealRight, stealSaid);
     else seen(null, stealSaid, "the room may have had Cy's hook too soon or too long after Ada's for a steal");
     await sleep(1600);
     for (const [name, page] of pages) {
-      const taken = stolen ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the page never heard it" };
-      seen(stolen ? taken.ok : notLate ? false : null, `${look}: ${name} draws Bo taken over to Cy, at ${stolen?.x} (${calm(name) ? "less motion; " : ""}${taken.story})`);
+      // Drawn only when the room said it was a steal: a miss or a plain pull is no steal to draw.
+      const taken = stealRight ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the room said no steal" };
+      seen(stealRight ? taken.ok : notLate ? false : null, `${look}: ${name} draws Bo taken over to Cy, at ${stolen?.x} (${calm(name) ? "less motion; " : ""}${taken.story})`);
     }
     // Ada and Cy the same way from Bo, throwing together: their tips reach him at once.
     // Each hook is known only to lie between the pings around it on its own socket (see roomClock),
@@ -763,39 +774,55 @@ try {
     section(`${look}: the empty hook: Bo (now a ghost), pulled, fades and slips the hook; Ada is spooked`);
     await be(bo, "ghost");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B);
-    await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 220, -1]);
-    await sleep(400);
-    await watchAll([A, B], 3000);
-    mark = ada.seen.length;
     // Bo fades 60 ms after he hears the pull, and a ping after the fade tells the room's clock at it
     // (see roomClock); another before and after Ada's hook says when the room had the hook.
-    const fadeGo = bo
-      .wait((m) => m.t === "hk" && m.o === "pull" && m.to === B, 4000, bo.seen.length)
-      .then(() => sleep(60))
-      .then(() => (bo.send({ t: "fade" }), roomClock(bo)))
-      .catch(() => null);
-    const hookFrom = roomClock(ada);
-    ada.send({ t: "hook" });
-    const hookTo = roomClock(ada);
-    const [fadedBy, hookedFrom] = await Promise.all([fadeGo, hookFrom]);
-    await hookTo;
-    const empty = await after((m) => m.t === "fade" && m.s === B, 3000, mark);
-    await counterShot("empty-hook");
-    const pullSaid = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A);
-    const emptyPull = pullSaid?.x ?? null;
     // The room cannot have pulled Bo before its hook's tip reached him and its allowance for the
     // network (HOOK_LATE_MS) passed: the earliest a pull can have begun, on the room's clock. A fade
     // the room handled by the time that pull is over (PULL_MS, with a little slack) found Bo at the
     // end of it: he slipped nothing short of it. This process hears the pull as late as the machine
-    // lets it (a pull is 260 ms), so only the room's clock can say that the fade was in time.
-    const hookHeld = { at: hookedFrom, x0: ada.x, dir: 1 };
-    const tipMet = firstCatch(hookHeld, [{ seat: B, at: () => bo.x }], hookedFrom, hookEndsAt(hookHeld));
-    const pullEnds = tipMet && hookedFrom !== null ? tipMet.t + HOOK_LATE_MS + PULL_MS : null;
-    const fadeInTime = fadedBy !== null && pullEnds !== null && fadedBy <= pullEnds - 30;
-    const slipShort = !!empty && Math.abs(empty.gx - (hx + 220)) < Math.abs((emptyPull ?? hx) - (hx + 220));
-    const slipSaid = `Bo slips the hook at ${empty?.gx}, short of ${emptyPull}, and Ada is spooked (${JSON.stringify(empty && { ct: empty.ct, gx: empty.gx, to: empty.to, x: empty.x })}; the room handled the fade by ${fadedBy}, the pull ends by ${pullEnds} at the earliest)`;
-    const slipRight = empty?.ct === "empty" && empty.to === A;
+    // lets it (a pull is 260 ms), so only the room's clock can say that the fade was in time; one
+    // that may have come too late proves nothing, and the hook is thrown again (up to three times).
+    let empty = null;
+    let emptyPull = null;
+    let slipRight = false;
+    let slipShort = false;
+    let fadeInTime = false;
+    let slipSaid = "";
+    for (let attempt = 1; attempt <= 3 && (attempt === 1 || (slipRight && !slipShort && !fadeInTime)); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the empty hook again: ${slipSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B);
+      await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 220, -1]);
+      await sleep(400);
+      await watchAll([A, B], 3000);
+      mark = ada.seen.length;
+      const boFrom = bo.seen.length;
+      const fadeGo = bo
+        .wait((m) => m.t === "hk" && m.o === "pull" && m.to === B, 4000, bo.seen.length)
+        .then(() => sleep(60))
+        .then(() => (bo.send({ t: "fade" }), roomClock(bo)))
+        .catch(() => null);
+      const hookFrom = roomClock(ada);
+      ada.send({ t: "hook" });
+      const hookTo = roomClock(ada);
+      const [fadedBy, hookedFrom] = await Promise.all([fadeGo, hookFrom]);
+      await hookTo;
+      empty = await after((m) => m.t === "fade" && m.s === B, 3000, mark);
+      emptyPull = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A)?.x ?? null;
+      const hookHeld = { at: hookedFrom, x0: ada.x, dir: 1 };
+      const tipMet = firstCatch(hookHeld, [{ seat: B, at: () => bo.x }], hookedFrom, hookEndsAt(hookHeld));
+      const pullEnds = tipMet && hookedFrom !== null ? tipMet.t + HOOK_LATE_MS + PULL_MS : null;
+      fadeInTime = fadedBy !== null && pullEnds !== null && fadedBy <= pullEnds - 30;
+      slipShort = !!empty && Math.abs(empty.gx - (hx + 220)) < Math.abs((emptyPull ?? hx) - (hx + 220));
+      slipRight = empty?.ct === "empty" && empty.to === A;
+      // What the room said meanwhile, and anything it refused Ada or Bo: when nothing came of the
+      // hook at all, this is what says why.
+      const refused = [ada, bo].flatMap((c) => c.seen.slice(c === ada ? mark : boFrom).filter((m) => /-no$|^no$|err/.test(m.t)).map((m) => `${c === ada ? "Ada" : "Bo"} ${m.t}:${m.why}`));
+      slipSaid = `Bo slips the hook at ${empty?.gx}, short of ${emptyPull}, and Ada is spooked (${JSON.stringify(empty && { ct: empty.ct, gx: empty.gx, to: empty.to, x: empty.x })}; the room handled the fade by ${fadedBy}, the pull ends by ${pullEnds} at the earliest; the room said ${saidSince(mark)}${refused.length ? `; refused: ${refused.slice(-4).join(" ")}` : ""}; throw ${attempt})`;
+    }
+    await counterShot("empty-hook");
     if (slipRight && !slipShort && !fadeInTime) seen(null, slipSaid, "the room handled the fade after the pull was over");
     else check(slipRight && slipShort, slipSaid);
     await sleep(1500);
