@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BEST_KEY, bestFor, loadBests, recordRun, soloScore } from "../public/best.js";
-import { hear, lightFuse, newRound, startTurn, tick, timeUp } from "../public/game.js";
+import { hear, playersFromQuery, lightFuse, newRound, startTurn, tick, timeUp } from "../public/game.js";
 import { CATEGORIES } from "../shared/categories.js";
 import { buildIndex } from "../shared/logic.js";
 
@@ -143,5 +143,20 @@ describe("the best on this device", () => {
   it("works with no storage at all", () => {
     expect(loadBests(null)).toEqual({});
     expect(recordRun("cities", 2, null)).toMatchObject({ score: 2, saved: false });
+  });
+});
+
+describe("the way in with ?players=N", () => {
+  it("takes a whole number from 1 to 8", () => {
+    for (let n = 1; n <= 8; n++) expect(playersFromQuery(`?players=${n}`)).toBe(n);
+    expect(playersFromQuery("?x=1&players=1")).toBe(1);
+    expect(playersFromQuery("players=3")).toBe(3);
+  });
+
+  it("ignores everything else", () => {
+    for (const q of ["", "?", "?players", "?players=", "?players=0", "?players=9", "?players=-1", "?players=2.5", "?players=1e0", "?players=%201", "?players=1x", "?players=one", "?players=1&players=2", "?player=1", "?Players=1", "?players=999"]) {
+      expect(playersFromQuery(q), q).toBeNull();
+    }
+    expect(playersFromQuery(undefined)).toBeNull();
   });
 });

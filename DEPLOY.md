@@ -19,7 +19,8 @@ Everything else is already in the repository.
   `npm ci` must have run before a deploy.
 - `npm run assets:list` prints every file that will be public.
 - The party room (`lobby/`) is a second room class, `LobbyRoom`, with its own API under `/api/lobby` and the same guards as the kit's. It counts all of its awake time against the same room budget.
-- The site's root is a plain front page that leads into the party room; before the party room it redirected to Cork & Bell, which stays at `/cork-and-bell/`.
+- The site's root is the front page, games first: join or start a party, the Floor and the Table with their games, and a demo of each game that plays alone (Cork & Bell, Tin Derby, Hot Potato).
+  Before the party room it redirected to Cork & Bell, which stays at `/cork-and-bell/`.
 - The bot check on new rooms (Cloudflare Turnstile) stays off until both of its keys exist. Rate limits and the room budget apply either way.
 
 ## Before every deploy
@@ -33,7 +34,7 @@ Everything else is already in the repository.
 4. On that same server, confirm `/package.json`, `/wrangler.jsonc` and `/party-kit/README.md` answer 404.
 5. Run `npm run assets:list` and read the list once.
    At their own addresses it must hold only the pages (`index.html`, `lobby/index.html` and the others), the web app manifest `manifest.webmanifest` with its `icons/`, and `release.js`.
-   Under `r/<release id>/` it must hold only the front page's files (with `front.js`), the party room's (`lobby/`, with `lobby/shared/` and nothing from `lobby/server/` or `lobby/test/`), the kit's browser files, and the games' pages, scripts and styles.
+   Under `r/<release id>/` it must hold only the front page's files (`home.js`, `join.js`, `front.js`, `site.css`), the party room's (`lobby/`, with `lobby/shared/` and nothing from `lobby/server/` or `lobby/test/`), the kit's browser files, and the games' pages, scripts and styles.
    Under `m/` are the pictures, sounds, models, textures, fonts and word lists, each named by a hash of its bytes.
 
 ## Deploying
@@ -61,7 +62,7 @@ Every build writes a release record (`scripts/release.mjs`): `dist/release.js`, 
   The pages' own copy of the record holds only the id and the version, because its address is kept for a year: everything a deploy serves from a release's folder is the same bytes every time that release is built.
   `site` is the site's version from `package.json`; `commit`, `dirty` and `pushed` (the commit is on `origin/main`) say what it was built from; `builtAt` is when; `games` holds each game's own version; `carries` lists the releases whose files the build also holds, newest first, each with its commit.
 - `GET /api/version` answers with the record, never cached, in the shape of Who Am I?'s (`ok`, `name`, `version`, `commit`), plus `release`, `dirty`, `pushed`, `builtAt`, `games`, `carries` and `worker` (the Worker version's id, tag and upload time, from the version metadata binding `CF_VERSION_METADATA`).
-- The front page shows "Version 0.1.0, build 797991e34665" under "Made in the open"; the Floor shows it at the foot of the room picker, and the Table under "Who is here".
+- The front page shows "Version 0.1.0, build 797991e34665" in its footer; the Floor shows it at the foot of the room picker, and the Table under "Who is here".
 
 The site's version is set by release-kit (`RELEASING.md`): Conventional Commits, `npm run release`, a `vX.Y.Z` tag and a GitHub Release.
 Making the first tag is the owner's call.
@@ -198,7 +199,7 @@ Make at most a handful of rooms when checking.
 
 9. Open `https://partygames.n8builds.dev/api/party/config` and confirm `simLatency` is `false`, and that `turnstileSiteKey` is the site key once the bot check is on (`null` until then).
 10. Confirm `https://partygames.n8builds.dev/cork-and-bell/` loads over HTTPS with `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` (`SAMEORIGIN`: the party room shows the game in a frame, and no other site may) and `Referrer-Policy` headers, and that `/package.json`, `/wrangler.jsonc` and `/party-kit/README.md` answer 404.
-11. Open `https://partygames.n8builds.dev/` and confirm the front page shows "Start a party" and "Join with a code"; then open the game on a laptop, make a room, and join it by PIN from a phone.
+11. Open `https://partygames.n8builds.dev/` and confirm the front page shows "Join a party" and "Start a party", and that each "Play the demo" opens its game; then open the game on a laptop, make a room, and join it by PIN from a phone, typed into the front page's code field.
 12. Open `https://partygames.n8builds.dev/api/party/scores/cork-and-bell` and confirm it answers `{"ok":true,"top":[...]}`.
     Open `https://partygames.n8builds.dev/api/version` and confirm `commit` is the commit you deployed, `dirty` is `false` and `worker.id` is the version `npx wrangler deployments status --env=''` names; the line at the foot of the front page shows the same `release`.
     Confirm `carries` names the release that was live before (and the one before that), unless the deploy was made with `RELEASE_CARRY=none`.

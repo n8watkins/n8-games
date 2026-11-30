@@ -36,7 +36,7 @@ Make each window short and wide to see what a sideways phone sees, or use the br
 Coin Flip is a test game.
 It hangs on the wall only where `PARTY_TEST_GAMES` is `"on"`, which is the `local` environment in `wrangler.jsonc` (`npm run dev` and the test runs).
 Production has no such variable, so its wall is Cork & Bell, Flood (coming soon), Tin Derby, Fox Trouble (coming soon) and the ideas poster, in that order: the two games a party can play hang a frame apart.
-Who Am I? is not on the Floor's wall: it is a Table game (the Table lists it as coming soon, and the front page's Table door links to its own site until then).
+Who Am I? is not on the Floor's wall: it is a Table game, and the front page lists it in the Table's panel.
 To see the wall as production hangs it: `npx wrangler dev --local --env local --port 8792 --var PARTY_TEST_GAMES:off`.
 
 For a big screen, open a third window, choose "Use this as the room's screen" and type the code.
@@ -314,7 +314,7 @@ The last frame holds a poster that is not a game (`shared/vote.js`, `posterBox` 
 
 - It has no lamp, no light and no sign in any look (flat, 3D, baked, rendered), and its light in the room view is `""` (off, with nothing to say), so standing under it is standing in the dark: no vote, no count, never a spot.
 - On a touch screen a tap on it opens the contact form, `https://n8builds.dev/#contact`, in a new tab; the room stays open. No email address is printed in the room.
-- The front page leaves it out: it is not under "On the wall tonight" or in the room door's peek.
+- The front page leaves it out: it lists only the games.
 
 ## Cork & Bell in the room
 

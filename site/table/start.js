@@ -1,4 +1,4 @@
-// Starting a party at the Table (/table/), from the front page's "Round the table" door.
+// Starting a party at the Table (/table/), from the front page's "Start at the Table".
 //
 // A new party always starts on the Floor (lobby/shared/mode.js, DEFAULT_MODE), and the host
 // moves it to the Table. This page does both in one go: it shows the party room's own way in

@@ -1,4 +1,5 @@
-// The addresses the in-house games are served at never follow their folders. Each game is kept
+// The front page's files are served at the site's root (index.html, home.js, its clips), as the
+// page names them. The addresses the in-house games are served at never follow their folders. Each game is kept
 // in games/<id> (an npm workspace), but a phone, a bookmark, a shared link and a page already open
 // know the game by its address, and those stay as they were before the folders moved: Tin Derby
 // under /tin-derby/, the Table games' views under /party/games/, Hot Potato under
@@ -19,6 +20,16 @@ const built = new Set(buildTree(OUT, { preview: false }).map((f) => f.path));
 
 /** Each pinned address, and the file in the repository it is served from. */
 const PINNED = {
+  // The front page (site/): the page, its scripts and styles, its pictures and each game's clip.
+  "index.html": "site/index.html",
+  "home.js": "site/home.js",
+  "join.js": "site/join.js",
+  "front.js": "site/front.js",
+  "site.css": "site/site.css",
+  "art/n8builds-mark.webp": "site/art/n8builds-mark.webp",
+  "art/room-light.webp": "site/art/room-light.webp",
+  "art/door-table.webp": "site/art/door-table.webp",
+  ...Object.fromEntries(["cork-and-bell", "tin-derby", "who-am-i", "paper-masks", "hot-potato"].flatMap((id) => [`clips/${id}.mp4`, `clips/${id}.webp`].map((f) => [f, `site/${f}`]))),
   // Tin Derby (games/tin-derby): its page, the view the party room mounts, the rules and numbers the page runs.
   "tin-derby/page/index.html": "games/tin-derby/page/index.html",
   "tin-derby/page/party-view.js": "games/tin-derby/page/party-view.js",

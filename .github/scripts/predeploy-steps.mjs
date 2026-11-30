@@ -16,7 +16,7 @@ export const STEPS = [
   ["the Floor and the Table side by side, headless browser (test:two-rooms)", "test:two-rooms"],
   ["a game at the Table, headless browser (test:table)", "test:table"],
   ["Paper Masks at the Table, three whole matches side by side, each in a party of its own, with every secret checked, headless browser (test:paper-masks)", "test:paper-masks"],
-  ["the front page's three doors and every way out of them, headless browser (test:home)", "test:home"],
+  ["the front page: joining with a code, starting a party, the three demos and every way out, headless browser (test:home)", "test:home"],
   ["Tin Derby in the party room, one short race with every trouble at once, headless browser (test:tin-derby)", "test:tin-derby"],
   ["the robot's and the slime's moves on the Floor, in both looks, every phone checked frame by frame, headless browser (test:moves)", "test:moves"],
   ["the characters' counters (the charged kick, the speeds, the hooks and touches on each other), a phone and a big screen in both looks, headless browser (test:counters)", "test:counters"],

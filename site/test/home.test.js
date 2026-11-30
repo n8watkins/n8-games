@@ -1,22 +1,30 @@
-// The front page never offers what the site does not serve. What it calls playable comes from
-// the production wall (lobby/wall.js, copied by the build to /home-wall.js) and from the
-// one-device games' own pages; every way out it offers is a page the site serves.
-import { existsSync, readFileSync } from "node:fs";
+// The front page never offers what the site does not serve, and says what is true of each game.
+// It is plain HTML (site/index.html), so this reads the page itself: each game it lists on the
+// Floor is one the room plays (the production wall, lobby/wall.js), each at the Table one the
+// Table can start, the three that play alone link their own demo, and every way out is a page
+// the site serves (same tab) or an outside page (a new tab). Joining with a code is join.js,
+// whose every answer is checked here; the browser suite (site/test/e2e-home.mjs) joins for real.
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HOME_WALL_PATH, SERVED, SOURCES, homeWall, homeWallModule } from "../../scripts/build-public.mjs";
-import { TURN_GAMES } from "../../games.js";
-import { TEST_WALL, WALL, buildTurnWall } from "../../lobby/wall.js";
-import * as paperMasksRules from "paper-masks/rules";
-import { tableGame } from "../../party-kit/src/table/table-game.js";
-import { MAX_PLAYERS, MIN_PLAYERS } from "hot-potato/game";
-import { KINDS, LINKS, ONE_DEVICE } from "../home-data.js";
-import { homeModel, isLive, peekOf, tableStart } from "../home-model.js";
+import { SERVED, SOURCES } from "../../scripts/build-public.mjs";
+import { WALL } from "../../lobby/wall.js";
+import { MAX_PLAYERS, SOLO_PLAYERS } from "hot-potato/game";
+import { CODE, WHERE, codeProblem, digitsOf, joinPath, lookupAnswer } from "../join.js";
+
+const SITE = resolve(import.meta.dirname, "..");
+const read = (name) => readFileSync(join(SITE, name), "utf8");
+const html = read("index.html");
+const homeJs = read("home.js");
+const css = read("site.css");
 
 /** The site page a path names, as a file the build copies: "/one-device/hot-potato/" -> its index.html. */
 function servedPage(path) {
-  const want = path.replace(/^\/|\/$/g, "");
+  const want = new URL(path, "https://x.invalid").pathname.replace(/^\/|\/$/g, "");
+  if (want === "") return existsSync(join(SITE, "index.html"));
   return SERVED.some((to, i) => {
+    // A page copied as a file of its own (Cork & Bell's, from its package).
+    if (to === `${want}/index.html`) return existsSync(SOURCES[i] ?? "");
     if (want !== to && !want.startsWith(to + "/")) return false;
     const rest = want.slice(to.length).replace(/^\//, "");
     const file = join(SOURCES[i] ?? "", rest);
@@ -24,218 +32,288 @@ function servedPage(path) {
   });
 }
 
-/**
- * Every way the page could be wrong about a game, against the real wall: [] when it is right.
- * A game is "room" only if the wall hangs it with a view the room plays, "table" only if the
- * Table's list can start it, "own-site" only for a Table game the Table cannot start yet (and
- * never one on the Floor), and "page" only
- * to a page the site serves.
- */
-function unbacked(model, wall = WALL) {
-  const bad = [];
-  const box = (id) => wall.boxes.find((b) => b.id === id && !b.test);
-  const entry = (id) => wall.table.find((e) => e.id === id && !e.test);
-  for (const g of [...model.room, ...model.table, ...model.device]) {
-    const why = `${g.kind}/${g.id} (${g.status})`;
-    if (g.status === "room" && !(box(g.id) && !box(g.id).soon && box(g.id).view && wall.games.has(g.id))) bad.push(`${why}: the room does not play it`);
-    if (g.status === "table" && !(entry(g.id) && !entry(g.id).soon && wall.games.has(g.id))) bad.push(`${why}: the Table cannot start it`);
-    // A game on its own site is a Table game the Table cannot start yet, linked to an https address, and never a Floor game.
-    if (g.status === "own-site" && !(g.kind === "table" && entry(g.id)?.soon && !box(g.id) && /^https:\/\//.test(g.href ?? ""))) bad.push(`${why}: it is not a Table game waiting for the Table`);
-    if (g.status === "page" && !servedPage(g.href)) bad.push(`${why}: the site does not serve ${g.href}`);
-    if (g.status === "soon" && g.kind !== "device" && ((box(g.id) && !box(g.id).soon && g.kind === "room") || (entry(g.id) && !entry(g.id).soon && g.kind === "table"))) bad.push(`${why}: it plays, but the page says it is coming`);
+/** Every link on the page: {href, text, target, rel, cls}. */
+function linksIn(part) {
+  return [...part.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, inner]) => ({
+    href: attrs.match(/\bhref="([^"]*)"/)?.[1] ?? null,
+    target: attrs.match(/\btarget="([^"]*)"/)?.[1] ?? null,
+    rel: attrs.match(/\brel="([^"]*)"/)?.[1] ?? null,
+    cls: attrs.match(/\bclass="([^"]*)"/)?.[1] ?? "",
+    text: inner.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+  }));
+}
+
+/** A part of the page: from the tag that opens it (found by `start`) to its closing tag. */
+function part(start, tag = "section") {
+  const from = html.indexOf(start);
+  expect(from, start).toBeGreaterThanOrEqual(0);
+  // Count nested tags of the same name until the one that opened it closes.
+  const re = new RegExp(`<(/?)${tag}\\b`, "g");
+  re.lastIndex = from + 1;
+  let depth = 1;
+  for (let m; (m = re.exec(html)); ) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(from, m.index);
   }
-  return bad;
+  throw new Error(`no end to ${start}`);
 }
 
-/** The front page's model from a wall, through the module the build writes, as the page reads it. */
-async function modelFrom(wall) {
-  const module = await import(`data:text/javascript,${encodeURIComponent(homeWallModule(wall))}`);
-  return homeModel(module);
+/** Each game listed in a part: {id, text, links, players}. */
+function gamesIn(chunk) {
+  return [...chunk.matchAll(/<li class="game" data-game="([^"]+)"[\s\S]*?<\/li>/g)].map(([whole, id]) => ({
+    id,
+    text: whole,
+    links: linksIn(whole),
+    players: whole.match(/<span class="meta">([^<]*)<\/span>/)?.[1] ?? "",
+  }));
 }
 
-describe("the wall the front page reads", () => {
-  it("is written by the build and served at /home-wall.js", () => {
-    expect(SERVED).toContain(HOME_WALL_PATH);
-    expect(HOME_WALL_PATH).toBe("home-wall.js");
-  });
+const floor = part('<section class="place" aria-labelledby="floorTitle"');
+const table = part('<section class="place" aria-labelledby="tableTitle"');
+const onePhone = part('<section class="one-phone"');
+const start = part('<div class="start"', "div");
+const credits = part('<section class="credits"');
+const footer = part('<footer class="site-foot"', "footer");
+const box = (id) => WALL.boxes.find((b) => b.id === id && !b.test);
+const entry = (id) => WALL.table.find((e) => e.id === id && !e.test);
+const playersText = (min, max) => (min === max ? `${min} players` : `${min} to ${max} players`);
 
-  it("is the production wall, with no test game even where the local wall hangs one", () => {
-    const ids = (w) => [...w.floor, ...w.table].map((g) => g.id);
-    expect(ids(homeWall(WALL))).not.toContain("coin-flip");
-    expect(ids(homeWall(TEST_WALL))).toEqual(ids(homeWall(WALL)));
-    // Every box but the poster, which is not a game.
-    expect(homeWall(WALL).floor.map((g) => g.id)).toEqual(WALL.boxes.filter((b) => !b.poster).map((b) => b.id));
-    expect(homeWall(WALL).floor.map((g) => g.id)).not.toContain("ideas");
-  });
+describe("the Floor's games", () => {
+  const games = gamesIn(floor);
 
-  it("carries each game's players and whether it is coming soon, as the wall has them", async () => {
-    const { FLOOR, TABLE } = await import(`data:text/javascript,${encodeURIComponent(homeWallModule())}`);
-    for (const g of FLOOR) {
-      const b = WALL.boxes.find((x) => x.id === g.id);
-      expect([g.min, g.max, g.soon, g.inRoom], g.id).toEqual([b.min, b.max, b.soon, !!b.view]);
-    }
-    for (const g of TABLE) {
-      const e = WALL.table.find((x) => x.id === g.id);
-      expect([g.min, g.max, g.soon], g.id).toEqual([e.min, e.max, e.soon]);
+  it("are Cork & Bell and Tin Derby, both played in the room today", () => {
+    expect(games.map((g) => g.id)).toEqual(["cork-and-bell", "tin-derby"]);
+    for (const { id } of games) {
+      expect(box(id) && !box(id).soon && !!box(id).view && WALL.games.has(id), `${id}: the room plays it`).toBe(true);
     }
   });
-});
 
-describe("what the front page says is playable", () => {
-  it("is all backed by the wall or a page the site serves", async () => {
-    const model = await modelFrom(WALL);
-    expect(unbacked(model)).toEqual([]);
-    // And there is something to play behind every door.
-    for (const k of KINDS) expect(model[k.id].some((g) => isLive(g.status)), k.id).toBe(true);
+  it("say the room's player counts", () => {
+    for (const g of games) expect(g.players, g.id).toBe(playersText(box(g.id).min, box(g.id).max));
   });
 
-  it("fails when the page would call a game playable that the wall has as coming soon", async () => {
-    // A wall copy that has gone stale: Flood marked ready while the room has no such game.
-    const stale = { ...WALL, boxes: WALL.boxes.map((b) => (b.id === "flood" ? { ...b, soon: false, view: "/flood/view.js" } : b)) };
-    expect(unbacked(await modelFrom(stale))).toEqual(["room/flood (room): the room does not play it"]);
+  it("each has its demo, a page the site serves, in the same tab", () => {
+    expect(games.map((g) => g.links.map((l) => [l.text, l.href]))).toEqual([[["Play the demo", "/cork-and-bell/"]], [["Play the demo", "/tin-derby/"]]]);
+    for (const g of games) for (const l of g.links) expect(servedPage(l.href) && l.target === null, l.href).toBe(true);
   });
 
-  it("follows the Table's list: Paper Masks is coming soon until the Table can start it", async () => {
-    const now = await modelFrom(WALL);
-    const listed = TURN_GAMES.some((g) => g.manifest.id === "paper-masks");
-    expect(now.table.find((g) => g.id === "paper-masks").status).toBe(listed ? "table" : "soon");
-    // The day it is listed (as lobby/test/public-files.test.js lists it), the page offers it at the Table.
-    const paperMasks = { manifest: { id: "paper-masks", name: "Paper Masks", path: "/party/", players: { min: paperMasksRules.MIN_PLAYERS, max: paperMasksRules.MAX_PLAYERS }, public: [], table: { view: "games/paper-masks.js" } }, game: tableGame(paperMasksRules) };
-    const turn = buildTurnWall([paperMasks]);
-    const later = { ...WALL, table: turn.table, games: new Map([...WALL.games, ...turn.games]) };
-    const model = await modelFrom(later);
-    expect(model.table.find((g) => g.id === "paper-masks")).toMatchObject({ status: "table", min: 3, max: 8 });
-    expect(unbacked(model, later)).toEqual([]);
-  });
-
-  it("plays Who Am I? at the Table, with its own site as a second way to play it, and never lists it in the room", async () => {
-    const model = await modelFrom(WALL);
-    expect(model.table.find((g) => g.id === "who-am-i")).toMatchObject({ status: "table", min: 2, max: 2, site: "https://whoami.n8builds.dev/" });
-    expect(model.room.some((g) => g.id === "who-am-i")).toBe(false);
-    expect(unbacked(model)).toEqual([]);
-  });
-
-  it("would play Who Am I? on its own site again were the Table to lose it", async () => {
-    const without = { ...WALL, table: WALL.table.map((e) => (e.id === "who-am-i" ? { ...e, soon: true } : e)) };
-    const who = (await modelFrom(without)).table.find((g) => g.id === "who-am-i");
-    expect(who.status).toBe("own-site");
-    expect(who.href).toBe("https://whoami.n8builds.dev/");
-  });
-
-  it("lists the room's games and not the wall's poster, which is not a game", async () => {
-    const model = await modelFrom(WALL);
-    expect(model.room.map((g) => g.id)).toEqual(["cork-and-bell", "flood", "tin-derby", "fox-trouble"]);
-    expect(model.room.map((g) => g.status)).toEqual(model.room.map((g) => (WALL.boxes.find((b) => b.id === g.id).soon ? "soon" : "room")));
-  });
-
-  it("gives Hot Potato the player counts of its own rules", () => {
-    const potato = ONE_DEVICE.find((g) => g.id === "hot-potato");
-    expect([potato.min, potato.max]).toEqual([MIN_PLAYERS, MAX_PLAYERS]);
+  it("are played with friends by starting on the Floor", () => {
+    const foot = linksIn(floor.slice(floor.indexOf('class="place-foot"')));
+    expect(foot.map((l) => [l.text, l.href])).toEqual([["Start on the Floor", "/lobby/?start"]]);
+    expect(floor).toContain("Play these with friends:");
   });
 });
 
-/** The wall the day Paper Masks can be started at the Table (as the test above builds it). */
-function wallWithPaperMasks() {
-  const paperMasks = { manifest: { id: "paper-masks", name: "Paper Masks", path: "/party/", players: { min: paperMasksRules.MIN_PLAYERS, max: paperMasksRules.MAX_PLAYERS }, public: [], table: { view: "games/paper-masks.js" } }, game: tableGame(paperMasksRules) };
-  const turn = buildTurnWall([paperMasks]);
-  return { ...WALL, table: turn.table, games: new Map([...WALL.games, ...turn.games]) };
-}
-/** The wall with no game the Table can start: Paper Masks and Who Am I? still coming. */
-const wallWithoutTableGame = () => ({ ...WALL, table: WALL.table.map((e) => (e.id === "paper-masks" || e.id === "who-am-i" ? { ...e, soon: true } : e)) });
-const ids = (games) => games.map((g) => g.id);
+describe("the Table's games", () => {
+  const games = gamesIn(table);
 
-describe("what each door's peek calls Now", () => {
-  it("is only a game that plays behind that door: Who Am I? plays on its own site, not in the room or at the Table", async () => {
-    const model = await modelFrom(wallWithoutTableGame());
-    const room = peekOf("room", model.room);
-    // Cork & Bell and Tin Derby play in the room. Who Am I? is not on its wall, and the ideas poster is not a game.
-    expect(ids(room.here)).toEqual(["cork-and-bell", "tin-derby"]);
-    expect(ids(room.soon)).toEqual(["flood", "fox-trouble"]);
-    expect(ids(room.elsewhere)).toEqual([]);
-    const table = peekOf("table", model.table);
-    expect(ids(table.here)).toEqual([]);
-    expect(ids(table.elsewhere)).toEqual(["who-am-i"]);
-    expect(ids(table.soon)).toEqual(["paper-masks"]);
-    expect(ids(peekOf("device", model.device).here)).toEqual(["hot-potato"]);
+  it("are Who Am I? and Paper Masks, both started at the Table today", () => {
+    expect(games.map((g) => g.id)).toEqual(["who-am-i", "paper-masks"]);
+    for (const { id } of games) expect(entry(id) && !entry(id).soon && WALL.games.has(id), `${id}: the Table starts it`).toBe(true);
   });
 
-  it("calls both Table games Now at the Table today", async () => {
-    const table = peekOf("table", (await modelFrom(WALL)).table);
-    expect(ids(table.here)).toEqual(["paper-masks", "who-am-i"]);
-    expect(ids(table.elsewhere)).toEqual([]);
+  it("say the Table's player counts, a phone each", () => {
+    for (const g of games) expect(g.players, g.id).toBe(`${playersText(entry(g.id).min, entry(g.id).max)}, a phone each`);
   });
 
-  it("calls Paper Masks Now at the Table by itself the day the Table can start it", async () => {
-    const table = peekOf("table", (await modelFrom(wallWithPaperMasks())).table);
-    expect(ids(table.here)).toEqual(["paper-masks"]);
-    expect(ids(table.elsewhere)).toEqual(["who-am-i"]);
-    expect(ids(table.soon)).toEqual([]);
+  it("have no demo: each says it needs friends, and the panel starts a party at the Table", () => {
+    for (const g of games) {
+      expect(g.links, g.id).toEqual([]);
+      expect(g.text, g.id).toContain('<span class="needs">Needs friends</span>');
+    }
+    expect(table).not.toContain("Play the demo");
+    expect(linksIn(table).map((l) => [l.text, l.href])).toEqual([["Start at the Table", "/table/"]]);
   });
 });
 
-describe("the Table door's way to start", () => {
-  it("leads with the note, not the start, while no game plays at the Table", async () => {
-    const start = tableStart(await modelFrom(wallWithoutTableGame()));
-    expect(start.lead).toBe("note");
-    expect(start.note).toBe("No game plays at the Table yet: Paper Masks is on the way. Who Am I? plays today on its own site.");
+describe("Hot Potato, one phone", () => {
+  const [potato] = gamesIn(onePhone);
+
+  it("plays alone for a best score or passed round, with its own rules' player counts", () => {
+    expect(potato.id).toBe("hot-potato");
+    expect(potato.players).toBe(playersText(SOLO_PLAYERS, MAX_PLAYERS));
+    expect(potato.text).toContain("Alone, you play for your best score.");
   });
 
-  it("leads with the start by itself the day a game plays at the Table", async () => {
-    const start = tableStart(await modelFrom(wallWithPaperMasks()));
-    expect(start.lead).toBe("start");
-    expect(start.note).toMatch(/^The host picks a game at the Table/);
-  });
-
-  it("follows the production wall today", async () => {
-    const model = await modelFrom(WALL);
-    expect(tableStart(model).lead).toBe(model.table.some((g) => g.status === "table") ? "start" : "note");
+  it("links its demo, a page the site serves, in the same tab, and never a party", () => {
+    // Ready to play alone: one player (the game reads ?players=1 and ignores what it does not know).
+    expect(potato.links.map((l) => [l.text, l.href, l.target])).toEqual([["Play the demo", "/one-device/hot-potato/?players=1", null]]);
+    expect(servedPage("/one-device/hot-potato/")).toBe(true);
   });
 });
 
-describe("the front page's HTML before its script runs", () => {
-  const html = readFileSync(resolve(import.meta.dirname, "..", "index.html"), "utf8");
-
-  it("holds the three ways in as plain links, to where the doors lead", () => {
-    const doors = html.match(/<div class="doors[^"]*" id="doors">([\s\S]*?)<\/div>/)?.[1] ?? "";
-    const links = [...doors.matchAll(/href="([^"]+)"/g)].map(([, href]) => href);
-    expect(links).toEqual([LINKS.floorStart, LINKS.tableStart, ONE_DEVICE[0].path]);
-    for (const path of links) expect(servedPage(new URL(path, "https://x.invalid").pathname), path).toBe(true);
+describe("the demos and the parties", () => {
+  it("has exactly three demos, one label for all", () => {
+    const demos = linksIn(html).filter((l) => l.text === "Play the demo");
+    expect(demos.map((l) => l.href)).toEqual(["/cork-and-bell/", "/tin-derby/", "/one-device/hot-potato/?players=1"]);
   });
 
-  it("loads the room's picture lazily, inside a hidden view", () => {
-    expect(html).toMatch(/<img src="\/art\/room-light\.webp"[^>]*loading="lazy"/);
-  });
-});
-
-describe("the web app manifest", () => {
-  const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "manifest.webmanifest"), "utf8"));
-
-  it("names n8games in the front page's words and colours, any way up", () => {
-    expect([manifest.name, manifest.short_name]).toEqual(["n8games", "n8games"]);
-    expect(manifest.description).toBe("Party games for friends in one room. Free, no app, no sign-up.");
-    expect(manifest.description).not.toMatch(/two to four/i);
-    expect(manifest.orientation).toBe("any");
-    const css = readFileSync(resolve(import.meta.dirname, "..", "site.css"), "utf8");
-    // The navy the front page has by night.
-    expect(css).toContain(`--ground: ${manifest.theme_color};`);
-    expect(manifest.background_color).toBe(manifest.theme_color);
+  it("starts a party on the Floor or at the Table from the top of the page", () => {
+    expect(linksIn(start).map((l) => [l.text, l.href])).toEqual([
+      ["Start on the Floor", "/lobby/?start"],
+      ["Start at the Table", "/table/"],
+    ]);
+    expect(html.indexOf('class="start"')).toBeLessThan(html.indexOf('class="places"'));
   });
 });
 
 describe("every way out of the front page", () => {
-  it("is a page the site serves", () => {
-    for (const path of [LINKS.floorStart, LINKS.join("1234"), LINKS.tableStart, "/party/", ...ONE_DEVICE.map((g) => g.path)]) {
-      expect(servedPage(new URL(path, "https://x.invalid").pathname), path).toBe(true);
+  const links = linksIn(html);
+
+  it("is a page the site serves, in the same tab", () => {
+    const own = links.filter((l) => l.href.startsWith("/"));
+    expect(own.length).toBeGreaterThan(6);
+    for (const l of own) {
+      expect(servedPage(l.href), l.href).toBe(true);
+      expect(l.target, l.href).toBe(null);
+    }
+    expect(servedPage(joinPath("1234"))).toBe(true);
+  });
+
+  it("or an outside page, in a new tab", () => {
+    const outside = links.filter((l) => !l.href.startsWith("/") && !l.href.startsWith("#"));
+    for (const l of outside) {
+      expect(l.href, l.text).toMatch(/^https:\/\//);
+      expect([l.target, l.rel], l.href).toEqual(["_blank", "noopener"]);
+    }
+    expect(links.every((l) => l.href.startsWith("/") || l.href.startsWith("https://"))).toBe(true);
+  });
+
+  it("credits Nick Saraev for Cork & Bell, with his channel, the video and Maker Zero, and lists the open source", () => {
+    const said = linksIn(credits).map((l) => [l.text, l.href]);
+    expect(said).toEqual([
+      ["Nick Saraev", "https://www.youtube.com/@nicksaraev"],
+      ["I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible", "https://www.youtube.com/watch?v=wpFw66kKixU"],
+      ["Maker Zero", "https://www.skool.com/maker-zero/about"],
+      ["n8-party-games", "https://github.com/n8watkins/n8-party-games"],
+      ["cork-and-bell", "https://github.com/n8watkins/cork-and-bell"],
+      ["who-am-i", "https://github.com/n8watkins/who-am-i"],
+    ]);
+    expect(credits).toMatch(/<h3>Cork &amp; Bell<\/h3>\s*<p>\s*Began from a build prompt by/);
+    // His name is on the page once, for Cork & Bell only: the link's words and its label.
+    expect(html.match(/Nick Saraev/g)).toHaveLength(2);
+    expect(credits).toContain('class="yt-icon"');
+    expect(credits).toContain("Every game here is open source.");
+  });
+
+  it("ends with the n8builds footer and the build line", () => {
+    expect(linksIn(footer).map((l) => [l.text, l.href])).toEqual([
+      ["n8builds", "https://n8builds.dev"],
+      ["How n8games is made", "https://n8builds.dev/builds/n8games"],
+      ["Portfolio", "https://portfolio.n8builds.dev"],
+      ["GitHub", "https://github.com/n8watkins"],
+    ]);
+    expect(footer).toContain('id="releaseLine"');
+    expect(footer).toMatch(/© \d{4} n8builds\.dev/);
+  });
+});
+
+describe("no doors", () => {
+  it("leaves nothing of the three doors in the page, its script or its styles", () => {
+    expect(html).not.toMatch(/class="[^"]*\bdoors?\b|id="doors"|joinPop|joinOpen|view-doors|How do you want to play/);
+    expect(homeJs).not.toMatch(/drawDoors|\.door\b|"door"|swing|joinPop/);
+    expect(css).not.toMatch(/\.doors?\b|\.door-|\.join-pop|\.join-pill/);
+  });
+});
+
+describe("each game's clip", () => {
+  const games = [...gamesIn(floor), ...gamesIn(table), ...gamesIn(onePhone)];
+
+  it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it plays", () => {
+    expect(games).toHaveLength(5);
+    for (const { id, text } of games) {
+      const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
+      expect(video, id).toContain(`src="/clips/${id}.mp4"`);
+      expect(video, id).toContain(`poster="/clips/${id}.webp"`);
+      for (const word of ["muted", "loop", "playsinline", 'preload="none"']) expect(video, `${id}: ${word}`).toContain(word);
+      expect(video, id).toMatch(/aria-label="[^"]+"/);
     }
   });
 
-  it("hides How it works until its page exists, and links the source", () => {
-    expect(LINKS.howItWorks).toBe("");
-    expect(LINKS.code).toBe("https://github.com/n8watkins/n8-party-games");
+  it("ships with the site, at a size a phone can afford", () => {
+    let total = 0;
+    for (const { id } of games) {
+      for (const file of [`clips/${id}.mp4`, `clips/${id}.webp`]) {
+        const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
+        expect(size, file).toBeGreaterThan(0);
+        expect(size, file).toBeLessThan(2 * 1024 * 1024);
+        total += size;
+      }
+    }
+    expect(total).toBeLessThan(6 * 1024 * 1024);
+    expect(SERVED).toContain("clips");
   });
 
-  it("ships the two fonts with their licences", () => {
-    const root = resolve(import.meta.dirname, "..");
-    for (const f of ["fonts/baloo-2.woff2", "fonts/nunito.woff2", "fonts/BALOO-2-OFL.txt", "fonts/NUNITO-OFL.txt"]) expect(existsSync(join(root, f)), f).toBe(true);
+  it("every picture the page names is in site/art", () => {
+    for (const [, name] of html.matchAll(/src="\/art\/([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
+    for (const [, name] of homeJs.matchAll(/img: "([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
+    for (const [, name] of html.matchAll(/data-perch="([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
+  });
+});
+
+describe("joining with a code (join.js)", () => {
+  it("keeps only the digits typed or pasted, four at most", () => {
+    expect(digitsOf("12a3 4-5")).toBe("1234");
+    expect(digitsOf(" 48 ")).toBe("48");
+    expect(digitsOf(null)).toBe("");
+    expect(CODE.test("0042")).toBe(true);
+  });
+
+  it("says what is wrong with a code before asking the room", () => {
+    expect(codeProblem("")).toBe("Type the four digits from the host's screen.");
+    expect(codeProblem("12")).toBe("A code is four digits. Check the host's screen.");
+    expect(codeProblem("1234")).toBe(null);
+  });
+
+  it("says in place that no party has the code, or that it is full, or to wait after too many tries", () => {
+    expect(lookupAnswer({ status: 404, data: null })).toEqual({ wrong: "No party has that code right now. Check the four digits." });
+    expect(lookupAnswer({ status: 404, data: { ok: false, error: "not_found" } }).wrong).toMatch(/^No party has that code/);
+    expect(lookupAnswer({ status: 429, data: { error: "rate_limited", message: "Slow down." } })).toEqual({ wrong: "Slow down." });
+    expect(lookupAnswer({ status: 429, data: { error: "rate_limited" } }).wrong).toBe("Too many tries. Wait a few minutes and try again.");
+    expect(lookupAnswer({ status: 200, data: { preview: { full: true } } }).wrong).toMatch(/^That party is full/);
+  });
+
+  it("says where the party is, on the Floor or at the Table, and passes the answer on", () => {
+    const floorParty = { players: [], screen: false, full: false, mode: "party-games" };
+    const tableParty = { ...floorParty, mode: "turn-based" };
+    expect(lookupAnswer({ status: 200, data: { preview: floorParty } })).toEqual({ found: "Found it: the party is on the Floor. Taking you there…", preview: floorParty });
+    expect(lookupAnswer({ status: 200, data: { preview: tableParty } }).found).toBe("Found it: the party is at the Table. Taking you there…");
+    // A party from before modes is on the Floor.
+    expect(lookupAnswer({ status: 200, data: { preview: { players: [] } } }).found).toContain(WHERE["party-games"]);
+  });
+
+  it("goes on to the party room's way in when the room does not answer", () => {
+    expect(lookupAnswer({ status: 0, data: null })).toEqual({});
+    expect(lookupAnswer({ status: 500, data: null })).toEqual({});
+    expect(joinPath("0042")).toBe("/lobby/?join=0042");
+  });
+
+  it("is one big four-digit field with a Join button, in the first part of the page", () => {
+    const form = part('<form class="join"', "form");
+    expect(form).toContain('action="/lobby/"');
+    expect(form).toMatch(/<input [^>]*id="joinCode"[^>]*name="join"[^>]*inputmode="numeric"[^>]*maxlength="4"/);
+    expect(form).toMatch(/<label class="join-title" for="joinCode">Join a party<\/label>/);
+    expect(form).toMatch(/<button [^>]*id="joinGo" type="submit">Join<\/button>/);
+    expect(form).toContain("One code works for the Table and the Floor");
+    expect(html.indexOf('class="join"')).toBeLessThan(html.indexOf('class="places"'));
+  });
+});
+
+describe("the web app manifest", () => {
+  const manifest = JSON.parse(read("manifest.webmanifest"));
+
+  it("names n8games in the front page's words and colors, any way up", () => {
+    expect([manifest.name, manifest.short_name]).toEqual(["n8games", "n8games"]);
+    expect(manifest.description).toBe(html.match(/<meta name="description" content="([^"]+)"/)[1]);
+    expect(manifest.orientation).toBe("any");
+    expect(css).toContain(`--ground: ${manifest.theme_color};`);
+    expect(manifest.background_color).toBe(manifest.theme_color);
+    expect(html).toContain(`<meta name="theme-color" content="${manifest.theme_color}" />`);
+  });
+});
+
+describe("the fonts", () => {
+  it("ships the two fonts with their licenses", () => {
+    for (const f of ["fonts/baloo-2.woff2", "fonts/nunito.woff2", "fonts/BALOO-2-OFL.txt", "fonts/NUNITO-OFL.txt"]) expect(existsSync(join(SITE, f)), f).toBe(true);
   });
 });

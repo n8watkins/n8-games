@@ -1,577 +1,444 @@
-// The front page: "How do you want to play?" and three doors.
+// The front page: the games, the props that live around them, the page coming into view as it
+// scrolls, and joining a party. (front.js, beside it, says what happened to a party just left
+// and which build this is.)
 //
-//   In the room       the party room (the Floor): start a party there, or join one with a code.
-//                     No game list: the party picks together by standing in a game's light, and
-//                     the wall shown is the room's real one (/home-wall.js, made by the build).
-//   Round the table   the Table's games, each with a card that explains it. Start a party at the
-//                     Table (/table/), or play Who Am I? on its own site while it is not there.
-//   Pass one device   Hot Potato, played on this phone or laptop.
-//
-// Which door is open is kept in the address (#room, #table, #device), so the back button closes
-// it. Everything is drawn with DOM calls (no inline styles or scripts: the site's CSP allows none).
+// - Each game's picture is its clip (a <video> in the page, its poster until it plays): it plays,
+//   muted, only while it is on screen, and never under reduced motion.
+// - The props. Some drift in the wide margins of a big screen, behind the page. Others perch on
+//   the page itself: the pawn beside the title, a prop on each game's picture, the slime on the
+//   code field. They bob, sway when the page is scrolled, lean toward a mouse that comes near,
+//   hop when tapped near, pop up when their place comes into view, and now and then one hops and
+//   a neighbor answers. A prop is placed only where it covers no words, field or button (and
+//   only once its part of the page is in), and every move is transform or opacity.
+// - Coming into view: each [data-reveal] part rises (or slides, or stamps, for the stickers) in
+//   the first time it is seen, a few at a time in turn. Never under reduced motion.
+// - Joining with a code. A party has one four-digit code whether it is on the Floor or at the
+//   Table (lobby/shared/mode.js), so one field joins either: the code is looked up, said wrong
+//   here if it matches no party (join.js has the words), and the party room's way in takes the
+//   player to wherever the party is (it hops to the Table by itself).
 import { passLookup } from "/lobby/door-handoff.js";
-import { CHARACTERS } from "/lobby/shared/characters.js";
-import { FLOOR, TABLE } from "/home-wall.js";
-import { FLOATERS, LINKS, ROOM_VOTE } from "./home-data.js";
-import { gamesOf, homeModel, isLive, peekOf, playersText, tableStart } from "./home-model.js";
+import { codeProblem, digitsOf, joinPath, lookupAnswer } from "./join.js";
 
-const model = homeModel({ FLOOR, TABLE });
-const $ = (id) => document.getElementById(id);
-// The pictures are beside this module (in its release's folder), never at a site path: site-path.js says why.
-const ART = (name) => new URL(`./art/${name}${/\.\w+$/.test(name) ? "" : ".webp"}`, import.meta.url).href;
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** This tab's sessionStorage, or null where the browser refuses it. */
-const session = () => {
+// The pictures are beside this module, in its release's folder: never named by site path
+// (site/site-path.js says why).
+const ART = (name) => new URL(`./art/${name}`, import.meta.url).href;
+const reduced = (() => {
   try {
-    return sessionStorage;
+    return matchMedia("(prefers-reduced-motion: reduce)").matches;
   } catch {
-    return null;
+    return false;
   }
-};
-const wideQuery = matchMedia("(min-width: 860px)");
-const isWide = () => wideQuery.matches;
-
-/** A new element: h("span", "chip", "text"), with children appended after. */
-function h(tag, cls = "", text = "", ...kids) {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text) el.textContent = text;
-  el.append(...kids);
-  return el;
-}
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-/** A small icon from its path data. */
-function svg(viewBox, parts) {
-  const el = document.createElementNS(SVG_NS, "svg");
-  el.setAttribute("viewBox", viewBox);
-  el.setAttribute("aria-hidden", "true");
-  for (const [tag, attrs] of parts) {
-    const p = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) p.setAttribute(k, v);
-    el.append(p);
+})();
+const finePointer = (() => {
+  try {
+    return matchMedia("(hover: hover) and (pointer: fine)").matches;
+  } catch {
+    return false;
   }
-  return el;
-}
-const ICON = {
-  people: () =>
-    svg("0 0 16 16", [
-      ["circle", { cx: 5.5, cy: 5, r: 2.6, fill: "currentColor" }],
-      ["circle", { cx: 11.2, cy: 5.6, r: 2.1, fill: "currentColor" }],
-      ["path", { d: "M1 14c0-3 2-4.6 4.5-4.6S10 11 10 14z", fill: "currentColor" }],
-      ["path", { d: "M10.6 9.6c2.3 0 4.2 1.4 4.4 4.4h-3.8c0-1.8-.4-3.2-1.4-4.3z", fill: "currentColor" }],
-    ]),
-  phone: () =>
-    svg("0 0 16 16", [
-      ["rect", { x: 4, y: 1, width: 8, height: 14, rx: 2, fill: "none", stroke: "currentColor", "stroke-width": 2 }],
-      ["circle", { cx: 8, cy: 12, r: 1, fill: "currentColor" }],
-    ]),
-  tv: () =>
-    svg("0 0 16 16", [
-      ["rect", { x: 1, y: 2.5, width: 14, height: 9, rx: 1.6, fill: "none", stroke: "currentColor", "stroke-width": 2 }],
-      ["path", { d: "M5 14.5h6", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }],
-    ]),
-  arrow: () => svg("0 0 20 20", [["path", { d: "M4 10h11M11 5l5 5-5 5", fill: "none", stroke: "currentColor", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }]]),
-  out: () => svg("0 0 20 20", [["path", { d: "M8 4H4v12h12v-4M11 3h6v6M17 3l-8 8", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }]]),
-};
-const NEED = { phones: ["phone", "A phone each"], tv: ["tv", "A TV helps"], one: ["phone", "One phone or laptop"] };
-const needChip = (n) => h("span", "chip", "", ICON[NEED[n][0]](), NEED[n][1]);
-const kindOf = (id) => model.kinds.find((k) => k.id === id);
+})();
+const $ = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
-/** A game's square picture, or a plain plate with its first letter when it has none yet. */
-function face(g, cls) {
-  if (g.tile) {
-    const img = h("img", cls);
-    img.src = ART(g.tile);
-    img.alt = "";
-    img.width = 420;
-    img.height = 560;
-    img.loading = "lazy";
-    img.style.setProperty("object-position", g.focus);
-    return img;
-  }
-  const plate = h("span", `${cls} plain-art`, g.name.replace(/[^A-Za-z0-9]/g, "").charAt(0));
-  plate.setAttribute("aria-hidden", "true");
-  return plate;
-}
+// ---------------------------------------------------------------- the props
 
-/** The chip that says what can be done with a game. */
-function stateChip(g, { room = false } = {}) {
-  if (g.status === "soon") return h("span", "chip soon", "Coming soon");
-  if (g.status === "own-site") return h("span", "chip live", "", "Play now on its own site");
-  return h("span", "chip live", room ? "Lamp on" : "Play now");
-}
-/** Players, what the game needs (not on the room's wall: the room door says it once), and what can be done. */
-const metaOf = (g, opts = {}) => h("span", "meta", "", h("span", "chip", "", ICON.people(), playersText(g)), ...(opts.room ? [] : kindOf(g.kind).needs.map(needChip)), stateChip(g, opts));
+/** Drifting in the margins of a wide screen, behind the page: side, height down the page, size. */
+const DRIFTERS = [
+  { img: "fl-ghost.webp", left: true, y: 0.08, w: 60, dx: 18, dy: 26, depth: 0.1, r: 5 },
+  { img: "fl-trophy.webp", left: false, y: 0.14, w: 48, dx: -16, dy: 22, depth: 0.06, r: -5 },
+  { img: "fl-car-red.webp", left: true, y: 0.44, w: 80, dx: 20, dy: 12, depth: 0.08, r: 3 },
+  { img: "fl-mask-jester.webp", left: false, y: 0.5, w: 58, dx: -20, dy: 24, depth: 0.12, r: -7 },
+  { img: "fl-robot.webp", left: true, y: 0.78, w: 58, dx: 18, dy: -22, depth: 0.07, r: 4 },
+];
+/** The narrowest margin a drifter is shown in, in CSS pixels. */
+const MIN_GUTTER = 120;
 
-// ---------------------------------------------------------------- the three doors
+/**
+ * Perched on the page: where each sits. `at(r, s)` gives the prop's center from its anchor's box
+ * (page coordinates) and the prop's size. A card's prop sits on the top corner of its picture,
+ * where no words are; the title's pawn stands in the room to its right.
+ */
+const PERCHES = [
+  // First come, first placed: one that would touch a prop already placed is left out.
+  { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: heroSpot, r: -4 },
+  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), r: 6 },
+  ...[...document.querySelectorAll(".game[data-perch]")].map((card, i) => ({
+    img: card.dataset.perch,
+    anchor: card.querySelector(".demo"),
+    hover: card,
+    size: (vw) => (vw < 400 ? 42 : 48),
+    at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.14 }),
+    r: i % 2 ? 8 : -8,
+  })),
+];
 
-/** Where a game that plays somewhere other than behind its door plays, in two words: only on its own site (Who Am I? until the Table has it). */
-const ELSEWHERE = { "own-site": "Own site" };
-const elsewhereWords = (g) => `${g.name} on its own site`;
-
-function drawDoors() {
-  const doors = $("doors");
-  // The plain links the HTML holds for a page whose scripts did not run give way to the doors.
-  doors.replaceChildren();
-  doors.classList.remove("doors-plain");
-  for (const k of model.kinds) {
-    const games = gamesOf(model, k.id);
-    // "Now" only for a game that plays behind this door; Who Am I? says it plays on its own site.
-    const { here, elsewhere, soon } = peekOf(k.id, games);
-    const soonWords = soon.length === 1 ? `${soon[0].name} soon` : soon.length ? `${soon.length} more coming` : "";
-    const door = h("button", "door");
-    door.type = "button";
-    door.dataset.kind = k.id;
-    door.setAttribute("aria-describedby", `dl-${k.id}`);
-
-    const art = h("img", "door-art");
-    art.src = ART(k.door);
-    art.alt = "";
-    art.width = 560;
-    art.height = 315;
-    art.style.setProperty("object-position", k.focus);
-    const panel = h("span", "door-panel", "", h("span", "door-knob"));
-    panel.setAttribute("aria-hidden", "true");
-    const frame = h("span", "door-frame", "", art, panel);
-
-    const line = h("span", "door-line", k.line);
-    line.id = `dl-${k.id}`;
-    const wideNeeds = h("span", "meta door-needs-wide", "", ...k.needs.map(needChip));
-    wideNeeds.setAttribute("aria-hidden", "true");
-    const needs = h("span", "door-needs", "", ...k.needs.map((n) => h("span", "", "", ICON[NEED[n][0]](), NEED[n][1])));
-
-    // The games inside, for a screen reader in one sentence; on screen as chips (wide) or a line (phone).
-    const said = [...here.map((g) => `${g.name}, playable now`), ...elsewhere.map((g) => `${elsewhereWords(g)}, playable now`), ...soon.map((g) => `${g.name}, coming soon`)].join("; ");
-    const chips = h("span", "peek-chips");
-    for (const g of here) chips.append(h("span", "peek-game", "", face(g, "peek-face"), h("span", "peek-name", g.name), h("span", "peek-state", "Now")));
-    for (const g of elsewhere) chips.append(h("span", "peek-game is-elsewhere", "", face(g, "peek-face"), h("span", "peek-name", g.name), h("span", "peek-state", ELSEWHERE[g.status])));
-    if (soon.length === 1) chips.append(h("span", "peek-game is-soon", "", face(soon[0], "peek-face"), h("span", "peek-name", soon[0].name), h("span", "peek-state", "Soon")));
-    else if (soon.length) chips.append(h("span", "peek-game is-soon peek-more", "", h("span", "peek-name", `${soon.length} more`), h("span", "peek-state", "Soon")));
-    chips.setAttribute("aria-hidden", "true");
-    const names = h("span", "peek-names", here.map((g) => g.name).join(", "));
-    const asides = [...elsewhere.map(elsewhereWords), soonWords].filter(Boolean);
-    asides.forEach((words, i) => names.append(here.length || i ? ", " : "", h("i", "", words)));
-    const compact = h("span", "peek-compact", "", h("span", "peek-faces", "", ...games.slice(0, 3).map((g) => face(g, "peek-face"))), names);
-    compact.setAttribute("aria-hidden", "true");
-    const peek = h("span", "peek", "", h("span", "sr", `Inside: ${said}.`), chips, compact);
-
-    const go = h("span", "door-go", "", ICON.arrow());
-    go.setAttribute("aria-hidden", "true");
-    door.append(frame, h("span", "door-info", "", h("span", "door-name", k.name), line, wideNeeds, needs, peek), go);
-    doors.append(door);
-  }
+/** The pawn beside the title: in the free room to the right of the title (and of the line, when they share a row). */
+function heroSpot(plate, s) {
+  const text = $("hero").querySelector(".hero-line").getBoundingClientRect();
+  const wrap = document.querySelector(".wrap");
+  const pad = parseFloat(getComputedStyle(wrap).paddingRight) || 16;
+  const right = wrap.getBoundingClientRect().right - pad + scrollX;
+  const besideText = text.left + scrollX > plate.right;
+  const from = besideText ? text.right + scrollX : plate.right;
+  const room = right - from;
+  if (room < s + 28) return null;
+  return { x: from + Math.min(room / 2, s * 1.2), y: plate.top + (plate.bottom - plate.top) / 2 };
 }
 
-// ---------------------------------------------------------------- behind the room door
-
-/** Each character's move (lobby/shared/characters.js, `move`), as the room's button calls it. */
-const MOVE = { kick: "Bump", fade: "Fade" };
-
-function drawRoom() {
-  const room = kindOf("room");
-  $("roomInside").textContent = room.inside;
-  $("roomNeeds").append(...room.needs.map(needChip));
-  $("roomStart").href = LINKS.floorStart;
-  $("roomVote").append(...ROOM_VOTE.map((s) => h("li", "", s)));
-  // Coming-soon games with no picture yet are folded into one line, not shown as lettered plates.
-  const folded = model.room.filter((g) => g.status === "soon" && !g.tile);
-  for (const g of model.room) {
-    if (folded.includes(g)) continue;
-    const item = h("li", `wall-game${isLive(g.status) ? " is-live" : ""}`, "", face(g, "wall-art"), h("span", "wall-info", "", h("span", "wall-name", g.name), h("span", "wall-line", g.line), metaOf(g, { room: true })));
-    $("roomWall").append(item);
-  }
-  if (folded.length) $("roomWall").append(h("li", "wall-more", `and ${folded.length} more on the way`));
-  // The characters a player can be today, from the room's own list (lobby/shared/characters.js).
-  for (const c of CHARACTERS) {
-    const pic = h("img");
-    pic.src = ART(`fl-${c.id}`);
-    pic.alt = "";
-    pic.width = 60;
-    pic.height = 64;
-    pic.loading = "lazy";
-    pic.addEventListener("error", () => pic.remove(), { once: true });
-    $("roomPieces").append(h("li", "piece", "", pic, h("span", "piece-name", c.name), h("span", "piece-move", MOVE[c.move] ?? String(c.move ?? "").replace(/^./, (l) => l.toUpperCase()))));
-  }
-  $("piecesNote").textContent = `Pick ${CHARACTERS.length > 1 ? "one" : "it"} and a colour as you walk in. More characters, each with a move of its own, are on the way.`;
+/** One prop: the nested boxes the stylesheet moves (placed, drift, react, act, bob, picture). */
+function makeProp(img, { drift = false, r = 0, delay = 0 } = {}) {
+  const el = document.createElement("div");
+  el.className = "prop";
+  const inner = drift ? document.createElement("div") : null;
+  if (inner) inner.className = "p-drift";
+  const react = document.createElement("div");
+  react.className = "p-react";
+  const act = document.createElement("div");
+  act.className = "p-act";
+  const bob = document.createElement("div");
+  bob.className = "p-bob";
+  bob.style.setProperty("--r", `${r}deg`);
+  el.style.setProperty("--delay", `${delay}s`);
+  el.style.setProperty("--bob", `${rand(3.6, 5.2).toFixed(2)}s`);
+  const pic = document.createElement("img");
+  pic.src = ART(img);
+  pic.alt = "";
+  pic.decoding = "async";
+  bob.append(pic);
+  act.append(bob);
+  react.append(act);
+  (inner ?? el).append(react);
+  if (inner) el.append(inner);
+  return { el, inner, react, act, x: 0, y: 0, s: 0, shown: false };
 }
 
-// ---------------------------------------------------------------- behind the table and device doors
-
-const kindsEl = $("kinds");
-const detail = $("detail");
-let gamesKind = null;
-let current = null;
-let lastTile = null;
-
-function drawTableStart(kindId) {
-  const strip = $("tableStart");
-  strip.hidden = kindId !== "table";
-  if (strip.hidden) return;
-  // With no game to pick at the Table, the note leads and the start is not the main button.
-  const { lead, note } = tableStart(model);
-  strip.dataset.lead = lead;
-  $("tableGo").classList.toggle("btn-go", lead === "start");
-  $("tableGo").classList.toggle("btn-alt", lead !== "start");
-  $("tableNote").textContent = note;
-}
-
-function drawGames(kindId) {
-  gamesKind = kindId;
-  const k = kindOf(kindId);
-  const games = gamesOf(model, kindId);
-  const view = $("view-games");
-  view.dataset.kind = kindId;
-  $("gamesTitle").textContent = k.name;
-  $("gamesInside").textContent = k.inside;
-  $("gamesNeeds").replaceChildren(...k.needs.map(needChip));
-  drawTableStart(kindId);
-  const tiles = h("div", "tiles");
-  for (const g of games) {
-    const tile = h("button", "tile");
-    tile.type = "button";
-    tile.dataset.game = g.id;
-    tile.setAttribute("aria-current", "false");
-    const line = h("span", "tile-line", g.line);
-    line.id = `t-${g.id}-line`;
-    tile.setAttribute("aria-describedby", line.id);
-    tile.append(face(g, "tile-art"), h("span", "tile-info", "", h("span", "tile-name", g.name), line, metaOf(g)));
-    tiles.append(tile);
-  }
-  const section = h("section", "kind", "", tiles);
-  section.setAttribute("aria-label", `${k.name} games`);
-  kindsEl.replaceChildren(section);
-  current = null;
-  detail.replaceChildren();
-  if (isWide() && games.length) select(games[0].id, { quiet: true });
-}
-
-/** The way to play a game, for its card. */
-function actionsOf(g) {
-  const box = h("div", "d-actions");
-  const note = (text) => box.append(h("p", "d-note", text));
-  const joinButton = () => {
-    const b = h("button", "btn btn-alt", "Join with a code");
-    b.type = "button";
-    b.dataset.join = "";
-    return b;
-  };
-  const link = (text, href, out = false) => {
-    const a = h("a", "btn btn-go", text);
-    a.href = href;
-    if (out) {
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.append(ICON.out(), h("span", "sr", " (opens in a new tab)"));
-    }
-    return a;
-  };
-  if (g.status === "table") {
-    box.append(link("Start a party at the Table", LINKS.tableStart), joinButton());
-    note("You get a code to share. Friends join on their phones, and the host picks this game.");
-    // A second way to play it, where the game also has a site of its own (Who Am I?).
-    if (g.site) {
-      const own = link("Its own site", g.site, true);
-      own.className = "btn btn-alt";
-      box.insertBefore(own, box.lastChild);
-    }
-  } else if (g.status === "own-site") {
-    const host = new URL(g.href).host;
-    box.append(link("Play now", g.href, true));
-    note(`Plays today on its own site, ${host}. Coming: play it here at the Table, everyone joining with one code.`);
-  } else if (g.status === "page") {
-    box.append(link("Play now", g.href));
-    note(g.kind === "device" ? "Plays on this device. Nothing to install, nobody signs up." : "Plays on its own page of this site.");
-  } else {
-    const soon = h("span", "btn btn-soon", "Coming soon");
-    soon.setAttribute("aria-disabled", "true");
-    box.append(soon, joinButton());
-    note("Not ready yet. Got a code from a friend? Join their party.");
-  }
-  return box;
-}
-
-function drawDetail(g) {
-  detail.dataset.kind = g.kind;
-  const close = h("button", "x", "×");
-  close.type = "button";
-  close.dataset.close = "";
-  close.setAttribute("aria-label", "Close");
-  const wrap = h("div", "d-art-wrap");
-  if (g.wide) {
-    const art = h("img", "d-art");
-    art.src = ART(g.wide);
-    art.alt = "";
-    art.width = 720;
-    art.height = 405;
-    art.loading = "lazy";
-    wrap.append(art);
-  } else wrap.append(face({ ...g, tile: null }, "d-art"));
-  if (g.piece) {
-    const piece = h("img", "d-piece");
-    piece.src = ART(`fl-${g.piece}`);
-    piece.alt = "";
-    piece.loading = "lazy";
-    wrap.append(piece);
-  }
-  const name = h("h2", "d-name", g.name);
-  name.id = "d-name";
-  const body = h("div", "d-body", "", h("span", "d-kind", kindOf(g.kind).name), name, h("p", "d-about", g.about), metaOf(g));
-  if (g.steps.length) body.append(h("h3", "d-h", "How a round goes"), h("ol", "d-steps", "", ...g.steps.map((s) => h("li", "", s))));
-  if (g.suits) body.append(h("p", "d-suits", "", h("b", "", "Good for:"), ` ${g.suits}`));
-  body.append(actionsOf(g));
-  const grab = h("span", "d-grab");
-  grab.setAttribute("aria-hidden", "true");
-  detail.replaceChildren(grab, h("div", "d-close", "", close), wrap, body);
-}
-
-function select(id, { quiet = false } = {}) {
-  const g = gamesOf(model, gamesKind).find((x) => x.id === id);
-  if (!g) return;
-  current = id;
-  for (const t of kindsEl.querySelectorAll(".tile")) t.setAttribute("aria-current", String(t.dataset.game === id));
-  drawDetail(g);
-  if (!quiet) {
-    detail.querySelector(".d-piece")?.classList.add("hop");
-    cheer([...kindOf(g.kind).pieces, g.piece]);
-  }
-  if (!isWide()) openSheet();
-  else detail.scrollTop = 0;
-}
-
-// The phone's sheet: a dialog over the page, which is inert behind it.
-const behindSheet = () => [$("bar"), $("view-games").querySelector(".back"), $("gamesHead"), kindsEl];
-function openSheet() {
-  document.body.dataset.sheet = "open";
-  $("sheetBack").hidden = false;
-  detail.setAttribute("role", "dialog");
-  detail.setAttribute("aria-modal", "true");
-  for (const el of behindSheet()) el.inert = true;
-  detail.scrollTop = 0;
-  detail.focus({ preventScroll: true });
-}
-function closeSheet({ refocus = true } = {}) {
-  if (document.body.dataset.sheet !== "open") return;
-  document.body.dataset.sheet = "";
-  $("sheetBack").hidden = true;
-  detail.removeAttribute("role");
-  detail.removeAttribute("aria-modal");
-  for (const el of behindSheet()) el.inert = false;
-  if (refocus && lastTile?.isConnected) lastTile.focus({ preventScroll: true });
-}
-
-kindsEl.addEventListener("click", (e) => {
-  const t = e.target.closest(".tile");
-  if (!t) return;
-  lastTile = t;
-  select(t.dataset.game);
+const drifters = DRIFTERS.map((d, i) => {
+  const p = makeProp(d.img, { drift: true, r: d.r, delay: -(i * 2.3) });
+  p.def = d;
+  p.el.style.setProperty("--drift", `${rand(22, 30).toFixed(1)}s`);
+  $("floaters").append(p.el);
+  return p;
 });
-$("sheetBack").addEventListener("click", () => closeSheet());
-detail.addEventListener("click", (e) => {
-  if (e.target.closest("[data-close]")) closeSheet();
+const perches = PERCHES.filter((p) => p.anchor).map((d, i) => {
+  const p = makeProp(d.img, { r: d.r, delay: -(i * 1.3) });
+  p.def = d;
+  p.popped = false;
+  $("perches").append(p.el);
+  return p;
 });
 
-// ---------------------------------------------------------------- the floaters
+/** The boxes of everything a prop must never cover: words, fields, buttons, links. */
+function blockers() {
+  const boxes = [];
+  const range = document.createRange();
+  for (const el of document.querySelectorAll(".wrap :is(h1, h2, h3, p, label, .chip, .meta)")) {
+    range.selectNodeContents(el);
+    for (const r of range.getClientRects()) if (r.width && r.height) boxes.push(r);
+  }
+  for (const el of document.querySelectorAll(".wrap :is(a, button, input)")) boxes.push(el.getBoundingClientRect());
+  return boxes.map((r) => ({ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY }));
+}
+const hits = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
-const floatersEl = $("floaters");
-function drawFloaters() {
-  FLOATERS.forEach((f, i) => {
-    const el = h("div", "fl");
-    el.dataset.piece = f.img.replace(/^fl-|\.\w+$/g, "");
-    for (const [k, v] of Object.entries({ "--x": `${f.x}%`, "--y": `${f.y}%`, "--w": `${f.w}px`, "--dx": `${f.dx}px`, "--dy": `${f.dy}px`, "--drift": `${f.drift}s`, "--bob": `${f.bob}s`, "--r": `${f.r}deg`, "--delay": `${-(i * 1.37) % f.bob}s` })) el.style.setProperty(k, v);
-    const img = h("img");
-    img.src = ART(f.img);
-    img.alt = "";
-    img.draggable = false;
-    el.append(h("div", "fl-c", "", h("div", "fl-b", "", img)));
-    floatersEl.append(el);
+/** Puts every prop in its place for the page as it is laid out now. Reads first, then writes. */
+function layout() {
+  const vw = document.documentElement.clientWidth;
+  const pageH = document.documentElement.scrollHeight;
+  const wrap = document.querySelector(".wrap");
+  const wr = wrap.getBoundingClientRect();
+  const gutter = wr.left + (parseFloat(getComputedStyle(wrap).paddingLeft) || 16);
+  const blocks = blockers();
+
+  // In the margins: only where there is room for a prop and its whole drift beside the page.
+  const wide = gutter >= MIN_GUTTER;
+  const driftPlan = drifters.map((p) => {
+    if (!wide) return null;
+    const d = p.def;
+    const s = Math.min(d.w, gutter - 44);
+    const room = Math.max(0, (gutter - s) / 2 - 10);
+    return { s, x: d.left ? gutter / 2 : vw - gutter / 2, y: clamp(d.y * pageH, 60, pageH - 140), dx: clamp(d.dx, -room, room) };
+  });
+
+  // On the page: only where the prop, with its bob, hop and lean, covers nothing, other props included.
+  const taken = [];
+  const perchPlan = perches.map((p) => {
+    // Not before its part of the page has come in (it is still moving into place).
+    if (revealOn && p.def.anchor.closest("[data-reveal]:not(.is-in)")) return null;
+    const r0 = p.def.anchor.getBoundingClientRect();
+    if (!r0.width) return null;
+    const r = { left: r0.left + scrollX, right: r0.right + scrollX, top: r0.top + scrollY, bottom: r0.bottom + scrollY };
+    const s = p.def.size(vw);
+    const at = p.def.at(r, s);
+    if (!at) return null;
+    // Its reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up).
+    const reach = { l: at.x - s / 2 - 6, r: at.x + s / 2 + 6, t: at.y - s / 2 - 20, b: at.y + s / 2 + 6 };
+    if (reach.l < 2 || reach.r > vw - 2) return null;
+    if (blocks.some((b) => hits(reach, b)) || taken.some((b) => hits(reach, b))) return null;
+    taken.push(reach);
+    return { s, x: at.x, y: at.y };
+  });
+
+  drifters.forEach((p, i) => place(p, driftPlan[i]));
+  perches.forEach((p, i) => place(p, perchPlan[i]));
+  driftersParallax();
+}
+
+function place(p, plan) {
+  // A percher that appears pops up as it does.
+  if (plan && !p.shown && !p.inner && p.placedOnce !== undefined) setTimeout(() => act(p, "pop"), 60);
+  p.placedOnce = true;
+  p.shown = !!plan;
+  p.el.hidden = !plan;
+  if (!plan) {
+    p.el.classList.remove("is-placed");
+    return;
+  }
+  p.x = plan.x;
+  p.y = plan.y;
+  p.s = plan.s;
+  p.el.style.width = `${plan.s}px`;
+  p.el.style.transform = `translate3d(${(plan.x - plan.s / 2).toFixed(1)}px, ${(plan.y - plan.s / 2).toFixed(1)}px, 0)`;
+  if (p.inner) {
+    p.el.style.setProperty("--dx", `${plan.dx.toFixed(1)}px`);
+    p.el.style.setProperty("--dy", `${p.def.dy}px`);
+  }
+  if (!p.el.classList.contains("is-placed")) requestAnimationFrame(() => p.el.classList.add("is-placed"));
+}
+
+// ---- reacting: scroll, pointer, taps, and now and then to each other
+
+const inView = (p, margin = 0) => p.shown && p.y - p.s > scrollY - margin && p.y + p.s < scrollY + innerHeight + margin;
+
+/** Plays one of the stylesheet's moves (hop, wiggle, spin, pop) on a prop, unless it is mid-move. */
+function act(p, move) {
+  if (reduced || !p?.shown || p.busy) return;
+  p.busy = true;
+  p.act.classList.add(move);
+  p.act.addEventListener(
+    "animationend",
+    () => {
+      p.act.classList.remove(move);
+      p.busy = false;
+    },
+    { once: true },
+  );
+}
+
+let lastY = scrollY;
+let lastT = performance.now();
+let sway = 0;
+let swayRest = 0;
+let pointer = null;
+let frame = 0;
+
+/** Drifters move at their own depth as the page scrolls (a little slower than it). */
+function driftersParallax() {
+  for (const p of drifters) if (p.shown) p.react.style.transform = `translate3d(0, ${(scrollY * p.def.depth).toFixed(1)}px, 0)`;
+}
+
+/** Perchers lean toward a mouse close by and sway with the scroll's speed; both settle back. */
+function perchReact() {
+  for (const p of perches) {
+    if (!p.shown) continue;
+    let tx = 0;
+    let ty = 0;
+    let rot = sway * (p.def.r < 0 ? 1 : 0.8);
+    if (pointer) {
+      const dx = pointer.x - p.x;
+      const dy = pointer.y - (p.y - scrollY);
+      if (Math.hypot(dx, dy) < 170) {
+        tx = clamp(dx * 0.05, -6, 6);
+        ty = clamp(dy * 0.04, -5, 5);
+        rot += clamp(dx * 0.07, -10, 10);
+      }
+    }
+    p.react.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`;
+  }
+}
+
+function tick() {
+  frame = 0;
+  const now = performance.now();
+  const dt = Math.max(16, now - lastT);
+  const v = (scrollY - lastY) / dt;
+  lastY = scrollY;
+  lastT = now;
+  sway = clamp(-v * 9, -12, 12);
+  driftersParallax();
+  perchReact();
+  clearTimeout(swayRest);
+  // Once the page stops, the props settle back (the stylesheet eases them).
+  swayRest = setTimeout(() => {
+    sway = 0;
+    perchReact();
+  }, 140);
+}
+const ask = () => frame || (frame = requestAnimationFrame(tick));
+
+/** Now and then one prop in view hops and the nearest other answers. */
+let ambient = 0;
+function chatter() {
+  ambient = setTimeout(chatter, rand(5500, 9500));
+  if (document.hidden) return;
+  const seen = [...perches, ...drifters].filter((p) => inView(p));
+  if (!seen.length) return;
+  const a = seen[Math.floor(Math.random() * seen.length)];
+  const others = seen.filter((p) => p !== a).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+  if (!others.length) return act(a, Math.random() < 0.5 ? "wiggle" : "hop");
+  act(a, "hop");
+  setTimeout(() => act(others[0], Math.random() < 0.35 ? "spin" : "wiggle"), 520);
+}
+
+function wake() {
+  if (reduced) return;
+  addEventListener("scroll", ask, { passive: true });
+  if (finePointer) {
+    addEventListener(
+      "pointermove",
+      (e) => {
+        pointer = { x: e.clientX + scrollX, y: e.clientY };
+        ask();
+      },
+      { passive: true },
+    );
+    document.documentElement.addEventListener("pointerleave", () => {
+      pointer = null;
+      ask();
+    });
+    // A card's prop wiggles when the card is pointed at.
+    for (const p of perches) (p.def.hover ?? p.def.anchor).addEventListener("pointerenter", () => act(p, "wiggle"));
+  }
+  // A tap or click near a prop makes it hop.
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      const x = e.clientX + scrollX;
+      const y = e.clientY + scrollY;
+      for (const p of [...perches, ...drifters]) if (p.shown && Math.hypot(p.x - x, p.y - y) < p.s * 0.5 + 60) act(p, "hop");
+    },
+    { passive: true },
+  );
+  ambient = setTimeout(chatter, 4000);
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(ambient);
+    if (!document.hidden) ambient = setTimeout(chatter, 3000);
   });
 }
-/** The pieces that belong to what was just opened give a little hop. */
-function cheer(pieces) {
-  if (reduced()) return;
-  for (const el of floatersEl.querySelectorAll(".fl")) {
-    if (!pieces.includes(el.dataset.piece)) continue;
-    const c = el.firstElementChild;
-    c.classList.remove("cheer");
-    void c.offsetWidth;
-    c.classList.add("cheer");
+
+let laid = 0;
+const relayout = () => laid || (laid = requestAnimationFrame(() => ((laid = 0), layout())));
+new ResizeObserver(relayout).observe(document.body);
+document.fonts?.ready.then(relayout);
+addEventListener("load", relayout);
+
+// ---------------------------------------------------------------- coming into view
+
+/** Whether parts of the page wait to come in (never under reduced motion, or without observers). */
+const revealOn = !reduced && "IntersectionObserver" in window;
+function wakeReveals() {
+  if (!revealOn) return;
+  document.documentElement.classList.add("reveal-on");
+  const io = new IntersectionObserver(
+    (entries) => {
+      // The ones that come in together go in turn, a beat apart.
+      entries
+        .filter((e) => e.isIntersecting)
+        .forEach((e, i) => {
+          e.target.style.setProperty("--i", String(i));
+          e.target.classList.add("is-in");
+          io.unobserve(e.target);
+        });
+    },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+  );
+  for (const el of document.querySelectorAll("[data-reveal]")) io.observe(el);
+  // Once a part has settled, the props are placed again: one may now sit on it.
+  document.addEventListener("transitionend", (e) => {
+    if (e.propertyName === "transform" && e.target.matches?.("[data-reveal].is-in")) relayout();
+  });
+}
+wakeReveals();
+
+// ---------------------------------------------------------------- the games' clips
+
+/** Plays each game's clip, muted, only while it is seen; under reduced motion each stays its poster. */
+function wakeDemos() {
+  const videos = [...document.querySelectorAll(".demo video")];
+  for (const v of videos) {
+    // Muted in the markup too, so a phone lets it play by itself.
+    v.muted = true;
+    v.defaultMuted = true;
   }
+  if (!videos.length || reduced || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) e.target.play().catch(() => {});
+        else e.target.pause();
+      }
+    },
+    { threshold: 0.35 },
+  );
+  for (const v of videos) io.observe(v);
 }
-function sizeFloaters() {
-  // Floaters grow with the screen, so a TV gets toys, not specks.
-  const fs = Math.max(1, Math.min(1.9, Math.min(innerWidth, innerHeight * 1.4) / 620));
-  document.documentElement.style.setProperty("--fs", fs.toFixed(3));
-}
-
-// ---------------------------------------------------------------- views and the address
-
-const VIEWS = ["room", "table", "device"];
-const viewFrom = (hash) => (VIEWS.includes(hash.replace(/^#/, "")) ? hash.replace(/^#/, "") : "doors");
-const doorFor = (kind) => document.querySelector(`.door[data-kind="${kind}"]`);
-let shown = "doors";
-let swingTimer = 0;
-
-function show(view, { focus = true } = {}) {
-  clearTimeout(swingTimer);
-  for (const d of document.querySelectorAll(".door.opening")) d.classList.remove("opening");
-  closeSheet({ refocus: false });
-  closeJoin({ refocus: false });
-  const was = shown;
-  shown = view;
-  document.body.dataset.view = view;
-  $("view-doors").hidden = view !== "doors";
-  $("view-room").hidden = view !== "room";
-  $("view-games").hidden = !(view === "table" || view === "device");
-  if (view === "table" || view === "device") drawGames(view);
-  window.scrollTo(0, 0);
-  if (view !== "doors") cheer(kindOf(view).pieces);
-  if (!focus) return;
-  if (view === "doors") (doorFor(was) ?? $("doorsTitle")).focus();
-  else $(view === "room" ? "roomTitle" : "gamesTitle").focus({ preventScroll: true });
-}
-
-/** Opens a door: a new step in the history, so the back button comes back to the doors. */
-function enter(view) {
-  history.pushState({ door: view }, "", `#${view}`);
-  show(view);
-}
-/** Back to the doors: the history's own step back when the door was opened from them. */
-function leave() {
-  if (history.state?.door) history.back();
-  else {
-    history.replaceState(null, "", location.pathname + location.search);
-    show("doors");
-  }
-}
-addEventListener("popstate", () => show(viewFrom(location.hash)));
-addEventListener("hashchange", () => viewFrom(location.hash) !== shown && show(viewFrom(location.hash)));
-
-$("doors").addEventListener("click", (e) => {
-  const d = e.target.closest(".door");
-  if (!d || d.classList.contains("opening")) return;
-  if (reduced()) return enter(d.dataset.kind);
-  // The door swings open, then the room behind it shows.
-  d.classList.add("opening");
-  swingTimer = setTimeout(() => enter(d.dataset.kind), 520);
-});
-document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-back]")) leave();
-});
-$("logoHome").addEventListener("click", (e) => {
-  e.preventDefault();
-  if (shown !== "doors") leave();
-  else $("doorsTitle").focus();
-});
 
 // ---------------------------------------------------------------- joining with a code
 
-const joinPop = $("joinPop");
-const joinCode = $("joinCode");
-const joinErr = $("joinErr");
-const joinGo = $("joinGo");
-let joinFrom = null;
-function openJoin(from) {
-  joinFrom = from ?? $("joinOpen");
-  joinPop.hidden = false;
-  $("joinOpen").setAttribute("aria-expanded", "true");
-  joinErr.textContent = "";
-  joinCode.focus();
+const form = $("join");
+const field = $("joinCode");
+const say = $("joinSay");
+const go = $("joinGo");
+
+function tell(text, state = "") {
+  form.classList.toggle("is-wrong", state === "wrong");
+  form.classList.toggle("is-found", state === "found");
+  say.textContent = text;
 }
-function closeJoin({ refocus = true } = {}) {
-  if (joinPop.hidden) return;
-  joinPop.hidden = true;
-  $("joinOpen").setAttribute("aria-expanded", "false");
-  if (refocus && joinFrom?.isConnected) joinFrom.focus({ preventScroll: true });
-}
-$("joinOpen").addEventListener("click", () => (joinPop.hidden ? openJoin() : closeJoin()));
-$("joinClose").addEventListener("click", () => closeJoin());
-joinCode.addEventListener("input", () => {
-  joinCode.value = joinCode.value.replace(/\D/g, "").slice(0, 4);
-  joinErr.textContent = "";
+field.addEventListener("input", () => {
+  const digits = digitsOf(field.value);
+  if (digits !== field.value) field.value = digits;
+  tell("");
 });
-$("joinForm").addEventListener("submit", async (e) => {
+form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const code = joinCode.value;
-  const fail = (text) => {
-    joinErr.textContent = text;
-    joinCode.focus();
+  if (go.disabled) return;
+  const code = field.value.trim();
+  const wrong = (text) => {
+    tell(text, "wrong");
+    field.focus();
   };
-  if (!/^\d{4}$/.test(code)) return fail(code ? "A code is four digits. Check your friend's screen." : "Type the four digits from your friend's screen.");
-  // Asked once, so a mistyped code or a full party is said here, not after a name is typed for
-  // nothing. The answer goes along to the party room's way in, which then does not ask again:
-  // every look-up counts against the limit on guessing codes that friends on one Wi-Fi share
-  // (lobby/public/door-handoff.js). If the room does not answer, the way in asks it itself.
-  joinGo.disabled = true;
-  let res = null;
+  const problem = codeProblem(code);
+  if (problem) return wrong(problem);
+  // Asked once, so a mistyped code or a full party is said here, not after a name is typed. The
+  // answer goes along to the way in, which then does not ask again (lobby/public/door-handoff.js):
+  // every look-up counts against the limit on guessing codes.
+  go.disabled = true;
+  tell("Looking for that party…");
+  let status = 0;
   let data = null;
   try {
-    res = await fetch(`/api/lobby/join/${code}`);
+    const res = await fetch(`/api/lobby/join/${code}`);
+    status = res.status;
     data = await res.json().catch(() => null);
   } catch {
-    // No answer: the way in tries.
+    // No answer: the way in asks itself.
   }
-  joinGo.disabled = false;
-  if (data?.error === "not_found" || res?.status === 404) return fail("No party has that code right now. Check the four digits.");
-  if (data?.error === "rate_limited") return fail(typeof data.message === "string" ? data.message : "Too many tries. Wait a few minutes and try again.");
-  if (data?.preview?.full) return fail("This party is full: every seat is taken. Start a party of your own, or ask the host.");
-  if (data?.preview) passLookup(session(), code, data.preview);
-  location.assign(LINKS.join(code));
-});
-document.addEventListener("click", (e) => {
-  const j = e.target.closest("[data-join]");
-  if (!j) return;
-  // From the phone's sheet, the sheet closes and focus later goes back to the game's tile.
-  const inSheet = document.body.dataset.sheet === "open" && detail.contains(j);
-  closeSheet({ refocus: false });
-  openJoin(inSheet ? lastTile : j);
-});
-document.addEventListener("pointerdown", (e) => {
-  if (!joinPop.hidden && !joinPop.contains(e.target) && !e.target.closest("#joinOpen, [data-join]")) closeJoin({ refocus: false });
-});
-// Tabbing out of the code box closes it, as a click outside does: backwards to the page behind
-// it, or forwards past its last button, from where the page's order goes on after "Join".
-joinPop.addEventListener("focusout", (e) => {
-  const to = e.relatedTarget;
-  if (to && !joinPop.contains(to) && !to.closest("#joinOpen")) closeJoin({ refocus: false });
-});
-joinPop.addEventListener("keydown", (e) => {
-  if (e.key !== "Tab" || e.shiftKey || e.target !== $("joinClose")) return;
-  closeJoin({ refocus: false });
-  // Not prevented: the Tab itself then moves on from the button that opened the box.
-  $("joinOpen").focus({ preventScroll: true });
-});
-// Escape closes what is on top: the code box, then a game's card, then the open door.
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented) return;
-  if (!joinPop.hidden) closeJoin();
-  else if (document.body.dataset.sheet === "open") closeSheet();
-  else if (shown !== "doors") leave();
-});
-
-// ---------------------------------------------------------------- wide or narrow
-
-wideQuery.addEventListener("change", () => {
-  if (isWide()) {
-    closeSheet({ refocus: false });
-    if (!current && gamesKind && shown === gamesKind) {
-      const first = gamesOf(model, gamesKind)[0];
-      if (first) select(first.id, { quiet: true });
+  go.disabled = false;
+  const answer = lookupAnswer({ status, data });
+  if (answer.wrong) return wrong(answer.wrong);
+  if (answer.found) {
+    tell(answer.found, "found");
+    try {
+      passLookup(sessionStorage, code, answer.preview);
+    } catch {
+      // No sessionStorage: the way in looks the code up again.
     }
   }
+  location.assign(joinPath(code));
 });
-addEventListener("resize", sizeFloaters, { passive: true });
 
-// ---------------------------------------------------------------- start
-
-if (LINKS.howItWorks) {
-  $("howItWorks").href = LINKS.howItWorks;
-  $("howItWorks").hidden = false;
-}
-$("getCode").href = LINKS.code;
-drawDoors();
-drawRoom();
-drawFloaters();
-sizeFloaters();
-show(viewFrom(location.hash), { focus: false });
+wakeDemos();
+wake();
+relayout();
+// The page is wired: the browser tests wait for this.
 document.body.dataset.ready = "";

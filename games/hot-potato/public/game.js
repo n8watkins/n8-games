@@ -48,6 +48,22 @@ export const STRESS_RELIEF = 0.3;
 /** The light on the potato's plate, per stage, then dark when it has burst. */
 export const LIGHTS = ["#5dff6a", "#3fae48", "#ffc93a", "#ff9a1f", "#ff3b2f", "#2b2826"];
 
+/**
+ * The players asked for by a way in, `?players=1` on the game's own address (the front page's demo
+ * link uses it). Only a whole number from SOLO_PLAYERS to MAX_PLAYERS counts, written as plain
+ * digits; anything else (empty, 0, 9, 2.5, 1e0, " 1", a second value, no query) gives null.
+ */
+export function playersFromQuery(search) {
+  try {
+    const all = new URLSearchParams(search).getAll("players");
+    if (all.length !== 1 || !/^[0-9]{1,2}$/.test(all[0])) return null;
+    const n = Number(all[0]);
+    return n >= SOLO_PLAYERS && n <= MAX_PLAYERS ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 export const playerName = (i) => `Player ${i + 1}`;
 const clampPlayers = (n) => Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.round(Number(n)) || MIN_PLAYERS));
 

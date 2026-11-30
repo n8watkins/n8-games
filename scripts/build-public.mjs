@@ -51,7 +51,6 @@ export const PICTURE_HOST = "https://upload.wikimedia.org";
 /** The Table's pages (party/public and the Table games' views, served at /party/): the only ones that may. */
 export const TABLE_PAGES = "/party/*";
 import { GAMES, TURN_GAMES } from "../games.js";
-import { WALL } from "../lobby/wall.js";
 
 /**
  * The files whose import() names a module the build cannot read (party-kit/build/public.mjs,
@@ -125,15 +124,17 @@ export function tableServerParts({ manifest }) {
  * lobby's server code is not among them.
  */
 const siteEntries = [
-  // The front page: the three doors (home.js), drawn from home-data.js and the build's copy of the
-  // wall (HOME_WALL_PATH, below), with its pictures, its two self-hosted fonts (SIL OFL, licences
-  // beside them), and the line about the party this device has just left (front.js).
+  // The front page, games first: joining or starting a party, the Floor and the Table with their
+  // games (a demo for each that plays alone), Hot Potato, credits (index.html, its props and
+  // clips woken by home.js, joining with a code by join.js), with its pictures, each game's clip
+  // and poster, its two self-hosted fonts (SIL OFL, licenses beside them), and the line about
+  // the party this device has just left (front.js).
   { from: join(ROOT, "site", "index.html"), to: "index.html" },
   { from: join(ROOT, "site", "site.css"), to: "site.css" },
   { from: join(ROOT, "site", "front.js"), to: "front.js" },
   { from: join(ROOT, "site", "home.js"), to: "home.js" },
-  { from: join(ROOT, "site", "home-data.js"), to: "home-data.js" },
-  { from: join(ROOT, "site", "home-model.js"), to: "home-model.js" },
+  { from: join(ROOT, "site", "join.js"), to: "join.js" },
+  { from: join(ROOT, "site", "clips"), to: "clips" },
   // Where a page's own files are served from: the address of a file the room names by site path (a game's view, its picture).
   { from: join(ROOT, "site", "site-path.js"), to: "site-path.js" },
   // The quiet "Version ..., build ..." line the front page, the Floor and the Table show (from release.js, written by the build).
@@ -222,38 +223,8 @@ for (const { from } of entries) {
   if (bad) throw new Error(`build-public: ${relative(ROOT, from)} would publish server-only ${relative(ROOT, bad)}`);
 }
 
-/**
- * The front page's copy of the party room's wall: written by the build, never kept in the
- * repository. The front page shows what the Floor's wall and the Table's list hold in production
- * (lobby/wall.js, WALL), so a game is "playable now" on it only when the room really plays it. The
- * wall itself is server code (it names every game's server definition), so the page gets this
- * plain list instead: names, lines, player counts and whether each is coming soon. Test games
- * are left out (production has none), and so is the wall's poster, which is not a game.
- */
-export const HOME_WALL_PATH = "home-wall.js";
-
-/** The plain lists the front page reads: {floor, table}. */
-export function homeWall(wall = WALL) {
-  const floor = wall.boxes
-    .filter((box) => !box.test && !box.poster)
-    .map(({ id, name, blurb, min, max, soon, view }) => ({ id, name, line: blurb, min, max, soon, inRoom: !!view }));
-  const table = wall.table.filter((entry) => !entry.test).map(({ id, name, pitch, min, max, soon }) => ({ id, name, line: pitch, min, max, soon }));
-  return { floor, table };
-}
-
-/** The module the build writes at HOME_WALL_PATH. */
-export function homeWallModule(wall = WALL) {
-  const { floor, table } = homeWall(wall);
-  return [
-    "// Written by scripts/build-public.mjs from lobby/wall.js (production): do not edit.",
-    `export const FLOOR = ${JSON.stringify(floor)};`,
-    `export const TABLE = ${JSON.stringify(table)};`,
-    "",
-  ].join("\n");
-}
-
-/** Every site path that is served: the kit's browser files, the site's pages, each game's public files, the front page's wall and the release record. */
-export const SERVED = [...entries.map((entry) => entry.to), HOME_WALL_PATH, RELEASE_FILE];
+/** Every site path that is served: the kit's browser files, the site's pages, each game's public files and the release record. */
+export const SERVED = [...entries.map((entry) => entry.to), RELEASE_FILE];
 /** Where the Worker's copy of the release record is written (wrangler.jsonc's alias "n8-party-games/release" names it). */
 export const WORKER_RELEASE = join(ROOT, "dist", RELEASE_FILE);
 /** Where each served path is copied from. */
@@ -292,15 +263,13 @@ export const STABLE_MEDIA = ["cork-and-bell/game/baked"];
 
 /**
  * Builds the site as a flat tree into `out`: every file at its own site path, as the kit's
- * buildPublic writes it, with the front page's wall. This is what the pages are written against
+ * buildPublic writes it. This is what the pages are written against
  * (a module imports "/party-kit/client/sounds.js"), what the module graph is read from, and what
  * the site was before release folders. Returns every file as `{path, bytes}`. No release record.
  */
 export function buildTree(out, { preview = PREVIEW } = {}) {
   const files = buildPublic({ out, entries: entriesFor(preview), ...HEADERS, botCheck: "room-making", computedImports: COMPUTED_IMPORTS });
-  const text = homeWallModule();
-  writeFileSync(join(out, HOME_WALL_PATH), text);
-  return [...files, { path: HOME_WALL_PATH, bytes: Buffer.byteLength(text) }].sort((a, b) => a.path.localeCompare(b.path));
+  return [...files].sort((a, b) => a.path.localeCompare(b.path));
 }
 
 const isPreview = (path) => path.startsWith(`${PREVIEW_DIR}/`);
