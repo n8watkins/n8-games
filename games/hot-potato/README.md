@@ -11,7 +11,7 @@ The browser's own speech service may send what it hears to its maker.
 
 ## How a round goes
 
-1. The start screen: a category (cities, countries, animals, food and drink, anything), 2 to 8 players, Sound (off until tapped) and Buzz (vibration, where the device has it).
+1. The start screen: a category (cities, countries, animals, food and drink, anything), 1 to 8 players (1 is playing alone), Sound (off until tapped) and Buzz (vibration, where the device has it).
 2. The potato is passed to a player, who taps their button (or presses Space or Enter) to start the turn.
    The fuse does not burn while it is being passed, nor before the microphone is on.
 3. The fuse burns: 10 seconds when healthy, then 9, 8, 7 and 6 as it gets worse.
@@ -28,6 +28,17 @@ The browser's own speech service may send what it hears to its maker.
 Escape (or the pause button) pauses; a hidden page pauses by itself, and listening stops until Go on.
 While paused, the game behind the pause box is inert (Tab stays in the box), and Go on puts the keyboard back where it was.
 The screen is kept on during a round where the browser allows it (Wake Lock).
+
+## Playing alone
+
+Set Players to 1 and the start button says Play alone.
+The rules are the same: one player holds the potato every turn, the fuse and the five lives work as before, and the run ends when it bursts.
+The score is the words in the chain when it bursts (an appeal that turns a refusal into a word adds one, one that overturns a word takes one off).
+That is the thing the player controls: every right word is one more turn survived, and misses already cost lives, so they cost score by ending the run sooner.
+While playing, the line under the potato shows the words so far and the best to beat.
+The end screen shows the score, "Your best", and a "New best!" plate when it was beaten ("First best!" for the first run with a word).
+The best is kept per category in this browser's storage (`n8games.hot-potato.best`, see `public/best.js`), nowhere else: no server, no account, no leaderboard.
+Where storage is blocked there is no saved best, and nothing fails.
 
 ## Listening, and typing instead
 
