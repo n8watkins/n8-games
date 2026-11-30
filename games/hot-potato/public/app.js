@@ -22,6 +22,7 @@ import {
   livesLeft,
   newRound,
   playerName,
+  playersFromQuery,
   setPaused,
   showLetter,
   speaking,
@@ -78,6 +79,10 @@ function saveSetup() {
   }
 }
 const setup = loadSetup();
+// A way in with ?players=N (the front page's demo link: 1 is playing alone) opens the setup at N.
+// The player can still change it; nothing is saved until they change something.
+const asked = playersFromQuery(location.search);
+if (asked !== null) setup.players = asked;
 
 // ---- The lists, each loaded when its category is first chosen ---------------------------------
 
