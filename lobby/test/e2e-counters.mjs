@@ -30,7 +30,7 @@ import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_STA
 import { HARDEN_MS } from "../shared/slime.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
 import { CURL_MS } from "../shared/counters.js";
-import { HOOK_HOLD, HOOK_LATE_MS, PULL_MS, STILT_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt, pullAt } from "../shared/robot.js";
+import { COUNTER_LAG_MS, HOOK_HOLD, HOOK_LATE_MS, PULL_MS, STILT_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt, pullAt } from "../shared/robot.js";
 import { wallFor } from "../shared/rooms.js";
 import { FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
@@ -616,25 +616,58 @@ try {
     await sleep(1500);
 
     section(`${look}: cut the line: Pat kicks Ada's chain while she pulls Bo, and Bo is freed where he is`);
-    await rested(P, A, B);
-    // Bo just in front of Pat, as the room has Pat (his turn to face left moves him a little), so
-    // Ada's hook reaches Bo first.
-    const px = await walkPat(hx + 250, -1);
-    await placeAll([bo, px - 25, -1], [ada, hx, 1]);
-    await sleep(400);
-    await watchAll([B], 3000);
-    mark = ada.seen.length;
-    await pat.evaluate((s) => (window.__react = { on: { t: "hk", o: "pull", to: s }, after: 40 }), B);
-    ada.send({ t: "hook" });
-    const cut = await after((m) => m.t === "b" && m.s === P, 3000, mark);
+    // The room takes Pat's kick as a cut until PULL_MS + COUNTER_LAG_MS after it judged the pull
+    // (LobbyCore.cut): a phone's round trip is allowed for, and no more. His page kicks 40 ms after
+    // it hears the pull; on a busy machine the page can hear it, or the room hear the kick, so late
+    // that the room rightly takes it for a plain kick at nothing. So the cut is judged only when the
+    // room's clock (see roomClock) proves the kick was in time: the pull began no sooner than the
+    // room had Ada's hook and her tip got to Bo (`cutStrike`), and the room had the kick before it
+    // answered a ping sent once this process heard the kick. Otherwise it is kicked again (up to
+    // three times, as the tug of war); after that it is not seen, which fails the run.
+    let cut = null;
+    let cutRight = false;
+    let cutInTime = false;
+    let cutSaid = "";
+    let px = 0;
+    let pulledTo = null;
+    for (let attempt = 1; attempt <= 3 && !(cutRight || cutInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the cut again: ${cutSaid})`);
+        await sleep(1200);
+      }
+      await rested(P, A, B);
+      // Bo just in front of Pat, as the room has Pat (his turn to face left moves him a little), so
+      // Ada's hook reaches Bo first.
+      px = await walkPat(hx + 250, -1);
+      await placeAll([bo, px - 25, -1], [ada, hx, 1]);
+      await sleep(400);
+      await watchAll([B], 3000);
+      mark = ada.seen.length;
+      await pat.evaluate((s) => (window.__react = { on: { t: "hk", o: "pull", to: s }, after: 40 }), B);
+      const cutHook = { at: 0, x0: hx, dir: 1, past: [] };
+      const cutStrike = firstCatch(cutHook, [{ seat: B, at: () => px - 25 }], 0, hookEndsAt(cutHook))?.t ?? null;
+      const hookBefore = roomClock(ada);
+      ada.send({ t: "hook" });
+      const hookFrom = await hookBefore;
+      cut = await after((m) => m.t === "b" && m.s === P, 3000, mark);
+      const kickBy = cut ? await roomClock(ada) : null;
+      const pressed = await pat.evaluate(() => window.__react === null);
+      // From the earliest the pull can have begun to the latest the room can have had the kick.
+      const most = hookFrom !== null && kickBy !== null && cutStrike !== null ? kickBy - (hookFrom + cutStrike) : null;
+      cutInTime = pressed && most !== null && most <= PULL_MS + COUNTER_LAG_MS;
+      pulledTo = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A)?.x ?? null;
+      cutRight = cut?.cut === B && cut.by === A;
+      cutSaid = `Pat's kick cuts the chain (${JSON.stringify(cut && { cut: cut.cut, by: cut.by, x: cut.x })}; the room said ${saidSince(mark)}; Pat's page pressed: ${pressed}; the room had the kick at most ${most ?? "(not clocked)"} ms after the pull began, and takes it as a cut until ${PULL_MS + COUNTER_LAG_MS}; throw ${attempt})`;
+    }
     await counterShot("cut");
-    const pulledTo = ada.seen.slice(mark).find((m) => m.t === "hk" && m.s === A)?.x ?? null;
-    check(cut?.cut === B && cut.by === A, `Pat's kick cuts the chain (${JSON.stringify(cut && { cut: cut.cut, by: cut.by, x: cut.x })}; the room said ${saidSince(mark)}; Pat's page pressed: ${await pat.evaluate(() => window.__react === null)})`);
-    check(cut && pulledTo !== null && Math.abs(cut.x - (px - 25)) < Math.abs(pulledTo - (px - 25)), `and Bo is set down at ${cut?.x}, short of where the pull was taking him (${pulledTo})`);
+    if (cutRight || cutInTime) check(cutRight, cutSaid);
+    else seen(null, cutSaid, "the room may have had Pat's kick after the pull and its allowance for a round trip");
+    if (!cutRight) cut = null;
+    if (cut) check(pulledTo !== null && Math.abs(cut.x - (px - 25)) < Math.abs(pulledTo - (px - 25)), `and Bo is set down at ${cut.x}, short of where the pull was taking him (${pulledTo})`);
     await sleep(1200);
     for (const [name, page] of pages) {
-      const freed = await drewDuring(page, B, (m) => m.t === "b" && m.cut !== undefined, MOVED.freed.ms + 60, MOVED.freed.ms + 700, (f) => Math.abs(f.x - cut.x) <= 6);
-      seen(cut ? freed.ok : false, `${look}: ${name} draws Bo freed where the room set him down, ${cut?.x} (${calm(name) ? "less motion; " : ""}${freed.story})`);
+      const freed = cut ? await drewDuring(page, B, (m) => m.t === "b" && m.cut !== undefined, MOVED.freed.ms + 60, MOVED.freed.ms + 700, (f) => Math.abs(f.x - cut.x) <= 6) : { ok: false, story: "the page never heard it" };
+      seen(cut ? freed.ok : cutInTime ? false : null, `${look}: ${name} draws Bo freed where the room set him down, ${cut?.x} (${calm(name) ? "less motion; " : ""}${freed.story})`);
     }
 
     section(`${look}: cannonball: Cy (a slime), pulled, hardens in the air and bowls Ada over`);
