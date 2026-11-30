@@ -24,6 +24,10 @@ export const manifest = {
    * the rules are the room's own and every viewer's snapshot holds the whole race. Tests and tools stay out.
    */
   public: [
+    // The solo demo at the game's own address (/tin-derby/): the race against three house cars, run on the
+    // player's own device (solo/room.js), with no party and no room. It shows the race with the page below.
+    { from: "index.html", to: "index.html" },
+    { from: "solo", to: "solo" },
     { from: "page", to: "page" },
     { from: "shared", to: "shared" },
     { from: "data", to: "data" },

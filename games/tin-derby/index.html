@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbdfaa">
+<meta name="color-scheme" content="light">
+<title>Tin Derby: race the house</title>
+<meta name="description" content="Wind-up tin cars race two laps round a breakfast table. Race three house cars on your own, right now; start a party to race your friends.">
+<link rel="stylesheet" href="solo/solo.css">
+<!-- The solo demo: the race runs on this device against three house cars (solo/room.js), shown by the same
+     race page the party room shows (page/index.html, in a frame). No party, no code. -->
+<script type="module" src="solo/app.js"></script>
+</head>
+<body>
+<main id="solo" data-phase="start">
+  <div id="race"></div>
+
+  <section id="start" class="card" aria-labelledby="startTitle">
+    <p class="kicker">Solo race &middot; no party needed</p>
+    <h1 id="startTitle">Tin Derby</h1>
+    <p class="lede">Wind-up tin cars, two laps round the breakfast table. You against three house cars.</p>
+    <ul class="how" id="how" aria-label="How to drive">
+      <li data-touch><b>It drives itself.</b> Just steer.</li>
+      <li data-touch><b>Left thumb:</b> slide it left and right to steer.</li>
+      <li data-touch><b>Right thumb:</b> hold Drift through a turn, let go for a boost.</li>
+      <li data-touch><b>Sweets</b> give you a power. Tap Use to fire it.</li>
+      <li data-keys><b>Up</b> or W to go, <b>left and right</b> to steer.</li>
+      <li data-keys><b>Hold Space</b> through a turn, let go for a boost.</li>
+      <li data-keys><b>Sweets</b> give you a power. <b>E</b> fires it.</li>
+    </ul>
+    <p class="tip" data-touch>Best with your phone sideways.</p>
+    <div class="acts">
+      <button class="go" id="go" type="button">Start race</button>
+      <a class="alt" href="/lobby/?start">Play with friends: start a party</a>
+    </div>
+  </section>
+
+  <section id="done" class="card" aria-labelledby="doneTitle" hidden>
+    <p class="kicker" id="doneKicker">Race over</p>
+    <h2 id="doneTitle"></h2>
+    <ol class="rows" id="rows"></ol>
+    <div class="acts">
+      <button class="go" id="again" type="button">Race again</button>
+      <a class="alt" href="/lobby/?start">Play with friends: start a party</a>
+    </div>
+    <p class="foot" id="doneFoot">In a party, each friend races on their own phone. House cars fill the empty seats.</p>
+  </section>
+
+  <noscript><p class="card">Tin Derby needs JavaScript to race.</p></noscript>
+</main>
+</body>
+</html>

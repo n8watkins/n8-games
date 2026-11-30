@@ -1,0 +1,86 @@
+/* Tin Derby's solo demo: a start card, the race (the party's race page in a frame), and a result card.
+   The look is the race page's own (page/style.css): cream cards with navy ink on the tablecloth. */
+:root {
+  --paper: #fbdfaa; --cream: #fdeccb; --navy: #242a3e; --red: #d9301f; --mustard: #f4ab16; --teal: #2a7b70;
+  --display: "Bowlby One", "Arial Black", Impact, sans-serif;
+  --ui: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--navy); font-family: var(--ui); font-size: 17px; font-weight: 500; -webkit-tap-highlight-color: transparent; }
+
+#solo {
+  min-height: 100%; display: grid; place-items: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: url("../page/cloth.jpg") 0 0 / 160px 160px repeat, var(--paper);
+}
+/* While racing, the race page fills the screen and nothing else shows. */
+#race { position: fixed; inset: 0; display: none; background: var(--paper); }
+#solo[data-phase="race"] #race { display: block; }
+#solo[data-phase="race"] { padding: 0; }
+body:has(#solo[data-phase="race"]) { overflow: hidden; }
+
+.card {
+  width: min(460px, 100%); padding: 22px 22px 20px; text-align: center;
+  background: var(--cream); border: 3px solid var(--navy); border-radius: 18px; box-shadow: 6px 6px 0 var(--navy);
+}
+.card[hidden] { display: none; }
+.kicker { margin: 0; font: 700 14px/1.2 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal); }
+/* The display face is the race page's: Arial Black where the system has it. Weight 900 keeps a fallback heavy. */
+h1, h2 { margin: 4px 0 0; font: 900 clamp(34px, 11vw, 48px)/1.05 var(--display); letter-spacing: 0.01em; color: var(--red); text-shadow: 2px 2px 0 var(--navy); text-wrap: balance; }
+h2 { font-size: clamp(30px, 9vw, 40px); }
+.lede { margin: 12px 0 0; font: 600 19px/1.25 var(--ui); text-wrap: pretty; }
+
+/* How to drive: the touch lines on a phone, the key lines on a computer. */
+.how { list-style: none; margin: 14px 0 0; padding: 10px 12px; display: grid; gap: 6px; text-align: left; font: 500 17px/1.25 var(--ui); background: var(--paper); border: 2px solid var(--navy); border-radius: 12px; }
+.how li { padding-left: 18px; position: relative; text-wrap: pretty; }
+.how li::before { content: ""; position: absolute; left: 2px; top: 0.45em; width: 8px; height: 8px; border-radius: 50%; background: var(--mustard); border: 1.5px solid var(--navy); }
+.how b { font-weight: 700; }
+.tip { margin: 10px 0 0; font: 600 15px/1.2 var(--ui); color: var(--teal); }
+#solo[data-input="touch"] [data-keys], #solo[data-input="keys"] [data-touch] { display: none; }
+/* A phone already held sideways needs no tip. */
+@media (orientation: landscape) { .tip { display: none; } }
+
+.acts { margin-top: 16px; display: grid; gap: 10px; }
+.go, .alt {
+  display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 8px 18px;
+  border: 3px solid var(--navy); border-radius: 14px; box-shadow: 3px 3px 0 var(--navy);
+  color: var(--navy); text-decoration: none; cursor: pointer; text-align: center; text-wrap: balance;
+}
+.go { background: var(--mustard); font: 900 22px/1 var(--display); letter-spacing: 0.02em; min-height: 58px; }
+.alt { background: var(--cream); font: 700 18px/1.15 var(--ui); letter-spacing: 0.02em; }
+.go:active, .alt:active { transform: translate(3px, 3px); box-shadow: none; }
+.go:focus-visible, .alt:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+@media (hover: hover) { .go:hover { background: #ffbf3a; } .alt:hover { background: #fff6e4; } }
+
+/* The places: you, and the three house cars you raced. */
+.rows { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.rows li {
+  display: grid; grid-template-columns: 2.4em 14px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 7px 12px; text-align: left; background: var(--paper); border: 2px solid var(--navy); border-radius: 10px;
+  font: 600 18px/1.15 var(--ui); font-variant-numeric: tabular-nums;
+}
+.rows:empty { display: none; }
+.rows li.you { background: var(--mustard); font-weight: 700; }
+.rows b { font: 900 17px/1 var(--display); }
+.rows i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2px solid var(--navy); }
+.rows .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows small { font: 600 13px/1 var(--ui); letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.75; }
+.rows .time { white-space: nowrap; }
+.foot { margin: 12px 0 0; font: 500 15px/1.25 var(--ui); text-wrap: pretty; }
+
+/* A short screen (a phone sideways): the card goes wide and the actions sit side by side, so it fits without scrolling. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .card { width: min(640px, 100%); padding: 14px 18px 14px; }
+  h1, h2 { font-size: 34px; }
+  .lede { margin-top: 6px; font-size: 17px; }
+  .how { margin-top: 10px; padding: 8px 12px; gap: 4px; font-size: 16px; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .acts { margin-top: 12px; grid-template-columns: 1fr 1fr; }
+  .go { min-height: 52px; font-size: 20px; }
+  .alt { min-height: 52px; }
+  .rows { margin-top: 10px; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .rows li { padding: 5px 10px; font-size: 16px; }
+  .foot { margin-top: 8px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .go:active, .alt:active { transform: none; } }

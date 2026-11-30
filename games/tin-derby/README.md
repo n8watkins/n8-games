@@ -2,6 +2,7 @@
 
 Wind-up tin cars race two laps round a breakfast table.
 Up to four players, each on their own phone, in the party room's Floor; house cars fill the empty seats and take over a phone that drops.
+One person can also race three house cars straight away, with no party, at the game's own address, `/tin-derby/` (below, "The solo demo").
 
 This folder holds the rules a party room runs, the one data file of numbers, the house cars' driver, the page that shows a race in the party room, and the tests.
 It hangs on the Floor's wall (`games.js`, `lobby/wall.js`) in the place its coming-soon box had.
@@ -15,9 +16,10 @@ It hangs on the Floor's wall (`games.js`, `lobby/wall.js`) in the place its comi
 | `shared/house.js` | The house cars' driver |
 | `shared/dmath.js` | sin, cos, atan2 built from exact operations only |
 | `shared/replica.js` | A page's copy of the race: feed it snapshots and events, ask it for the race now |
+| `index.html`, `solo/` | The solo demo at the game's own address (below, "The solo demo"): one player against three house cars, the race run on the device, no party |
 | `page/` | The page a party room shows (below, "In the party room"); `split.js` and `map.js` are the big screen's panes and its flat table |
 | `tools/` | Scripted players, whole races, a made-up network, the measurements, the parity check against the preview, the cost in workerd |
-| `test/` | 159 unit tests: every rule, whole races, balance, determinism, the room, the party room's own rules, the view's test switches, a short smoke; and `e2e-room.mjs`, races in the real party room with real browsers |
+| `test/` | 176 unit tests: every rule, whole races, balance, determinism, the room, the party room's own rules, the view's test switches, the solo demo's room, a short smoke; `e2e-room.mjs`, races in the real party room with real browsers; and `e2e-solo.mjs`, the solo demo played in a browser |
 
 ## The structure, and why
 
@@ -321,6 +323,25 @@ Rules that differ, on purpose:
 - **The racer** is no longer missing: the party room passes each seat's `character` to `game.create` (`lobby/server/lobby-core.js`), so each player races as the piece they chose (`test/lobby.test.js`).
 - **Nothing tells a ticking game that a seat dropped**; it only sees `bot` being called. That is enough, and is what this game uses.
 - **`events(list)` in a mounted view carries no clock.** Not needed here, since the room says how far it has got in an event of its own.
+
+## The solo demo (`/tin-derby/`)
+
+One person, no party: open `/tin-derby/`, tap Start race, and race three house cars at once.
+The game's own address is the demo; a party still races in the party room, exactly as before.
+
+- **Where the race runs**: on the player's own device.
+  `solo/room.js` runs the party's own game definition (`game.create`, `input`, `tick`, `snapshot`, `isOver`) and ticks it as the kit's room does (30 ticks a second, a whole snapshot every 30), with everything that crosses turned into JSON and back, as over a socket.
+  So nothing is asked of the server: no party, no code, no room, and none of the room budget (`RoomBudget`), however many people open it.
+  Nothing is at stake in a demo race (no Tonight board, no scores), so it does not need the room's word.
+- **What shows it**: the party room's own race page (`page/index.html`), mounted by the party room's own view (`page/party-view.js`) in a frame, exactly as in a party; `solo/app.js` is the room's half and the two cards around the race.
+  Nothing in `page/` or `shared/` changed for it.
+- **The run**: a start card (what the game is, how to drive on this device, Start race, and a way to a party); then the race, from the top of its count-in; then, 1.6 s after the race ends, a card with the places and times of all four cars, **Race again** and **Play with friends: start a party** (`/lobby/?start`).
+  The player races as one of the four racers at random, in red, named You.
+- **The clock** is held still from the moment the page asks for the race until it has drawn its first picture (building the table can take a second or two on a phone), so the whole 3, 2, 1 shows.
+  In a party the room's clock runs for everyone and a slow page joins late; here the room waits for its one player.
+- **A device that cannot draw the race** (no WebGL, or the 3D library did not load): the page asks the house to drive, as in a party, and the demo ends at once with a plain card ("This device can't draw the race"), Try again and the way to a party.
+  A race page that never comes up at all (25 s without asking for the race) gets the same card, saying the race didn't load.
+- **Tests**: `test/solo.test.js` (whole races through the solo room with a page's copy in step, the result card's rows) and `test/e2e-solo.mjs`, the demo played in a headless browser at 390 x 844 and 667 x 375 (`node games/tin-derby/test/e2e-solo.mjs --base=http://localhost:8791`; it is not in the gate).
 
 ## Moving it to its own repository
 
