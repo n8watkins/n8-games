@@ -23,7 +23,7 @@
 //                   it is soft, draw them so; and every standing piece facing the way the room
 //                   has it (Pat turned left first: his own phone's piece, and Sam's phone's Pat)
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
-import { HOOK_AIM_MS, HOOK_COOLDOWN_MS, PULL_MS, STILT_COOLDOWN_MS, STILT_DROP_MS, STILT_MS, STILT_SQUAT_MS, pullEase } from "../shared/robot.js";
+import { HOOK_AIM_MS, HOOK_COOLDOWN_MS, HOOK_GRAB, HOOK_HAND, HOOK_LATE_MS, HOOK_SPEED, PULL_MS, STILT_COOLDOWN_MS, STILT_DROP_MS, STILT_MS, STILT_SQUAT_MS, TRAIN_MS, pullEase } from "../shared/robot.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS, HOLD_MS, MELT_MS, SLIME_COOLDOWN_MS, SNAP_MS } from "../shared/slime.js";
 import { CHARGE_HOLD_MS, CHARGE_MIN_MS } from "../shared/bump.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
@@ -55,7 +55,7 @@ const TAP_MS = 75;
 const drawnChecks = { all: 0, unseen: [], byCheck: new Map() };
 /** Which check this is, the same in each look and attempt: its words before the details, numbers left out. */
 const checkId = (what) => what.split(" (")[0].replace(/^(flat|3d|3D): /, "").replace(/-?\d+(\.\d+)?/g, "#");
-const seen = (ok, what) => {
+const seen = (ok, what, why = "no frame fell inside it") => {
   drawnChecks.all++;
   const id = checkId(what);
   const tally = drawnChecks.byCheck.get(id) ?? { seen: 0, unseen: 0 };
@@ -63,7 +63,7 @@ const seen = (ok, what) => {
   if (ok === null) {
     tally.unseen++;
     drawnChecks.unseen.push(what);
-    console.log("seen? " + what + " (not seen: no frame fell inside it)");
+    console.log("seen? " + what + " (not seen: " + why + ")");
     return;
   }
   tally.seen++;
@@ -138,9 +138,21 @@ function pageHelpers() {
     window.__ws = this;
     // What this page sent, and when (its own clock): {k, at} for a slime's moves.
     if (typeof data === "string" && data.includes('"t":"slime"')) (window.__sent ??= []).push({ k: /"k":"(\w+)"/.exec(data)?.[1], at: performance.now() });
-    // A message the test holds back on its way to the room (a slow network): {test, ms}.
+    // A message the test holds back on its way to the room (a slow network): {test, ms}, sent ms
+    // after it was due; or, with `after` (a test of what this page heard), ms after this page heard
+    // the room say that. The room said it before this page heard it, so the held message reaches
+    // the room at least ms after the room did that, however late a busy page or room was.
     const late = window.__late;
-    if (late && typeof data === "string" && late.test.test(data)) return void setTimeout(() => send.call(this, data), late.ms);
+    if (late && typeof data === "string" && late.test.test(data)) {
+      const go = () => send.call(this, data);
+      if (!late.after) return void setTimeout(go, late.ms);
+      const wait = () => {
+        const heard = (window.__heard ?? []).find(late.after);
+        if (heard) setTimeout(go, Math.max(0, heard.at + late.ms - performance.now()));
+        else setTimeout(wait, 5);
+      };
+      return void wait();
+    }
     return send.call(this, data);
   };
   // Frames held back (a page that stalls drawing) until performance.now() reaches window.__stallUntil.
@@ -212,21 +224,25 @@ function pageHelpers() {
    * The moves each of `seats` has under way in the page's view the moment a new view takes over
    * from the stand-in (view-api.js: what it was handed, before it draws anything), on the page's
    * clock: window.__swap = {at, seats: {seat: {stiltAt, fright, frightAt, charging, attackAt, jumpAt}}}.
+   * Called while the stand-in is up; read inside the hand-over itself, as the stand-in finishes
+   * telling the new view what it heard (main.js, held.replay), so nothing the page hears can come
+   * in between. (Read on a timer after it, a busy page read it hundreds of milliseconds late,
+   * after the new view had heard more of Ada's jumps itself.)
    */
   window.watchSwap = (seats) => {
     window.__swap = null;
-    let stood = false;
-    const look = setInterval(() => {
-      const v = globalThis.__partyRoom?.view;
-      if (v?.paused === true) stood = true;
-      if (!stood || !v || v.paused === true || !v.pieces?.size) return;
-      clearInterval(look);
-      const at = performance.now();
-      window.__swap = { at, seats: Object.fromEntries(seats.map((s) => {
-        const p = v.pieces.get(s);
+    const held = globalThis.__partyRoom?.view;
+    if (held?.paused !== true || typeof held.replay !== "function") return false;
+    const replay = held.replay;
+    held.replay = (next, ...rest) => {
+      const out = replay(next, ...rest);
+      window.__swap = { at: performance.now(), seats: Object.fromEntries(seats.map((s) => {
+        const p = next.pieces?.get(s);
         return [s, p ? { stiltAt: p.stilt?.at ?? null, fright: p.fright?.kind ?? null, frightAt: p.fright?.at ?? null, charging: !!p.attack?.charging, attackAt: p.attack?.at ?? null, jumpAt: Number.isFinite(p.jumpAt) ? p.jumpAt : null } : null];
       })) };
-    }, 4);
+      return out;
+    };
+    return true;
   };
   window.__afterDraw = new Set();
   const patch = () => {
@@ -327,6 +343,13 @@ try {
     const [A, R, S, P] = ["Ada", "Rob", "Sam", "Pat"].map(seat);
     const roomView = async () => (await (await fetch(`${api}/debug/${host.code}`)).json()).room.view;
     const where = async () => (await roomView()).members;
+    let pings = 0;
+    /** The room's own time as it handles a ping from client `c`, sent now (its pong's `s`), or null. */
+    const roomClock = (c) => {
+      const n = (pings += 1);
+      c.send({ t: "ping", c: n });
+      return c.wait((m) => m.t === "pong" && m.c === n, 10000).then((m) => m.s, () => null);
+    };
     /** Where the room drags a piece from `from` toward `to` to rest (shared/moves.js: never in another's light). */
     const landing = async (from, to) => {
       const v = await roomView();
@@ -645,34 +668,73 @@ try {
     check(Math.abs((await where())[P].x - before) < 2, "and Pat stays where he was");
 
     section(`${look}: the hook train, and the hook back (a bonk)`);
-    await rested(R, P);
-    at = await where();
-    // Ada (a robot) on the left facing right, Rob in the middle facing right, Pat on the right.
-    await walkTo(pat, P, 980);
-    await walkTo(rob, R, 820, 1);
-    ada.goto(560);
-    ada.send({ t: "m", x: 560, d: 1, r: ada.rev });
-    ada.send({ t: "m", x: 560, d: 0, r: ada.rev });
-    await sleep(400);
-    await watchAll(P, 2000);
-    mark = ada.seen.length;
-    await rob.keyboard.press("KeyX");
-    // Ada throws as Rob's hook reaches Pat: hers reaches Rob while he drags Pat in. Timed from the
-    // room's word on Rob's throw, not from the key press: on a busy machine the key reaches Rob's
-    // page late, and Ada's hook, thrown a fixed 170 ms after the press, once reached Rob before he
-    // had caught Pat (it pulled Rob alone: {"o":"pull","to":1}, no train).
-    const robThrew = await after((m) => m.t === "hook" && m.s === R, 3000, mark);
-    await sleep(Math.max(0, 140 - (Date.now() - (robThrew?.at ?? Date.now()))));
-    ada.send({ t: "hook" });
-    const robs = await after((m) => m.t === "hk" && m.s === R, 3000, mark);
-    const adas = await after((m) => m.t === "hk" && m.s === A, 3000, mark);
+    // Ada throws as Rob's hook reaches Pat: hers must reach Rob after the room has caught Pat on
+    // Rob's (or Rob is pulled alone), and within TRAIN_MS of it. Judged on the room's clock: a
+    // ping is answered with the room's time (party-kit/src/worker/room.js), so pings on each side
+    // of a throw bracket when the room took it. Ada throws only once the room has Rob's throw
+    // (so hers can never come first), a moment later. A train that does not come is a failure
+    // only when the brackets prove the room had both catches in order and within TRAIN_MS; if
+    // they cannot (a busy machine: Rob's key reached the room late, or the room judged late), the
+    // setup is tried again, three times at most. (Timed on the test's own clock, Ada's hook once
+    // reached Rob before he had caught Pat: {"o":"pull","to":1}, no train.)
+    const strikeIn = (dx) => HOOK_AIM_MS + (Math.max(0, dx - HOOK_HAND - HOOK_GRAB) / HOOK_SPEED) * 1000;
+    const [adaX, robX, patX] = [560, 820, 980];
+    let robs = null;
+    let adas = null;
+    let trainJudged = false;
+    let trainSaid = "";
+    for (let attempt = 1; attempt <= 3 && !(adas?.tr || trainJudged); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the hook train again: ${trainSaid})`);
+        await sleep(1200);
+      }
+      await rested(R, P, A);
+      // Ada (a robot) on the left facing right, Rob in the middle facing right, Pat on the right.
+      await walkTo(pat, P, patX);
+      await walkTo(rob, R, robX, 1);
+      ada.goto(adaX);
+      ada.send({ t: "m", x: adaX, d: 1, r: ada.rev });
+      ada.send({ t: "m", x: adaX, d: 0, r: ada.rev });
+      await sleep(400);
+      await watchAll(P, 2000);
+      mark = ada.seen.length;
+      const placed = await where();
+      const robEarliest = await roomClock(ada);
+      await rob.keyboard.press("KeyX");
+      const robThrew = await after((m) => m.t === "hook" && m.s === R, 3000, mark);
+      const robLatest = robThrew ? await roomClock(ada) : null;
+      await sleep(100);
+      const adaThrown = roomClock(ada);
+      ada.send({ t: "hook" });
+      const adaThrownAfter = roomClock(ada);
+      robs = await after((m) => m.t === "hk" && m.s === R, 3000, mark);
+      adas = await after((m) => m.t === "hk" && m.s === A, 3000, mark);
+      const adaJudgedBy = adas ? await roomClock(ada) : null;
+      const [adaEarliest, adaLatest] = await Promise.all([adaThrown, adaThrownAfter]);
+      // When each tip reached its catch, as the brackets allow (the pieces as placed: Rob stands
+      // still to throw, and is pulled only by Ada's hook); the room judges a catch HOOK_LATE_MS on.
+      const robStrikes = strikeIn(Math.abs(placed[P].x - placed[R].x));
+      const adaStrikes = strikeIn(Math.abs(placed[R].x - placed[A].x));
+      const order = (m) => (m ? ada.seen.indexOf(m, mark) : -1);
+      const known = ![robEarliest, robLatest, adaEarliest, adaLatest, adaJudgedBy].includes(null) && !!robs && !!adas;
+      // The room said Rob's verdict before Ada's (one socket keeps the room's order): it had
+      // caught Pat on Rob's hook first. And it judged Ada's catch at most TRAIN_MS after: Rob's
+      // was judged no sooner than his earliest throw allows, Ada's by the ping after her verdict.
+      const soonest = known ? robEarliest + robStrikes + HOOK_LATE_MS : null;
+      const most = known ? adaJudgedBy - soonest : null;
+      trainJudged = known && order(robs) < order(adas) && most <= TRAIN_MS;
+      trainSaid = `Ada's hook catches Rob mid-pull and Pat comes along behind (${JSON.stringify(adas && { o: adas.o, to: adas.to, tr: adas.tr })}; Rob's hook ${robs?.o ?? "no verdict"}; the room took Rob's throw at ${robEarliest} to ${robLatest} and Ada's at ${adaEarliest} to ${adaLatest}, ${known ? `said Rob's verdict ${order(robs) < order(adas) ? "first" : "after Ada's"} and judged Ada's catch ${Math.round(adaEarliest + adaStrikes - (robLatest + robStrikes))} to ${Math.round(most)} ms after Rob's` : "and some of it is unknown"}; a train's window is ${TRAIN_MS} ms; throw ${attempt})`;
+    }
+    const trained = !!adas?.tr;
     at = await where();
     check(robs?.o === "pull" && robs.to === P, `Rob's hook drags Pat in (${robs?.o})`);
-    check(adas?.o === "pull" && adas.to === R && adas.tr?.s === P, `Ada's hook catches Rob mid-pull and Pat comes along behind (${JSON.stringify(adas && { o: adas.o, to: adas.to, tr: adas.tr })})`);
-    check(at[A].x < at[R].x && at[R].x < at[P].x, `all three end in a line: Ada ${at[A].x}, Rob ${at[R].x}, Pat ${at[P].x}`);
+    if (trained || trainJudged) {
+      check(adas?.o === "pull" && adas.to === R && adas.tr?.s === P, trainSaid);
+      check(at[A].x < at[R].x && at[R].x < at[P].x, `all three end in a line: Ada ${at[A].x}, Rob ${at[R].x}, Pat ${at[P].x}`);
+    } else seen(null, trainSaid, "the room may have had the two catches out of order or too far apart for a train");
     await sleep(1800);
-    const train = await drewDuring(sam, P, (h) => h.t === "hk" && h.s === A, 20, MOVED.pull.ms - 20, (f) => f[6] === "pull");
-    seen(train.ok, `Sam's phone draws Pat pulled along, upright (${train.story})`);
+    const train = trained ? await drewDuring(sam, P, (h) => h.t === "hk" && h.s === A, 20, MOVED.pull.ms - 20, (f) => f[6] === "pull") : null;
+    seen(train ? train.ok : null, `Sam's phone draws Pat pulled along, upright (${train?.story ?? "no train"})`);
 
     await rested(R, A);
     // Pat well out of the way, so each robot's hook meets the other first.
@@ -913,12 +975,20 @@ try {
     seen(sentIn !== null && sentIn > ABSORB_TURN_MS - 120 ? null : stalled?.for === ABSORB_MS, `held while the page drew nothing: Sam still goes soft (${stalled?.k ?? "no absorb"}; sent ${sentIn} ms after the key${stalledWhy})`);
     await sleep(1400);
     await rested(S);
-    // The absorb reaches the room 0.75 s late, after the harden it would turn: refused (slime-no),
-    // and Sam's own phone takes back the soft it drew at once, not when its own absorb would have ended.
-    await sam.evaluate(() => {
-      window.__late = { test: /"k":"absorb"/, ms: 750 };
-      window.__sent = [];
-    });
+    // The absorb reaches the room after the harden it would turn: refused (slime-no), and Sam's own
+    // phone takes back the soft it drew at once, not when its own absorb would have ended.
+    // Held back until 100 ms past the turn's limit, counted from when Sam's page heard the room take
+    // the harden: so on the room's own clock it is late, whenever the harden reached the room. (A
+    // fixed 0.75 s from the page's send made it late by only 30 ms: on a busy machine the harden
+    // reached the room late too, and the absorb came in time and was taken.)
+    await sam.evaluate(
+      ([s, ms]) => {
+        const from = performance.now();
+        window.__late = { test: /"k":"absorb"/, ms, after: (h) => h.t === "slime" && h.s === s && h.k === "harden" && h.at > from };
+        window.__sent = [];
+      },
+      [S, ABSORB_TURN_MS + 100],
+    );
     mark = ada.seen.length;
     // Every frame Sam's phone draws from before the press, judged on its own clock.
     await sam.evaluate((s) => window.watchMoves(s, 4000), S);
@@ -928,7 +998,7 @@ try {
     await sam.keyboard.up("KeyX");
     await sleep(2200);
     await sam.evaluate(() => (window.__late = null));
-    // When, after the press, Sam's phone stopped drawing him soft: by about 1.05 s with the refusal,
+    // When, after the press, Sam's phone stopped drawing him soft: by about 1.15 s with the refusal,
     // 1.44 s (its own absorb's end and melt) without it.
     // Judged on the phone's own clock against when it heard the refusal: soft before it, firm from
     // the first frame after it (a frame's grace). A refusal heard only after its own absorb would

@@ -272,23 +272,31 @@ try {
     page.api = [];
     page.navs = [];
     page.on("load", () => (page.loads += 1));
-    page.on("request", (r) => {
-      // A new document in the main frame (a load or a reload; not a history change within the page).
-      if (r.isNavigationRequest() && r.frame() === page.mainFrame()) page.navs.push(Date.now());
-    });
     // Requests to /api/ that really went to the network (the zone's rule counts only those): one
-    // served from the browser's cache is not counted. Read from the browser itself (CDP).
+    // served from the browser's cache is not counted. Read from the browser itself (CDP), each
+    // timed by when the browser sent it, on the browser's own clock, as the page's loads are: so a
+    // request the old page sent before it reloaded is never counted against the new one. (Timed by
+    // when the test heard of its answer, an old page's /api/version, answered late on a busy machine,
+    // once counted as the reloaded page's.)
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
+    // The main frame keeps its id across loads; a new document in it is a load or a reload (not a
+    // history change within the page).
+    const mainFrame = (await cdp.send("Page.getFrameTree")).frameTree.frame.id;
     const fromCache = new Set();
     const sent = new Map();
-    cdp.on("Network.requestWillBeSent", (e) => new URL(e.request.url).pathname.startsWith("/api/") && sent.set(e.requestId, e.request.url));
+    cdp.on("Network.requestWillBeSent", (e) => {
+      if (e.type === "Document" && e.frameId === mainFrame) page.navs.push(e.timestamp);
+      if (new URL(e.request.url).pathname.startsWith("/api/")) sent.set(e.requestId, { url: e.request.url, at: e.timestamp });
+    });
     cdp.on("Network.requestServedFromCache", (e) => fromCache.add(e.requestId));
     cdp.on("Network.responseReceived", (e) => {
       if (!sent.has(e.requestId) || fromCache.has(e.requestId) || e.response.fromDiskCache || e.response.fromServiceWorker || e.response.fromPrefetchCache) return;
-      page.api.push({ at: Date.now(), url: sent.get(e.requestId) });
+      page.api.push(sent.get(e.requestId));
     });
-    cdp.on("Network.webSocketCreated", (e) => new URL(e.url).pathname.startsWith("/api/") && page.api.push({ at: Date.now(), url: e.url }));
+    const sockets = new Map();
+    cdp.on("Network.webSocketCreated", (e) => new URL(e.url).pathname.startsWith("/api/") && sockets.set(e.requestId, e.url));
+    cdp.on("Network.webSocketWillSendHandshakeRequest", (e) => sockets.has(e.requestId) && page.api.push({ at: e.timestamp, url: sockets.get(e.requestId) }));
     page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
     page.on("console", (m) => m.type() === "error" && !/Failed to load resource|WebSocket connection/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
     return page;

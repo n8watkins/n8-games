@@ -195,15 +195,28 @@ try {
   const summary = (frame) => frame.evaluate(() => window.__cab.summary());
   /** Walks a page's piece to x with the keyboard, as a player would. `watcher` is a socket that hears the moves. */
   async function walk(page, watcher, seat, x) {
-    for (let i = 0; i < 14; i++) {
+    // Where the room has the piece standing: its last word once it has stopped. (A word of a walk
+    // says where the walk began, not where the piece is now: read before the stop came in, on a busy
+    // machine, it sent the piece back and forth past its spot.)
+    const standing = async () => {
+      let last = null;
+      for (const from = Date.now(); Date.now() - from < 3000; await sleep(50)) {
+        last = watcher.seen.findLast((m) => (m.t === "m" && m.s === seat) || (m.t === "b" && m.to === seat)) ?? null;
+        if (!last || !last.d) break;
+      }
+      return last?.x ?? watcher.room.members[seat].x;
+    };
+    let gap = Infinity;
+    for (let i = 0; i < 24; i++) {
       await sleep(120);
-      const gap = x - (watcher.seen.findLast((m) => (m.t === "m" && m.s === seat) || (m.t === "b" && m.to === seat))?.x ?? watcher.room.members[seat].x);
+      gap = x - (await standing());
       if (Math.abs(gap) < 14) return;
       const k = gap > 0 ? "ArrowRight" : "ArrowLeft";
       await page.keyboard.down(k);
       await sleep(Math.max(40, Math.min(1500, (Math.abs(gap) / 430) * 1000)));
       await page.keyboard.up(k);
     }
+    throw new Error(`setup: seat ${seat}'s piece was walked to ${x} by its keys, and is ${Math.round(gap)} short`);
   }
   /** What the room's own page keeps on top of the game: the door button, and nothing else. */
   const onTop = (page) =>
@@ -573,7 +586,8 @@ try {
   /** Waits until the watched room's view passes `test`, looking ten times a second. */
   const loneUntil = async (test, ms) => {
     for (const from = Date.now(); Date.now() - from < ms; await sleep(100)) if (loneWatch.room && test(loneWatch.room)) return loneWatch.room;
-    throw new Error("timed out watching the party of one");
+    const v = loneWatch.room;
+    throw new Error(`timed out watching the party of one (the room: ${JSON.stringify(v && { phase: v.phase, members: v.members.filter(Boolean).map((m) => ({ s: m.seat, x: Math.round(m.x), connected: m.connected })), vote: v.vote })})`);
   };
   await look();
   loneWatch.timer = setInterval(() => void look().catch(() => {}), 100);

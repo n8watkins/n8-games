@@ -481,9 +481,36 @@ function makeParty(tag) {
   /** Clicks a button whose text is `text` inside the game on page `p`. */
   async function tap(p, text, { exact = true } = {}) {
     const b = p.page.locator(".pm button", { hasText: text }).filter({ hasText: exact ? new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : text });
-    await b.first().waitFor({ state: "visible", timeout: 15000 });
-    await p.page.waitForFunction((t) => [...document.querySelectorAll(".pm button")].some((b) => b.textContent === t && !b.disabled), text, { timeout: 15000 }).catch(() => {});
-    await b.first().click();
+    try {
+      await b.first().waitFor({ state: "visible", timeout: 15000 });
+      await p.page.waitForFunction((t) => [...document.querySelectorAll(".pm button")].some((b) => b.textContent === t && !b.disabled), text, { timeout: 15000 }).catch(() => {});
+      await b.first().click();
+    } catch (err) {
+      // What the page showed when the tap could not be made: its buttons, how often the game's view
+      // was redrawn and whether its buttons moved, over one second.
+      const shown = await p.page
+        .evaluate(
+          () =>
+            new Promise((done) => {
+              const pm = document.querySelector(".pm");
+              const buttons = () => [...document.querySelectorAll(".pm button")].map((b) => {
+                const r = b.getBoundingClientRect();
+                return `${JSON.stringify(b.textContent)}${b.disabled ? " disabled" : ""} at ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+              });
+              const first = buttons();
+              let redraws = 0;
+              const seen = new MutationObserver((list) => (redraws += list.filter((m) => m.type === "childList" && m.removedNodes.length).length));
+              if (pm) seen.observe(pm, { childList: true, subtree: true });
+              setTimeout(() => {
+                seen.disconnect();
+                const last = buttons();
+                done({ phase: pm?.dataset.phase, busy: pm?.classList.contains("pm-busy"), top: document.querySelector(".pm-top")?.textContent, first, moved: JSON.stringify(first) !== JSON.stringify(last) ? last : "no", redraws });
+              }, 1000);
+            }),
+        )
+        .catch((e) => `unreadable: ${e.message}`);
+      throw new Error(`${p.name} could not tap "${text}": ${err.message.split("\n")[0]}; the page then: ${JSON.stringify(shown)}`);
+    }
   }
 
   async function dismissDeal(p) {
@@ -666,10 +693,17 @@ function makeParty(tag) {
     await during.reveal?.();
     if (targets) await revealEach(targets, fixed);
     const r = inMatch().find((p) => p.view.you.reader);
+    // Where the reveal stands, by the room's word to the reader's page.
+    const revealAt = () => (r.view.phase === "reveal" ? `${r.view.step.cards.filter((c) => c.revealed).length}${r.view.step.allRevealed ? " all" : ""}` : r.view.phase);
     for (let i = 0; i < 12; i++) {
+      // The label is read only once the page has drawn the room's answer to the last tap: read a
+      // fixed 250 ms after it, a busy room's answer had not come yet, and the label read ("Reveal
+      // the next one") was gone ("Show the scores") by the time it was tapped.
+      const was = revealAt();
       const label = await r.page.locator(".pm-btn").first().textContent();
       await tap(r, label);
-      await wait(250);
+      for (let t = 0; t < 200 && revealAt() === was; t++) await wait(50);
+      await r.page.waitForFunction(() => !document.querySelector(".pm")?.classList.contains("pm-busy"), null, { timeout: 10000 }).catch(() => {});
       await audit(`reveal r${round}, ${label}`);
       if (label === "Show the scores") break;
     }
