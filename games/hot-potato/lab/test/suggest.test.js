@@ -11,6 +11,12 @@ const load = (name) => JSON.parse(readFileSync(new URL(`../../shared/${name}`, i
 const words = load("words.json");
 const index = Object.fromEntries(CATEGORY_IDS.map((id) => [id, buildIndex(load(CATEGORIES[id].file), words, CATEGORIES[id])]));
 const ABC = [..."abcdefghijklmnopqrstuvwxyz"];
+/**
+ * The checks that go through every category, letter and page: up to about 0.75 s on a quiet
+ * machine, and past vitest's 5 s default when the pre-deploy gate shares the CPU with its other
+ * steps. The limit is a guard against a hang, not a measure of speed.
+ */
+const WHOLE_LISTS = 60_000;
 const names = (list) => list.map((s) => s.name);
 
 describe("suggestions", () => {
@@ -29,7 +35,7 @@ describe("suggestions", () => {
         }
       }
     }
-  });
+  }, WHOLE_LISTS);
 
   it("shows three or four, famous first, and a few for the first turn of different letters", () => {
     expect(SUGGESTION_COUNT).toBe(4);
@@ -46,7 +52,7 @@ describe("suggestions", () => {
         if (n < 3) expect(index[id].startIds.known.get(letter)?.size ?? 0, `${id} ${letter}`).toBeLessThan(6);
       }
     }
-  });
+  }, WHOLE_LISTS);
 
   it("never suggests an entry or a name already said", () => {
     const tokyo = index.cities.places.find((p) => p.name === "Tokyo").id;
@@ -78,7 +84,7 @@ describe("suggestions", () => {
       }
     }
     expect(names(suggestions(index.animals, { letter: "a", page: 3 }))).not.toContain("axolotl");
-  });
+  }, WHOLE_LISTS);
 
   it("shows others on 'more', then goes round", () => {
     const a = names(suggestions(index.cities, { letter: "b", page: 0 }));
@@ -102,7 +108,7 @@ describe("suggestions", () => {
     }
     expect(names(suggestions(index.animals, { letter: "a" }))).not.toContain("ass");
     expect(names(suggestions(index.animals))).toEqual(["dog", "horse", "fish", "cat"]);
-  });
+  }, WHOLE_LISTS);
 
   it("still takes a skipped word as an answer: the skip list is for suggestions only", () => {
     expect(suggestible("ass")).toBe(false);

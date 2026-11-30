@@ -626,6 +626,9 @@ try {
   section("a returning phone: a second load asks the server for the page, and nothing else");
   // A phone of its own for each page (each first load is a first load), kept for the release after.
   const returning = { "/": await phone(), "/lobby/?start": await phone() };
+  // How many of its release's code files each page loaded the first time: a release later it loads
+  // as many again, all new to it.
+  const codeOnFirstLoad = {};
   {
     const YEAR = "public, max-age=31536000, immutable";
     for (const [what, path] of [["the front page", "/"], ["the party room's door", "/lobby/?start"]]) {
@@ -633,6 +636,7 @@ try {
       const warm = await visit(returning[path], path);
       measure("with release folders", `${what}, first load`, cold);
       measure("with release folders", `${what}, again`, warm);
+      codeOnFirstLoad[path] = cold.sent.filter((r) => kindOf(r.path) === "/r/").length;
       const kept = cold.sent.filter((r) => kindOf(r.path) === "/r/" || kindOf(r.path) === "/m/");
       check(kept.length > 20 && kept.every((r) => r.cacheControl === YEAR), `${what}: all ${kept.length} files from the release's folder and the media came with "${YEAR}"${kept.every((r) => r.cacheControl === YEAR) ? "" : ` (not ${kept.find((r) => r.cacheControl !== YEAR).path}: ${kept.find((r) => r.cacheControl !== YEAR).cacheControl})`}`);
       const pages = cold.sent.filter((r) => kindOf(r.path) === "other");
@@ -837,7 +841,9 @@ try {
     const code = cold.sent.filter((r) => kindOf(r.path) === "/r/");
     const media = cold.sent.filter((r) => kindOf(r.path) === "/m/");
     const pictures = cold.requests.filter((r) => kindOf(r.path) === "/m/");
-    check(code.length > 20 && code.every((r) => r.path.startsWith(`/r/${third}/`)), `${what}, a release later: the phone loads the new release's ${code.length} files from its folder (/r/${third}/)`);
+    // As many as on its first load (the same page: a fixed "more than 20" failed the games-first
+    // front page, which loads 20).
+    check(code.length > 0 && code.length === codeOnFirstLoad[path] && code.every((r) => r.path.startsWith(`/r/${third}/`)), `${what}, a release later: the phone loads the new release's ${code.length} files from its folder (/r/${third}/), as many as on its first load (${codeOnFirstLoad[path]})`);
     check(media.length === 0, `${what}, a release later: no media again, the ${pictures.length} it shows are the ones it kept (${media.length} asked for${media.length ? `: ${media.slice(0, 3).map((r) => r.path).join(", ")}` : ""})`);
     const warm = await visit(returning[path], path);
     check(warm.sent.filter((r) => kindOf(r.path) !== "other" && kindOf(r.path) !== "/api/").length === 0, `${what}, loaded again: it asks for the page alone`);

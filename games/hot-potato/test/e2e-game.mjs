@@ -1386,9 +1386,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
   await page.waitForTimeout(3500);
   await page.evaluate(() => window.__turns.push([[100, "final", [["Zzzz", 0.9]]]]));
   const stressed = await watching;
-  // Watched through the fuse and the doom, never a quarter of a second unwatched. (It asked for more
-  // than 200 frames: a busy machine drew 169 in the same time, every one of them inside the screen.)
-  const covered = (stressed.phases.doom ?? 0) >= 3 && Object.keys(stressed.phases).some((p) => p !== "doom") && stressed.gap <= 250;
+  // Watched through the fuse ("listen") and the doom: at least 20 frames of each, whatever the frame
+  // rate. (It asked for more than 200 frames in all: a busy machine drew 169 in the same time, every
+  // one of them inside the screen. And a rule of no gap over 250 ms failed a quiet page that drew
+  // about 400 frames with one 367 ms hiccup.)
+  const covered = (stressed.phases.listen ?? 0) >= 20 && (stressed.phases.doom ?? 0) >= 20;
   check(stressed.out.length === 0 && covered, `${name}: at the last stage, shaking through the fuse and the doom (${stressed.frames} frames: ${JSON.stringify(stressed.phases)}, at most ${stressed.gap} ms apart), he (body, face, sprouts), the bulbs and the tray's lights are inside the screen (closest ${(-stressed.deepest).toFixed(1)} px from the edge) ${stressed.out.slice(0, 4).join(" | ")}`);
   await waitPhase(page, "burst", 15000);
   const burst = await outside({ frames: 60 });

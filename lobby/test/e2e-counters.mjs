@@ -663,11 +663,12 @@ try {
     // Cy throws a while after Ada: his tip reaches Bo in the air on Ada's chain.
     // Which throws do that is worked out by the room's own rules (shared/robot.js), from where the
     // three stand: Ada's tip reaches Bo, the room pulls him HOOK_LATE_MS later for PULL_MS, carrying
-    // him away from Cy, and Cy's tip must reach him from Ada's catch until he lands. With the room on
-    // time that is a throw about 35 to 300 ms after Ada's (a room that judges late only widens it):
-    // one sooner reaches Bo before Ada's does, one later finds him set down. (A fixed 60 to 360 ms,
-    // worked by hand without Bo's flight away from Cy, once judged a throw 300 to 321 ms after hers
-    // a steal: the room said miss.)
+    // him away from Cy, and Cy's tip must reach him from Ada's catch until he lands, but not within
+    // TUG_MS of hers (that is a tug of war). With the room on time that is a throw about 160 to 300
+    // ms after Ada's (a room that judges late only widens it): one sooner makes a tug, one later
+    // finds him set down. (A fixed 60 to 360 ms, worked by hand without Bo's flight away from Cy,
+    // once judged a throw 300 to 321 ms after hers a steal: the room said miss. Without the tug, a
+    // throw 120 to 147 ms after hers was judged one: the room said tug.)
     // Each hook is known only to lie between the pings around it (see roomClock), and on a busy
     // machine the sleep between them can run long: the steal is judged only when every moment the
     // pings allow is a steal's, and otherwise thrown again (up to three times, as the tug of war).
@@ -678,6 +679,10 @@ try {
       const pull = { from: boX, to: adaX + HOOK_HOLD, at: struck.t + HOOK_LATE_MS };
       const boAt = (t) => (t <= pull.at ? pull.from : t <= pull.at + PULL_MS ? pullAt(pull, t) : pull.to);
       const cyHook = { at: lag, x0: cyX, dir: -1, past: [] };
+      // As the room judges Ada's catch, before it pulls Bo (LobbyCore.tugWith): a tip of Cy's that
+      // reaches Bo where he stands within TUG_MS of hers makes a tug of war, not a steal.
+      const meets = firstCatch(cyHook, [{ seat: B, at: () => boX }], lag, hookEndsAt(cyHook));
+      if (meets && Math.abs(meets.t - struck.t) <= TUG_MS) return false;
       const caught = firstCatch(cyHook, [{ seat: B, at: boAt }], lag, pull.at + PULL_MS);
       return !!caught && caught.t >= struck.t;
     };
@@ -705,8 +710,8 @@ try {
       const adaThrown = roomClock(ada);
       ada.send({ t: "hook" });
       const adaThrownAfter = roomClock(ada);
-      // The middle of the window.
-      await sleep(150);
+      // About the middle of the window (the pings around the throws add a little).
+      await sleep(215);
       const cyThrown = roomClock(cy);
       cy.send({ t: "hook" });
       const cyThrownAfter = roomClock(cy);
