@@ -21,10 +21,15 @@ import { makeReplica } from "../shared/replica.js";
 import { BTN } from "../shared/house.js";
 import { TUNE, LEN, DT, trackAt, segAt, wrapU, wrapS } from "./env.js";
 import { CSS, clampN, grainUrl } from "./art.js";
-import { World, ChaseRig, TvRig, camDt } from "./view.js";
 import { Sound } from "./sound.js";
 import { Split } from "./split.js";
 import { makeGovernor } from "./governor.js";
+
+// view.js draws with the three.js script that index.html loads first. Where that script did not load (blocked,
+// offline, a 404) view.js throws the moment it is evaluated, so it is imported only when three.js is there, and
+// this page then goes the way it does with no 3D at all (the flat table, a controller, or the plain card).
+const view = window.THREE ? await import("./view.js").catch((err) => { console.warn(`Tin Derby: the 3D drawing code did not load (${err.message})`); return null; }) : null;
+const { World, ChaseRig, TvRig, camDt } = view || {};
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -321,7 +326,7 @@ class App {
     // shows the table as a flat drawing; anyone else gets the plain card (noPicture, below).
     let world = null;
     try {
-      if (!window.THREE) throw new Error("the 3D library did not load");
+      if (!World) throw new Error("the 3D library did not load");
       world = new World($("gl"), new URL("cloth.jpg", import.meta.url).href, cars.map((c) => ({ character: c.character, colour: c.colour })));
     } catch (err) {
       if (!(this.big || this.padOk)) throw err;
@@ -344,7 +349,7 @@ class App {
     this.tv = world ? new TvRig() : null;
     if (this.big) {
       const say = { ORD, itemSvg, itemName: (id) => ITEM_INFO[id]?.name || "", items: TUNE.ITEMS, lapText: (c, st) => `Lap ${lapOf(c, st)} of ${lapsIn(st)}`, dot, pepperT: TUNE.PEPPER_T, drift2: TUNE.DRIFT_2 };
-      this.split = new Split({ panes: $("panes"), mapbox: $("mapbox"), map: $("map"), standings: $("standings") }, cars, say, { rigs: !!world });
+      this.split = new Split({ panes: $("panes"), mapbox: $("mapbox"), map: $("map"), standings: $("standings") }, cars, say, { rigs: world ? (i) => new ChaseRig(i) : null });
       this.root.dataset.panes = String(this.split.n);
       if (world) {
         $("bview").hidden = false;

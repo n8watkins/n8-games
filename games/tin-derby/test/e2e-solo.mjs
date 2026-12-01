@@ -117,6 +117,10 @@ async function failedCard(browser, name, setup = async () => {}) {
   const [width, height] = sizes[0];
   const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const page = await context.newPage();
+  // What the page threw (a failed request is the browser's own console line, and is the point of the setups).
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|WebGL/i.test(m.text()) && errors.push(m.text()));
   await setup(page);
   await page.goto(`${base}/tin-derby/`);
   await page.locator("#go").click();
@@ -124,6 +128,7 @@ async function failedCard(browser, name, setup = async () => {}) {
   const card = await page.evaluate(() => ({ title: document.getElementById("doneTitle").textContent, again: document.getElementById("again").textContent, rows: document.querySelectorAll("#rows li").length, frames: document.querySelectorAll("#race iframe").length, party: !!document.querySelector('#done a[href="/lobby/?start"]') }));
   await page.screenshot({ path: join(out, `${width}x${height}-${name}.png`) });
   await context.close();
+  card.errors = errors;
   return card;
 }
 
@@ -138,12 +143,16 @@ async function failedCard(browser, name, setup = async () => {}) {
     await noGl.close();
   }
 }
-// The race page never comes up (here its 3D library fails to load): after a fair wait the demo says so.
+// The race page's 3D library fails to load (blocked, offline, a 404): the page takes the same way out as with no
+// WebGL, at once, and throws nothing (the page errors are checked by failedCard's caller below).
 {
   const plain = await launchBrowser();
   try {
+    const t0 = Date.now();
     const card = await failedCard(plain, "6-no-load", (page) => page.route(/\/vendor\/three\.min\.js$/, (route) => route.abort()));
-    check(card.title === "The race didn't load" && card.again === "Try again" && card.party && card.frames === 0, `the race page never comes up: the card says the race didn't load, with Try again and a party (${JSON.stringify(card)})`);
+    check(card.title === "This device can't draw the race" && card.again === "Try again" && card.party && card.rows === 0 && card.frames === 0, `the 3D library does not load: the same card as with no WebGL, with Try again and a party (${JSON.stringify(card)})`);
+    check(Date.now() - t0 < 20000, `and it comes at once, not after the load wait (${Date.now() - t0} ms)`);
+    check(card.errors.length === 0, `and no page error is thrown (${JSON.stringify(card.errors)})`);
   } finally {
     await plain.close();
   }
