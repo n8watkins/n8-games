@@ -123,13 +123,16 @@ A room is awake only while a round is on.
 In the lobby and on the results screen it holds its sockets through the WebSocket Hibernation API and runs no timer, so waiting costs nothing; a message or the alarm wakes it for a moment.
 The client pings every 2 seconds during a round and every 10 seconds otherwise.
 A room nobody has touched for 20 minutes outside a round is closed (`STALE_ROOM_MS`), and an empty one after 1 minute.
+Touched means a player's input that changed something (ready, a name, a character, a stand-in, leaving) or someone joining; pings, messages the room ignores or that change nothing, and a socket coming back do not count.
+Every room closes four hours after it was made (`MAX_ROOM_LIFE_MS`, the same as the party room's), as `room_expired`; a round in play at that moment is finished first, and no other starts.
+Each socket may send 20 messages a second with bursts of 40 (`SOCKET_RATE` in `limit-logic.js`, shared with the party room); one that keeps sending faster is closed with 4008 `too_fast` and its seat is given up.
 
 With `PARTY_ROOM_BUDGET_SHARE` set, each room reports its awake time to the `RoomBudget` object, once a minute and at the end of the round.
 When the day's or the month's allowance is spent, `POST /api/party/rooms` answers `battles_full` (503) with a message that solo play still works, and open rooms finish the round in play but cannot start another.
 The day's allowance resets at 00:00 UTC and the month's on the first.
 All games served by one Worker, and the party room, share the one allowance.
-A game's own room (`createPartyRoom`) reports its rounds; the brief moments it wakes for a ping in its waiting room are not counted.
-The party room counts everything, with the kit's `AwakeMeter` (below).
+Both kinds of room count everything, with the kit's `AwakeMeter` (below): every second of a round, and each message, socket, join and alarm that wakes the room between rounds.
+What a room owes between reports is kept on a seated socket's attachment, so a sleep loses none of it.
 The PIN directory, the limiter, the score board and the budget object themselves are not counted.
 
 New rooms are also limited per client address: 5 in ten minutes and 20 in a day.
@@ -350,7 +353,8 @@ Anything else closes the socket, and nothing about the room is ever sent on it.
 | --- | --- | --- | --- |
 | 4001 | `hello_expected` | The first message was not a hello (another message, not JSON, binary, too long). | Opens another socket; a page never causes this. |
 | 4003 | `bad_token` | The hello's token names no seat: wrong, given up, or its grace ran out. Also a room that does not exist. | Forgets the session; `closed` with `"seat_lost"`. |
-| 4003 | `left` (and in the party room `too_fast`) | The seat was given up on another socket of it (left, or in the party room kicked for flooding): every socket of a seat closes with it. | Forgets the session; `closed` with `"seat_lost"`. |
+| 4003 | `left`, `too_fast` | The seat was given up on another socket of it (left, or kicked for flooding): every socket of a seat closes with it. | Forgets the session; `closed` with `"seat_lost"`. |
+| 4008 | `too_fast` | This socket kept sending faster than `SOCKET_RATE` allows; its seat is given up. | Opens another socket, which is refused 4003 as a seat that is gone. |
 | 4009 | `hello_late`, `crowded` | The socket said nothing for ten seconds (`HELLO_MS`), or it was pushed out to make room for another that had not said hello yet (below). | Opens another socket, backing off. |
 
 A code that is no room takes a socket exactly as a room does (nothing until the hello, then 4003), so opening a socket does not tell anyone which codes are rooms.
