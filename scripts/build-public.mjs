@@ -278,7 +278,7 @@ export const STABLE_MEDIA = ["cork-and-bell/game/baked"];
  * the site was before release folders. Returns every file as `{path, bytes}`. No release record.
  */
 export function buildTree(out, { preview = PREVIEW } = {}) {
-  const files = buildPublic({ out, entries: entriesFor(preview), ...HEADERS, botCheck: "room-making", computedImports: COMPUTED_IMPORTS, minify: MINIFIED });
+  const files = buildPublic({ out, entries: entriesFor(preview), ...HEADERS, botCheck: "room-making", computedImports: COMPUTED_IMPORTS, minify: MINIFIED, modulepreload: true });
   return [...files].sort((a, b) => a.path.localeCompare(b.path));
 }
 

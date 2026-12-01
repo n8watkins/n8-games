@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BOT_CHECK_MODULE, moduleGraph, roomMakingPages } from "../build/public.mjs";
+import { BOT_CHECK_MODULE, moduleGraph, roomMakingPages, withModulePreloads } from "../build/public.mjs";
 
 let out;
 afterEach(() => out && rmSync(out, { recursive: true, force: true }));
@@ -62,5 +62,40 @@ describe("reading what a page loads", () => {
   it("starts from a module as well as a page", () => {
     const dir = site({ "v/view.js": 'import "/party-kit/client/bot-check.js";\n' });
     expect(moduleGraph(dir, join(dir, "v/view.js")).includes(join(dir, BOT_CHECK_MODULE))).toBe(true);
+  });
+});
+
+describe("module preloads", () => {
+  const files = {
+    "p/index.html": '<!doctype html>\n<html><head><title>x</title><script type="module" src="main.js"></script></head><body></body></html>',
+    "p/main.js": 'import { a } from "./a.js";\nconst later = () => import("./later.js");\nconst computed = (n) => import("./" + n + ".js");\n',
+    "p/a.js": 'import "/p/b.js";\nexport const a = 1;\n',
+    "p/b.js": "export const b = 1;\n",
+    "p/later.js": "export const later = 1;\n",
+  };
+  const names = (dir, graph) => graph.map((f) => f.slice(dir.length + 1)).sort();
+
+  it("leaves import() out of the graph when asked, computed ones included", () => {
+    const dir = site(files);
+    const home = join(dir, "p/index.html");
+    expect(names(dir, moduleGraph(dir, home, { computedImports: ["p/main.js"], dynamic: false }))).toEqual(["p/a.js", "p/b.js", "p/main.js"]);
+    expect(names(dir, moduleGraph(dir, home, { computedImports: ["p/main.js"] }))).toEqual(["p/a.js", "p/b.js", "p/later.js", "p/main.js"]);
+    // Without dynamic: false the computed one is refused, as before; with it nothing is asked.
+    expect(() => moduleGraph(dir, home)).toThrow(/Cannot tell/);
+    expect(() => moduleGraph(dir, home, { dynamic: false })).not.toThrow();
+  });
+
+  it("puts a modulepreload link for each module loaded for certain into the head, and nothing for the rest", () => {
+    const dir = site(files);
+    const html = withModulePreloads(dir, join(dir, "p/index.html"));
+    const links = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)" \/>/g)].map((m) => m[1]).sort();
+    expect(links).toEqual(["/p/a.js", "/p/b.js", "/p/main.js"]);
+    expect(html.indexOf("modulepreload")).toBeLessThan(html.indexOf("</head>"));
+    expect(html).not.toContain("later.js");
+  });
+
+  it("leaves a page with no module script as it is", () => {
+    const dir = site({ "p/index.html": "<html><head></head><body></body></html>" });
+    expect(withModulePreloads(dir, join(dir, "p/index.html"))).toBe("<html><head></head><body></body></html>");
   });
 });

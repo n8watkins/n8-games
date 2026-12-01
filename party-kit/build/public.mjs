@@ -82,7 +82,7 @@ export const BOT_CHECK_MODULE = `${KIT_CLIENT_PATH}/bot-check.js`;
  * name (a computed string, a template with a substitution) is "cannot tell": it throws, naming the
  * file, unless `computed` (the caller's short allow list) says this file's are known and harmless.
  */
-function specifiers(code, file, computed) {
+function specifiers(code, file, computed, dynamic = true) {
   let imports;
   try {
     [imports] = parseModule(code, file);
@@ -91,7 +91,7 @@ function specifiers(code, file, computed) {
   }
   const found = [];
   for (const record of imports) {
-    if (record.type === "import-meta") continue;
+    if (record.type === "import-meta" || (!dynamic && record.type === "dynamic")) continue;
     const literal = typeof record.specifier === "string" && record.glob !== true;
     if (literal) found.push(record.specifier);
     else if (record.type === "dynamic" && !computed) {
@@ -107,9 +107,10 @@ function specifiers(code, file, computed) {
  * own module scripts first: followed through static imports, re-exports and import() of a plain
  * string, resolving site paths ("/x.js"), relative ones and the page's import map. A computed
  * import() throws (see specifiers) unless its file's site path is in `computedImports`, where it is
- * not followed.
+ * not followed. With `dynamic: false` only what loads for certain is followed: import() calls
+ * (which may never run) are left out, computed ones included.
  */
-export function moduleGraph(out, page, { computedImports = [] } = {}) {
+export function moduleGraph(out, page, { computedImports = [], dynamic = true } = {}) {
   const known = new Set(computedImports);
   const sitePath = (file) => relative(out, file).split(sep).join("/");
   // A module may stand for the page (one a page loads by a computed import()): its graph is its own.
@@ -141,13 +142,30 @@ export function moduleGraph(out, page, { computedImports = [] } = {}) {
     if (!/type=["']module["']/.test(m[1])) continue;
     const src = m[1].match(/\bsrc=["']([^"']+)["']/)?.[1];
     if (src) add(resolveFrom(page, src, true));
-    else for (const spec of specifiers(m[2], `${sitePath(page)} (inline module)`, known.has(sitePath(page)))) add(resolveFrom(page, spec));
+    else for (const spec of specifiers(m[2], `${sitePath(page)} (inline module)`, known.has(sitePath(page)), dynamic)) add(resolveFrom(page, spec));
   }
   while (queue.length) {
     const file = queue.shift();
-    if (file.endsWith(".js") || file.endsWith(".mjs")) for (const spec of specifiers(readFileSync(file, "utf8"), sitePath(file), known.has(sitePath(file)))) add(resolveFrom(file, spec));
+    if (file.endsWith(".js") || file.endsWith(".mjs")) for (const spec of specifiers(readFileSync(file, "utf8"), sitePath(file), known.has(sitePath(file)), dynamic)) add(resolveFrom(file, spec));
   }
   return [...seen];
+}
+
+/**
+ * The page's text with a `<link rel="modulepreload">` in its head for each module its static
+ * graph loads (moduleGraph with `dynamic: false`), so a browser fetches the whole graph at once instead of finding each import only
+ * after the one before it has arrived. A page with no module script, or no head, is returned
+ * as it is. The links hold site paths: the release folders rewrite them like any other
+ * (folders.mjs, rewriteHtml). The CSP needs no change: modulepreload is governed by script-src
+ * 'self', and these are this site's own files.
+ */
+export function withModulePreloads(out, page, options = {}) {
+  const html = readFileSync(page, "utf8");
+  const graph = moduleGraph(out, page, { ...options, dynamic: false });
+  if (!graph.length || !/<\/head>/i.test(html)) return html;
+  const links = (indent) => graph.map((file) => `${indent}<link rel="modulepreload" href="/${relative(out, file).split(sep).join("/")}" />\n`).join("");
+  // Whole lines of their own just above the line that closes the head (so taking them out leaves the page as it was).
+  return /^[ \t]*<\/head>/im.test(html) ? html.replace(/^([ \t]*)<\/head>/im, (whole, indent) => `${links(`${indent}  `)}${whole}`) : html.replace(/<\/head>/i, () => `\n${links("")}</head>`);
 }
 
 /**
@@ -278,9 +296,11 @@ export function headersFile(scriptHashes, { frames = "none", microphone = [], im
  * reaches the bot check through one would be missed. `minify` lists site folders ("game/vendor")
  * whose .js files are minified as they are copied (esbuild, license comments kept): for a
  * vendored library that ships readable, like three.js, which no longer publishes a minified
- * build. The sources stay readable in the repository.
+ * build. The sources stay readable in the repository. `modulepreload` adds, to every page with
+ * module scripts, a <link rel="modulepreload"> for each module that page loads for certain
+ * (withModulePreloads).
  */
-export function buildPublic({ out, entries, frames = "none", microphone = [], images = {}, botCheck = ["/*"], computedImports = [], minify = [] }) {
+export function buildPublic({ out, entries, frames = "none", microphone = [], images = {}, botCheck = ["/*"], computedImports = [], minify = [], modulepreload = false }) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const { from, to } of entries) {
@@ -297,6 +317,12 @@ export function buildPublic({ out, entries, frames = "none", microphone = [], im
     for (const file of walk(root).filter((f) => f.endsWith(".js"))) {
       const { code } = transformSync(readFileSync(file, "utf8"), { minify: true, format: "esm", legalComments: "inline", sourcefile: relative(out, file) });
       writeFileSync(file, code);
+    }
+  }
+  if (modulepreload) {
+    for (const page of walk(out).filter((f) => f.endsWith(".html"))) {
+      const html = withModulePreloads(resolve(out), page, { computedImports });
+      writeFileSync(page, html);
     }
   }
   const files = walk(out);

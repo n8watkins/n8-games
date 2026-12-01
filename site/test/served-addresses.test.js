@@ -70,7 +70,9 @@ const PINNED = {
 describe("the in-house games' addresses", () => {
   it.each(Object.entries(PINNED))("serves /%s from %s", (address, source) => {
     expect(built.has(address), address).toBe(true);
-    expect(readFileSync(join(OUT, address)).equals(readFileSync(join(ROOT, source))), address).toBe(true);
+    // A page is served with the <link rel="modulepreload"> lines the build adds to its head, and with nothing else changed.
+    const served = address.endsWith(".html") ? Buffer.from(readFileSync(join(OUT, address), "utf8").replace(/ *<link rel="modulepreload" href="[^"]*" \/>\n/g, "")) : readFileSync(join(OUT, address));
+    expect(served.equals(readFileSync(join(ROOT, source))), address).toBe(true);
   });
 
   it("serves every address a hosted game's manifest names: its Floor view, its Table view and its door", () => {
