@@ -16,26 +16,46 @@ import { T0, Table, must, testSecret } from "./table.js";
 /** Whole words of a normalised text, padded so a word can be looked for with spaces round it. */
 const words = (text) => ` ${normalizeName(text)} `;
 
-/** Everything about a name that would give it away: its name, aliases, id, slug and picture. */
+/** Everything about a name that would give it away: its name, aliases, id, slug and picture. Worked out once a name. */
+const giveawaysOf = new Map();
 function giveaways(id) {
-  const i = getIdentity(id);
-  return {
-    exact: [i.id, `"${i.slug}"`, ...(i.picture ? [i.picture.imageUrl, i.picture.filePage] : [])],
-    words: [i.name, ...i.aliases].map(normalizeName).filter((w) => w.length >= 2),
+  if (!giveawaysOf.has(id)) {
+    const i = getIdentity(id);
+    giveawaysOf.set(id, {
+      exact: [i.id, `"${i.slug}"`, ...(i.picture ? [i.picture.imageUrl, i.picture.filePage] : [])],
+      words: [i.name, ...i.aliases].map(normalizeName).filter((w) => w.length >= 2),
+    });
+  }
+  return giveawaysOf.get(id);
+}
+
+/**
+ * A view as JSON, and its text values as whole words (normalised, padded so a word can be looked
+ * for with spaces round it). Worked out once a view object: checkView looks in one view for each
+ * seat's name, and a view is never changed once it is made.
+ */
+const textsOf = new WeakMap();
+function viewText(v) {
+  if (textsOf.has(v)) return textsOf.get(v);
+  const json = JSON.stringify(v);
+  // Every text value of the view as sent (its JSON read back), in order. A walk of its own, not a
+  // reviver of JSON.parse: the same values in the same order, several times faster.
+  const texts = [];
+  const leaves = (x) => {
+    if (typeof x === "string") texts.push(x);
+    else if (x && typeof x === "object") for (const k in x) leaves(x[k]);
   };
+  leaves(JSON.parse(json));
+  const text = { json, all: words(texts.join(" | ")) };
+  textsOf.set(v, text);
+  return text;
 }
 
 function holds(v, id) {
-  const json = JSON.stringify(v);
+  const { json, all } = viewText(v);
   const g = giveaways(id);
   if (g.exact.some((s) => json.includes(s))) return true;
   // Names are looked for in the view's text values, as whole words (so "Link" is not found in "linked").
-  const texts = [];
-  JSON.parse(json, (k, val) => {
-    if (typeof val === "string") texts.push(val);
-    return val;
-  });
-  const all = words(texts.join(" | "));
   return g.words.some((w) => all.includes(` ${w} `));
 }
 
