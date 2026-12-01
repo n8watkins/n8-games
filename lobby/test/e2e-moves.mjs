@@ -31,59 +31,21 @@ import { wallFor } from "../shared/rooms.js";
 import { JUMP_MS, clampX } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
 import { partyApi, sleep } from "./client.mjs";
+import { checks, opt, roomClock, roomViews, section } from "./e2e-checks.mjs";
 
-const args = process.argv.slice(2);
-const opt = (k, d) => (args.find((a) => a.startsWith("--" + k + "=")) ?? "--" + k + "=" + d).split("=").slice(1).join("=");
 const base = opt("base", "http://localhost:8791");
 const looks = opt("looks", "flat,3d").split(",").filter(Boolean);
 const { api, call, connect } = partyApi(base);
-const problems = [];
-const check = (ok, what) => {
-  console.log((ok ? "ok   " : "FAIL ") + what);
-  if (!ok) problems.push(what);
-};
 /**
- * A check of what a phone drew, judged on the frames it drew: `ok` true or false when a frame fell
- * where it could show the thing, null when none did (a page starved of frames on a busy machine).
- * An unseen check does not fail, but the run counts them, and fails if more than UNSEEN_SHARE of
- * its drawn checks went unseen: a run that saw nothing cannot pass as clean. What the room did is
- * checked from its messages in every run, frames or not.
+ * The run fails if more than a quarter of its drawn checks went unseen, or one check went unseen
+ * every time it ran, once it ran at least twice (once in each look). A single starved attempt is
+ * allowed on purpose: one look's page drawing no frame inside a move that lasts a few hundred
+ * milliseconds, on a machine running the gate's other steps beside it, says nothing about the
+ * drawing; the same check starved in both looks does.
  */
-const UNSEEN_SHARE = 0.25;
+const { problems, check, seen, finish } = checks({ unseenShare: 0.25, neverSeenAfter: 2 });
 /** How long walkTo's turning tap is held, on the page's own clock: past its send gap (60 ms), so the turn reaches the room. */
 const TAP_MS = 75;
-const drawnChecks = { all: 0, unseen: [], byCheck: new Map() };
-/** Which check this is, the same in each look and attempt: its words before the details, numbers left out. */
-const checkId = (what) => what.split(" (")[0].replace(/^(flat|3d|3D): /, "").replace(/-?\d+(\.\d+)?/g, "#");
-const seen = (ok, what, why = "no frame fell inside it") => {
-  drawnChecks.all++;
-  const id = checkId(what);
-  const tally = drawnChecks.byCheck.get(id) ?? { seen: 0, unseen: 0 };
-  drawnChecks.byCheck.set(id, tally);
-  if (ok === null) {
-    tally.unseen++;
-    drawnChecks.unseen.push(what);
-    console.log("seen? " + what + " (not seen: " + why + ")");
-    return;
-  }
-  tally.seen++;
-  check(ok, what);
-};
-/**
- * Problems with what went unseen: more than UNSEEN_SHARE of the run's drawn checks, or any one
- * check unseen every time it ran, once it ran at least NEVER_SEEN_AFTER times (once in each look).
- * A single starved attempt is allowed on purpose: one look's page drawing no frame inside a
- * move that lasts a few hundred milliseconds, on a machine running the gate's other steps beside
- * it, says nothing about the drawing; the same check starved in both looks does.
- */
-const NEVER_SEEN_AFTER = 2;
-const unseenProblems = () => {
-  const out = [];
-  if (drawnChecks.unseen.length > UNSEEN_SHARE * drawnChecks.all) out.push(`too many drawn checks went unseen: ${drawnChecks.unseen.length} of ${drawnChecks.all} (at most ${Math.floor(UNSEEN_SHARE * drawnChecks.all)})`);
-  for (const [id, { seen: n, unseen }] of drawnChecks.byCheck) if (n === 0 && unseen >= NEVER_SEEN_AFTER) out.push(`never seen in the ${unseen} times it ran: ${id}`);
-  return out;
-};
-const section = (name) => console.log("\n     -- " + name);
 
 /** Read in each page: what a seat's piece is doing with its moves, in either look, and the most of it seen over a while. */
 function pageHelpers() {
@@ -341,15 +303,7 @@ try {
     await ada.wait((m) => m.room?.members.filter((x) => x?.connected).length === 4, 10000, 0);
     const seat = (name) => ada.room.members.find((m) => m?.name === name).seat;
     const [A, R, S, P] = ["Ada", "Rob", "Sam", "Pat"].map(seat);
-    const roomView = async () => (await (await fetch(`${api}/debug/${host.code}`)).json()).room.view;
-    const where = async () => (await roomView()).members;
-    let pings = 0;
-    /** The room's own time as it handles a ping from client `c`, sent now (its pong's `s`), or null. */
-    const roomClock = (c) => {
-      const n = (pings += 1);
-      c.send({ t: "ping", c: n });
-      return c.wait((m) => m.t === "pong" && m.c === n, 10000).then((m) => m.s, () => null);
-    };
+    const { roomView, where } = roomViews(api, host.code);
     /** Where the room drags a piece from `from` toward `to` to rest (shared/moves.js: never in another's light). */
     const landing = async (from, to) => {
       const v = await roomView();
@@ -1295,7 +1249,4 @@ try {
   for (const c of sockets) c.ws.close();
   await browser.close();
 }
-console.log(`\n${drawnChecks.unseen.length} of ${drawnChecks.all} drawn checks went unseen (a page drew no frame inside them)${drawnChecks.unseen.length ? ":\n  " + drawnChecks.unseen.join("\n  ") : ""}`);
-problems.push(...unseenProblems());
-console.log(problems.length ? `\n${problems.length} problem(s):\n- ` + problems.join("\n- ") : "\nAll good.");
-process.exit(problems.length ? 1 : 0);
+finish();

@@ -35,44 +35,16 @@ import { wallFor } from "../shared/rooms.js";
 import { FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
 import { partyApi, sleep } from "./client.mjs";
+import { checks, opt, roomClock, roomViews, section } from "./e2e-checks.mjs";
 
-const args = process.argv.slice(2);
-const opt = (k, d) => (args.find((a) => a.startsWith("--" + k + "=")) ?? "--" + k + "=" + d).split("=").slice(1).join("=");
 const base = opt("base", "http://localhost:8791");
 const looks = opt("looks", "flat,3d").split(",").filter(Boolean);
 // Stills of each counter, in each look, for the owner (outside every folder the local server watches).
 const shots = opt("shots", "/tmp/claude-counters/stills");
 if (shots) mkdirSync(shots, { recursive: true });
 const { api, call, connect } = partyApi(base);
-const problems = [];
-const check = (ok, what) => {
-  console.log((ok ? "ok   " : "FAIL ") + what);
-  if (!ok) problems.push(what);
-};
-/**
- * A check of what a page drew, judged on the frames it drew: `ok` true or false when a frame fell
- * where it could show the thing, null when none did (a page starved of frames on a busy machine).
- * An unseen check does not fail, but the run fails if more than UNSEEN_SHARE of its drawn checks
- * went unseen, or if one check went unseen every time it ran.
- */
-const UNSEEN_SHARE = 0.25;
-const drawn = { all: 0, unseen: [], byCheck: new Map() };
-const checkId = (what) => what.split(" (")[0].replace(/^(flat|3d|3D): /, "").replace(/-?\d+(\.\d+)?/g, "#");
-const seen = (ok, what, why = "no frame fell inside it") => {
-  drawn.all++;
-  const id = checkId(what);
-  const tally = drawn.byCheck.get(id) ?? { seen: 0, unseen: 0 };
-  drawn.byCheck.set(id, tally);
-  if (ok === null) {
-    tally.unseen++;
-    drawn.unseen.push(what);
-    console.log("seen? " + what + " (not seen: " + why + ")");
-    return;
-  }
-  tally.seen++;
-  check(ok, what);
-};
-const section = (name) => console.log("\n     -- " + name);
+// The run fails if more than a quarter of its drawn checks went unseen, or one went unseen every time it ran.
+const { problems, check, seen, finish } = checks({ unseenShare: 0.25, neverSeenAfter: 1 });
 
 /** In each page: every frame its view draws, read in the same call as the frame (what it drew, on its own clock). */
 function pageHelpers() {
@@ -228,8 +200,7 @@ try {
     await ada.wait((m) => m.room?.members.filter((x) => x?.connected).length === 4, 15000, 0);
     const seat = (name) => ada.room.members.find((m) => m?.name === name).seat;
     const [A, B, C, P] = ["Ada", "Bo", "Cy", "Pat"].map(seat);
-    const roomView = async () => (await (await fetch(`${api}/debug/${host.code}`)).json()).room.view;
-    const where = async () => (await roomView()).members;
+    const { roomView, where } = roomViews(api, host.code);
     const wallNow = async () => {
       const v = await roomView();
       return { wall: wallFor(v.room, v.boxes), lit: v.boxes.map((b, i) => (v.vote.lights[b.id] === null ? i : -1)).filter((i) => i >= 0) };
@@ -245,21 +216,6 @@ try {
     await Promise.all([be(ada, "ghost"), be(cy, "slime")]);
     await sleep(LOOK_COOLDOWN_MS);
     const after = (test, ms = 3000, from = ada.seen.length) => ada.wait(test, ms, from).catch(() => null);
-    /**
-     * The room's own clock, read through a bare socket: the room answers a ping with the time it
-     * handled it (`s`), and handles one socket's words in the order they were sent. A ping sent just
-     * before and just after a move therefore brackets the moment the room handled that move,
-     * however long this process (or the machine) took to send or hear anything. A move whose
-     * outcome depends on timing (two hooks "at once", a fade within a pull) is judged on this, not
-     * on when this process saw what: a busy machine can leave a message unread for longer than a
-     * pull lasts.
-     */
-    let pings = 0;
-    const roomClock = (c) => {
-      const n = (pings += 1);
-      c.send({ t: "ping", c: n });
-      return c.wait((m) => m.t === "pong" && m.c === n, 10000).then((m) => m.s, () => null);
-    };
     /** Until the seats are up, safe no more and their moves ready, by the room's word. */
     const rested = async (...seats) => {
       for (let i = 0; i < 80; i++) {
@@ -1114,8 +1070,4 @@ try {
   for (const c of sockets) c.ws.close();
   await browser.close();
 }
-console.log(`\n${drawn.unseen.length} of ${drawn.all} drawn checks went unseen (a page drew no frame inside them)${drawn.unseen.length ? ":\n  " + drawn.unseen.join("\n  ") : ""}`);
-if (drawn.unseen.length > UNSEEN_SHARE * drawn.all) problems.push(`too many drawn checks went unseen: ${drawn.unseen.length} of ${drawn.all}`);
-for (const [id, { seen: n, unseen }] of drawn.byCheck) if (n === 0 && unseen > 0) problems.push(`never seen in the ${unseen} time(s) it ran: ${id}`);
-console.log(problems.length ? `\n${problems.length} problem(s):\n- ` + problems.join("\n- ") : "\nAll good.");
-process.exit(problems.length ? 1 : 0);
+finish();
