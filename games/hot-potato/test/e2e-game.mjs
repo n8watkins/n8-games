@@ -1257,6 +1257,13 @@ for (const [w, h] of [[568, 320], [667, 375], [740, 340], [844, 390]]) task("res
   await takeStill(page, { path: `${SHOTS}/${w}x${h}-start-note.png` });
   check(errors.length === 0, `${w}x${h} start note: no console errors ${errors.join(" | ")}`);
   await context.close();
+  // The privacy line, shown while the voice is on: it fits too.
+  const voiced = await open(viewport, [fake]);
+  await voiced.page.evaluate(() => document.fonts.ready);
+  const badVoice = await startFits(voiced.page);
+  check(/speech service.*Google or Apple/.test(await voiced.page.textContent("#s-note")) && badVoice.length === 0, `${w}x${h}: the start screen fits with the voice privacy line ${badVoice.join(" | ")}`);
+  await takeStill(voiced.page, { path: `${SHOTS}/${w}x${h}-start-voice.png` });
+  await voiced.context.close();
   // The longest note: the microphone blocked, on an iPhone (it says how to allow it in Settings).
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: IPHONE });
   const blocked = await open(viewport, [fake], { context: ctx });

@@ -3,7 +3,8 @@
 //
 // Nothing is sent anywhere by this page; it keeps the category, the number of players and the
 // sound and buzz switches in this browser's storage, and works without it. The browser's own
-// speech service may send what it hears to its maker.
+// speech service may send what it hears to its maker (Google in Chrome, Apple in Safari), and
+// the start screen says so (VOICE_NOTE) while the voice is on.
 
 import { createPotatoArt } from "./art.js";
 import {
@@ -284,8 +285,10 @@ function showNote(html) {
   n.innerHTML = html;
   n.hidden = !html;
 }
+/** Said where the voice is on (the start screen): the speech service is the browser's, not this site's. */
+const VOICE_NOTE = "Voice uses your browser's speech service, which may send audio to Google or Apple.";
 function renderModeNote() {
-  if (mode === "voice") return showNote("");
+  if (mode === "voice") return showNote(VOICE_NOTE);
   if (modeWhy === "none") return showNote("<b>This browser cannot listen.</b> You will type each word instead. Chrome, Edge and Safari can listen.");
   if (modeWhy === "blocked") return showNote(`<b>The microphone is blocked.</b> You will type each word instead. ${micHelp()}`);
   if (modeWhy === "failed") return showNote("<b>Listening does not work here right now</b> (no microphone, or no connection to the speech service). You will type each word instead.");
