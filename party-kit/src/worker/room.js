@@ -26,6 +26,8 @@ const CLOSE_ROOM_CLOSED = 4000;
 /** A socket that kept sending faster than SOCKET_RATE allows. The page may come back; its seat is gone. */
 const CLOSE_TOO_FAST = 4008;
 const MAX_MESSAGE_BYTES = 2048;
+/** How often a room in use refreshes its PIN, well inside the PIN's 15 minutes (pin-logic.js, PIN_TTL_MS). */
+const PIN_REFRESH_MS = 5 * 60_000;
 /** Why the room closed, as each socket is told (lobby/public/farewell.js reads the same words). */
 const CLOSE_REASONS = { empty: "room_closed", stale: "room_idle", expired: "room_expired" };
 
@@ -52,6 +54,8 @@ export function createPartyRoom(game) {
       this.meter = new AwakeMeter();
       /** When the room last reported to the budget: kept on every seated socket through a sleep. */
       this.flushedAt = 0;
+      /** When the room last refreshed its PIN: kept on every seated socket through a sleep, like flushedAt. */
+      this.pinAt = 0;
       void ctx.blockConcurrencyWhile(async () => {
         const saved = await ctx.storage.get(STORAGE_KEY);
         const now = Date.now();
@@ -64,6 +68,7 @@ export function createPartyRoom(game) {
           else if (kept && this.core?.connect(kept.token, now)) {
             this.sockets.set(ws, this.entryFor(ws, kept));
             this.flushedAt = Math.max(this.flushedAt, kept.flushedAt ?? 0);
+            this.pinAt = Math.max(this.pinAt, kept.pinAt ?? 0);
           } else if (kept?.owed) {
             // A socket whose seat is gone: what it was carrying is owed by the room.
             this.meter.add(kept.owed.ms, kept.owed.r);
@@ -85,6 +90,7 @@ export function createPartyRoom(game) {
       this.core = core;
       const issued = await this.env.PARTY_PINS.getByName(PIN_DIRECTORY_NAME).issue(code);
       core.pin = issued ? issued.value : null;
+      this.pinAt = now;
       await this.save();
       // The alarm that closes it when it is forgotten, or when its four hours are up.
       this.changed();
@@ -170,7 +176,7 @@ export function createPartyRoom(game) {
     seat(ws, token, lag, now) {
       const who = this.core ? this.core.connect(token, now) : null;
       if (!who) return void closeQuietly(ws, CLOSE_BAD_TOKEN, "bad_token");
-      const kept = { token, role: who.role, seat: who.seat, lag, owed: { ms: 0, r: 0 }, flushedAt: this.flushedAt };
+      const kept = { token, role: who.role, seat: who.seat, lag, owed: { ms: 0, r: 0 }, flushedAt: this.flushedAt, pinAt: this.pinAt };
       ws.serializeAttachment(kept);
       const entry = this.entryFor(ws, kept);
       this.sockets.set(ws, entry);
@@ -476,11 +482,26 @@ export function createPartyRoom(game) {
      */
     flush(now) {
       const owed = this.meter.take(now);
+      // The PIN lapses PIN_TTL_MS after its last refresh. A room in use reports at least once a
+      // minute (its pages ping it), so it refreshes the PIN here, and a forgotten one lets it go.
+      if (this.core?.pin && now - this.pinAt >= PIN_REFRESH_MS) {
+        this.pinAt = now;
+        owed.requests += 1;
+        this.ctx.waitUntil(
+          this.env.PARTY_PINS.getByName(PIN_DIRECTORY_NAME)
+            .refresh(this.core.code)
+            .catch(() => {
+              // The directory could not be reached: the next report tries again.
+              this.pinAt = 0;
+            }),
+        );
+      }
       for (const entry of this.sockets.values()) {
         owed.ms += entry.kept.owed.ms;
         owed.requests += entry.kept.owed.r;
         entry.kept.owed = { ms: 0, r: 0 };
         entry.kept.flushedAt = now;
+        entry.kept.pinAt = this.pinAt;
         entry.ws.serializeAttachment(entry.kept);
       }
       this.flushedAt = now;

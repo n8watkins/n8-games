@@ -286,7 +286,7 @@ describe("the meter", () => {
 });
 
 describe("the PIN", () => {
-  it.skip("still finds the room when typed sixteen minutes in, while the room is in use, through a sleep", async () => {
+  it("still finds the room when typed sixteen minutes in, while the room is in use, through a sleep", async () => {
     const pins = new PinDirectory({ storage: sqlStorage() }, {});
     const r = await openRoom({ pins });
     expect(r.ann.pin).toMatch(/^\d{4}$/);
