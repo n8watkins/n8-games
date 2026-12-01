@@ -694,12 +694,19 @@ a {
   align-items: center;
   gap: 7px;
   white-space: nowrap;
-  vertical-align: bottom;
+  vertical-align: middle;
   text-decoration: none;
 }
 .yt span {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.yt-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 .yt-icon {
   flex: none;

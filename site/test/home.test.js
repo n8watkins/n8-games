@@ -193,6 +193,10 @@ describe("every way out of the front page", () => {
     // His name is on the page once, for Cork & Bell only: the link's words and its label.
     expect(html.match(/Nick Saraev/g)).toHaveLength(2);
     expect(credits).toContain('class="yt-icon"');
+    // His round photo sits beside his name: decorative (the name is right there), sized, lazy, and shipped.
+    expect(credits).toMatch(/<img class="yt-avatar" src="\/art\/nick-saraev\.webp" alt="" width="40" height="40" loading="lazy" \/>/);
+    expect(existsSync(join(SITE, "art", "nick-saraev.webp"))).toBe(true);
+    expect(css).toMatch(/\.yt-avatar \{[^}]*border-radius: 50%/);
     expect(credits).toContain("Every game here is open source.");
   });
 
