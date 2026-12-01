@@ -25,7 +25,7 @@
 // pose.ghost carries the same fields for these bodies as for the ghost ({limb, yaw, puff, nubs}):
 // the drawings read it whatever the character (emotes/svg.js, look3d/*.js). `nubs` is how much of
 // the body's own resting arms show (the robot's arms at its sides; the slime has none).
-import { EASE, clamp, mirrorPose } from "../emotes/rig.js";
+import { clamp, mirrorPose } from "../emotes/rig.js";
 import { GHOST, GHOST_RIG } from "./ghost-rig.js";
 
 /**
@@ -170,6 +170,3 @@ export function bodyRig(T, join) {
   const mirror = (p) => ({ ...mirrorPose(p), ghost: { ...p.ghost, yaw: -p.ghost.yaw } });
   return { rig, emotes: { byId: (id) => byId.get(id), mirror, top } };
 }
-
-/** How much of the resting arms a pose leaves showing (0 to 1), eased: for a body whose own arms give way to an emote's. */
-export const restingArms = (pose) => (pose ? EASE.s(clamp(pose.ghost?.nubs ?? 1, 0, 1)) : 1);
