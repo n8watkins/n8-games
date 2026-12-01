@@ -60,7 +60,7 @@ The global rules file (branches, pull requests, no merging without the owner's w
 
 ## The CI policy
 
-1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`).
+1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it changes only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
 2. Merging runs nothing more.
 3. The full suite (`npm run gate`, or the `predeploy-gate` workflow) runs once before a deploy, on the combined result of everything merged.
 4. Merges and deploys both happen only on the owner's word.
