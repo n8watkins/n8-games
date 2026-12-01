@@ -25,14 +25,6 @@ const MAX_FILE_BYTES = 25 * 1024 * 1024;
  */
 const TURNSTILE = "https://challenges.cloudflare.com";
 
-/**
- * Cloudflare Web Analytics: on a zone with it switched on, Cloudflare adds its beacon script to
- * every page, and the beacon reports to cloudflareinsights.com. Allowed so it is not refused with
- * a CSP error on every page load.
- */
-const WEB_ANALYTICS_SCRIPT = "https://static.cloudflareinsights.com";
-const WEB_ANALYTICS_REPORT = "https://cloudflareinsights.com";
-
 /** Where the kit's browser files are served: games import them by this site path. */
 export const KIT_CLIENT_PATH = "party-kit/client";
 
@@ -225,11 +217,13 @@ export function headersFile(scriptHashes, { frames = "none", microphone = [], im
   for (const a of paths) for (const b of paths) if (covers(a, b)) throw new Error(`Overlapping header paths: ${a} covers ${b}`);
   const csp = ({ images: extra = [], turnstile = everywhere } = {}) => [
     "default-src 'self'",
-    ["script-src 'self'", ...scriptHashes, ...(turnstile ? [TURNSTILE] : []), WEB_ANALYTICS_SCRIPT].join(" "),
+    // Nothing from outside but the bot check: no page loads an analytics beacon (Cloudflare Web
+    // Analytics is not on for this site), so none is allowed.
+    ["script-src 'self'", ...scriptHashes, ...(turnstile ? [TURNSTILE] : [])].join(" "),
     "style-src 'self'",
     ["img-src 'self' data: blob:", ...extra].join(" "),
     "font-src 'self'",
-    ["connect-src 'self'", ...(turnstile ? [TURNSTILE] : []), WEB_ANALYTICS_REPORT].join(" "),
+    ["connect-src 'self'", ...(turnstile ? [TURNSTILE] : [])].join(" "),
     `frame-src ${[...(own ? ["'self'"] : []), ...(turnstile ? [TURNSTILE] : [])].join(" ") || "'none'"}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
