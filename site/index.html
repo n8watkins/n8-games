@@ -35,8 +35,8 @@
   <body>
     <!-- The front page, in the look of https://n8builds.dev/builds/n8games. The hero first: the
          name, Join a party OR Start a party, and the real room looping. Then the games to play
-         solo (each of the Floor's also with friends), the games that need friends, the credits
-         and the n8builds footer. The props, the entrances, the clips and joining with a code are
+         solo (each of the Floor's also with friends), the games that need friends, the credits,
+         the open source and the n8builds footer. The props, the entrances, the clips and joining with a code are
          home.js; the line about a party just left and the build line are front.js. Start a party
          goes to /start/, which makes the party and then asks where it plays: the Floor or the
          Table (site/start/). -->
@@ -162,7 +162,7 @@
             <div class="game-text">
               <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 8 players</span><span class="chip">One device</span></div>
               <h3>Hot Potato</h3>
-              <p>Say a word out loud and pass the phone on, before the potato bursts. Alone, you play for your best score.</p>
+              <p>Say a word out loud and pass the device on, before the potato bursts. Alone, you play for your best score.</p>
               <p class="friends">With friends: pass the one device round. No party needed.</p>
               <div class="game-foot">
                 <div class="game-btns">
@@ -237,28 +237,38 @@
               his community on Skool.
             </p>
           </div>
-          <div class="credit" data-reveal>
-            <h3>Open source</h3>
-            <p>All of n8games is open source, MIT licensed, in one repository: the rooms, the party kit that runs them, and every game.</p>
-            <!-- One row a part: its name, its build page where it has one, its code. The rooms and
-                 the kit first, then the games, then the whole thing. -->
-            <p class="source-h">How it runs</p>
-            <ul class="source-list">
+        </div>
+      </section>
+
+      <!-- Open source: a section of its own. First n8games as a whole, its one build page and its
+           code, with its parts under it (the rooms, the kit, the site), which that one build page
+           covers, so each has only its code; then the games, each with its own build page and its
+           code. Side by side on a wide screen, one under the other on a phone. -->
+      <section class="open" data-zone="3" aria-labelledby="openTitle">
+        <h2 id="openTitle" class="sticker" data-reveal="stamp">Open source</h2>
+        <p class="pick-line" data-reveal>All of n8games is open source, MIT licensed, in one repository.</p>
+        <div class="source-cards">
+          <div class="credit source-card" data-reveal>
+            <div class="source-top">
+              <h3>All of n8games</h3>
+              <span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How n8games is made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games" target="_blank" rel="noopener" aria-label="n8-party-games, the code for all of it, on GitHub" title="n8-party-games on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span>
+            </div>
+            <p class="source-h">Its parts</p>
+            <ul class="source-list source-parts">
               <li><span class="source-name">The Floor<small>The party room you walk round</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/lobby" target="_blank" rel="noopener" aria-label="The Floor's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span class="source-name">The Table<small>The room for turn-based games</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/party" target="_blank" rel="noopener" aria-label="The Table's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span class="source-name">The party kit<small>Codes, seats and the server</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/party-kit" target="_blank" rel="noopener" aria-label="The party kit's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span class="source-name">This site<small>The front page and Start a party</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/site" target="_blank" rel="noopener" aria-label="This site's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
             </ul>
-            <p class="source-h">The games</p>
+          </div>
+          <div class="credit source-card" data-reveal>
+            <h3>The games</h3>
             <ul class="source-list">
               <li><span>Cork &amp; Bell</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/cork-and-bell" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/cork-and-bell" target="_blank" rel="noopener" aria-label="Cork &amp; Bell's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Tin Derby</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/tin-derby" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/tin-derby" target="_blank" rel="noopener" aria-label="Tin Derby's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Hot Potato</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/hot-potato" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/hot-potato" target="_blank" rel="noopener" aria-label="Hot Potato's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Who Am I?</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/who-am-i" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/who-am-i" target="_blank" rel="noopener" aria-label="Who Am I?'s code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Paper Masks</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/paper-masks" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/paper-masks" target="_blank" rel="noopener" aria-label="Paper Masks' code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
-            </ul>
-            <ul class="source-list source-whole">
-              <li class="source-all"><span>All of n8games</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How n8games is made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games" target="_blank" rel="noopener" aria-label="n8-party-games, the code for all of it, on GitHub" title="n8-party-games on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
             </ul>
           </div>
         </div>

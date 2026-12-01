@@ -161,6 +161,10 @@ describe("the games to play solo", () => {
     expect(solo).not.toMatch(/On the Floor|chip-floor|floor-line/);
     expect(games[2].text).toContain('<span class="chip">One device</span>');
     expect(games[2].text).toContain("With friends: pass the one device round. No party needed.");
+    // One device, not one phone: the card says device throughout.
+    expect(games[2].text).toContain("pass the device on");
+    // (Its words, not the icons' names: "Plays on a phone" is true, it plays on one.)
+    expect(games[2].text.replace(/<title>[^<]*<\/title>/g, "").replace(/<[^>]+>/g, "")).not.toMatch(/phone/i);
     expect(solo).not.toMatch(/one phone/i);
   });
 
@@ -232,7 +236,10 @@ describe("the sections", () => {
       ["soloTitle", "sticker"],
       ["friendsTitle", "sticker"],
       ["creditsTitle", "sticker"],
+      ["openTitle", "sticker"],
     ]);
+    // A seam before each section after the hero.
+    expect(css).toMatch(/\.solo::before,\s*\.friends-only::before,\s*\.credits::before,\s*\.open::before \{/);
     expect(css).not.toContain(".sticker-alt");
   });
 });
@@ -305,24 +312,34 @@ describe("every way out of the front page", () => {
     expect(css).toMatch(/\.yt-avatar \{[^}]*border-radius: 50%/);
   });
 
-  it("says all of n8games is open source: the rooms, the kit and each game, each with its code, and the whole repository", () => {
-    expect(credits).toContain("All of n8games is open source");
-    const source = part('<h3>Open source</h3>', "div", credits);
+  it("credits only Nick Saraev: Open source is a section of its own after it", () => {
+    expect(credits.match(/<div class="credit[ "]/g)).toHaveLength(1);
+    expect(credits).not.toContain("open source");
+    expect(html.indexOf('<section class="credits"')).toBeLessThan(html.indexOf('<section class="open"'));
+    expect(html.indexOf('<section class="open"')).toBeLessThan(html.indexOf('<footer class="n8-foot"'));
+  });
+
+  it("says all of n8games is open source: first the whole, its one build page and its code, with its parts under it, then each game", () => {
+    const open = part('<section class="open"');
+    expect(open).toContain("All of n8games is open source");
     const tree = "https://github.com/n8watkins/n8-party-games/tree/main/";
-    const code = linksIn(source).filter((l) => l.cls === "gh");
-    expect(code.map((l) => l.href)).toEqual([
-      ...["lobby", "party", "party-kit", "site"].map((dir) => tree + dir),
-      ...["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"].map((id) => `${tree}games/${id}`),
-      "https://github.com/n8watkins/n8-party-games",
+    const [whole, games] = [...open.matchAll(/<div class="credit source-card"/g)].map((m) => part(m[0], "div", open.slice(m.index)));
+    // The whole comes first: its name, How n8games is made and the repository, then its parts,
+    // which that one build page covers, so each has only its code.
+    expect(whole).toMatch(/<div class="source-top">\s*<h3>All of n8games<\/h3>/);
+    expect(linksIn(whole).map((l) => [l.cls, l.href])).toEqual([
+      ["how", "https://n8builds.dev/builds/n8games"],
+      ["gh", "https://github.com/n8watkins/n8-party-games"],
+      ...["lobby", "party", "party-kit", "site"].map((dir) => ["gh", tree + dir]),
     ]);
+    expect(whole.indexOf("</h3>")).toBeLessThan(whole.indexOf('class="source-list source-parts"'));
+    // The parts by name: the Floor is the party room (lobby/), the Table is party/.
+    expect(whole.replace(/<[^>]+>/g, " ")).toMatch(/The Floor\s+The party room[\s\S]*The Table[\s\S]*The party kit[\s\S]*This site/);
+    // Then the games, each with its own build page and its code.
+    const ids = ["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"];
+    expect(linksIn(games).map((l) => [l.cls, l.href])).toEqual(ids.flatMap((id) => [["how", `https://n8builds.dev/builds/n8games/${id}`], ["gh", `${tree}games/${id}`]]));
     // Every folder it links is a real one, so no link leads nowhere.
-    for (const { href } of code.slice(0, -1)) expect(existsSync(resolve(SITE, "..", href.slice(tree.length))), href).toBe(true);
-    // The rooms and the kit by name: the Floor is the party room (lobby/), the Table is party/.
-    expect(source.replace(/<[^>]+>/g, " ")).toMatch(/The Floor\s+The party room[\s\S]*The Table[\s\S]*The party kit/);
-    expect(linksIn(source).filter((l) => l.cls === "how").map((l) => l.href)).toEqual([
-      ...["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"].map((id) => `https://n8builds.dev/builds/n8games/${id}`),
-      "https://n8builds.dev/builds/n8games",
-    ]);
+    for (const { href } of linksIn(open).filter((l) => l.href.startsWith(tree))) expect(existsSync(resolve(SITE, "..", href.slice(tree.length))), href).toBe(true);
   });
 
   it("ends with the n8builds footer, its square mark, and the build line", () => {

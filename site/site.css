@@ -489,7 +489,8 @@ a {
 }
 /* The tint: plum, a little more with each section as the page goes down, one way only, so the
    page deepens from the hero's blue to the credits' plum (home.js sets data-zone on the root
-   from the section most in view: 0 the hero, 1 solo, 2 with friends, 3 credits). */
+   from the section most in view: 0 the hero, 1 solo, 2 with friends, 3 credits and open
+   source). */
 .tint {
   inset: 0;
   opacity: 0;
@@ -974,12 +975,13 @@ a {
 }
 .io .solo-games > :nth-child(odd),
 .io .friend-list > :nth-child(odd),
-.io .credit-cards > :nth-child(odd) {
+.io .credit-cards > :nth-child(odd),
+.io .source-cards > :nth-child(odd) {
   --tilt: -1.5deg;
 }
 .io .solo-games > :nth-child(even),
 .io .friend-list > :nth-child(even),
-.io .credit-cards > :nth-child(even) {
+.io .source-cards > :nth-child(even) {
   --tilt: 1.5deg;
 }
 .io [data-reveal="stamp"] {
@@ -1053,7 +1055,8 @@ a {
    page. */
 .solo::before,
 .friends-only::before,
-.credits::before {
+.credits::before,
+.open::before {
   content: "";
   display: block;
   height: 12px;
@@ -1465,7 +1468,46 @@ a {
   width: 20px;
   height: 20px;
 }
-/* Open source: one row a game, its name, its build page and its code; the last row the whole thing. */
+/* ---------- Open source ----------
+   Two cards: n8games as a whole on top of its parts, and the games. Side by side on a wide
+   screen, the same height, one under the other on a phone. */
+.open {
+  margin-top: 52px;
+}
+.open .pick-line {
+  margin-bottom: 26px;
+}
+.source-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+@media (min-width: 760px) {
+  .source-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* All of n8games: its name with its one build page and its code on the same line. */
+.source-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+/* Both cards' names on a line as tall as the links beside the first, so the two line up. */
+.source-card h3 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* Its parts hang under it on a rail, so they read as its own. */
+.source-list.source-parts {
+  margin-left: 6px;
+  padding-left: 16px;
+  border-left: 3px solid var(--line);
+}
+/* One row a part or a game: its name, its build page where it has one, its code. */
 .source-list {
   display: grid;
   margin-top: 10px;
@@ -1486,11 +1528,7 @@ a {
 .source-list li:last-child {
   border-bottom: 0;
 }
-.source-list .source-all {
-  color: var(--ink);
-  font-weight: 800;
-}
-/* The rooms and the kit say in a few words what each is. */
+/* The parts say in a few words what each is. */
 .source-name {
   display: flex;
   flex-direction: column;
@@ -1511,16 +1549,6 @@ a {
 }
 .credit .source-h + .source-list {
   margin-top: 4px;
-}
-.source-whole {
-  margin-top: 8px;
-  border-top: 2px solid var(--line);
-}
-@media (min-width: 760px) {
-  .credit-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
 }
 
 /* ---------- The n8builds footer ----------
