@@ -303,7 +303,9 @@ describe("each game's clip", () => {
     expect(games).toHaveLength(3);
     for (const { id, text } of games) {
       const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
-      expect(video, id).toContain(`src="/clips/${id}.mp4"`);
+      // The smaller webm (AV1) first, the mp4 for a browser that cannot play it.
+      const sources = [...text.matchAll(/<source src="([^"]+)" type=(?:'([^']+)'|"([^"]+)")/g)].map((m) => [m[1], m[2] ?? m[3]]);
+      expect(sources, id).toEqual([[`/clips/${id}.webm`, 'video/webm; codecs="av01.0.05M.08"'], [`/clips/${id}.mp4`, "video/mp4"]]);
       expect(video, id).toContain(`poster="/clips/${id}.webp"`);
       for (const word of ["muted", "loop", "playsinline", 'preload="none"']) expect(video, `${id}: ${word}`).toContain(word);
       expect(video, id).toMatch(/aria-label="[^"]+"/);
@@ -312,7 +314,7 @@ describe("each game's clip", () => {
 
   it("ships with the site, at a size a phone can afford", () => {
     let total = 0;
-    const files = [...games.flatMap(({ id }) => [`clips/${id}.mp4`, `clips/${id}.webp`]), "clips/who-am-i.webp", "clips/paper-masks.webp"];
+    const files = [...games.flatMap(({ id }) => [`clips/${id}.webm`, `clips/${id}.mp4`, `clips/${id}.webp`]), "clips/who-am-i.webp", "clips/paper-masks.webp"];
     for (const file of files) {
       const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
       expect(size, file).toBeGreaterThan(0);

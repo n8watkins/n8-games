@@ -30,6 +30,8 @@ const PINNED = {
   "art/room-light.webp": "site/art/room-light.webp",
   "art/door-table.webp": "site/art/door-table.webp",
   ...Object.fromEntries(["cork-and-bell", "tin-derby", "who-am-i", "paper-masks", "hot-potato"].flatMap((id) => [`clips/${id}.mp4`, `clips/${id}.webp`].map((f) => [f, `site/${f}`]))),
+  // The three solo games' smaller clips (AV1 in webm), which the page offers before the mp4.
+  ...Object.fromEntries(["cork-and-bell", "tin-derby", "hot-potato"].map((id) => [`clips/${id}.webm`, `site/clips/${id}.webm`])),
   // Tin Derby (games/tin-derby): its page, the view the party room mounts, the rules and numbers the page runs.
   "tin-derby/page/index.html": "games/tin-derby/page/index.html",
   "tin-derby/page/party-view.js": "games/tin-derby/page/party-view.js",
