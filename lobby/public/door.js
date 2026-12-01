@@ -43,23 +43,18 @@ function keepName(name) {
 /**
  * @param {HTMLElement} root
  * @param {import("/party-kit/client/party-client.js").PartyClient} link
- * @param {{mode: "start" | "join", code?: string, message?: string, as?: "player" | "screen", small?: boolean, rejoin?: boolean, room?: "turn-based"}} opts
+ * @param {{mode: "start" | "join", code?: string, message?: string, as?: "player" | "screen", small?: boolean, rejoin?: boolean}} opts
  *   as: what the device leans to (a link may ask for the screen). small: a phone. rejoin: the
  *   front page's "Rejoin": join at once with the code and the name this device remembers. Tried
- *   once; if it fails the form stays, with the reason, and nothing is tried again. room: the
- *   room this way in starts a party for (the front page's /table/: "turn-based", the Table),
- *   which it names and whose words it uses; without it, the party room's own way in, unchanged.
+ *   once; if it fails the form stays, with the reason, and nothing is tried again.
  * @returns {{close: () => void}}
  */
 export function openDoor(root, link, opts) {
   const el = h("div", "door", "", root);
-  // A way in that belongs to one room (the front page's /table/ starts at the Table) says so,
-  // and takes the site's look there (lobby.css, .door[data-room]).
-  if (opts.room) el.dataset.room = opts.room;
   const card = h("main", "door-card", "", el);
   const brand = h("div", "brand", "", card);
   h("span", "brand-mark", "", brand);
-  h("span", "", opts.room ? "n8games" : "n8 Party", brand);
+  h("span", "", "n8 Party", brand);
   let mode = opts.mode;
   let as = opts.as === "screen" ? "screen" : "player";
   /** What is known about the party whose code is typed: {code, players, screen} or null. */
@@ -75,7 +70,7 @@ export function openDoor(root, link, opts) {
   function draw(focus = true) {
     for (const child of [...card.children]) if (child !== brand) child.remove();
     const starting = mode === "start";
-    const plan = doorPlan({ small: !!opts.small, starting, as, screenTaken: !!party?.screen, room: opts.room });
+    const plan = doorPlan({ small: !!opts.small, starting, as, screenTaken: !!party?.screen });
     as = plan.as;
     h("h1", "door-title", plan.title, card);
     h("p", "door-sub", plan.sub, card);
@@ -109,7 +104,7 @@ export function openDoor(root, link, opts) {
     if (plan.choice === "cards") {
       group = h("div", "roles", "", form);
       group.setAttribute("role", "radiogroup");
-      for (const [value, title, text] of roleCards(partyMode() ?? opts.room)) {
+      for (const [value, title, text] of roleCards(partyMode())) {
         const label = h("label", value === as ? "role picked" : "role", "", group);
         const input = h("input", "", "", label);
         input.type = "radio";
@@ -194,12 +189,12 @@ export function openDoor(root, link, opts) {
       if (closed || typed.code !== asked || mode !== "join") return;
       party = preview ? { code: asked, players: preview.players ?? [], screen: !!preview.screen, full: !!preview.full, mode: preview.mode ?? null } : null;
       missing = gone ? asked : null;
-      const next = doorPlan({ small: !!opts.small, starting, as, screenTaken: !!party?.screen, room: opts.room });
+      const next = doorPlan({ small: !!opts.small, starting, as, screenTaken: !!party?.screen });
       // The device had chosen to be the screen and cannot be: the form changes, so draw it again.
       if (next.as !== as) return draw();
       // Otherwise only what is offered changes, in place, so a name being typed keeps its cursor.
       if (group) group.hidden = next.choice !== "cards";
-      for (const [value, , text] of roleCards(partyMode() ?? opts.room)) if (cardText.has(value)) cardText.get(value).textContent = text;
+      for (const [value, , text] of roleCards(partyMode())) if (cardText.has(value)) cardText.get(value).textContent = text;
       if (swap) swap.hidden = !next.link;
       note.textContent = next.note;
       note.hidden = !next.note;

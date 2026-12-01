@@ -3,19 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#dfe8fb" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#08102a" media="(prefers-color-scheme: dark)" />
-    <meta name="color-scheme" content="light dark" />
-    <title>n8games - start a party at the Table</title>
-    <link rel="icon" href="/icons/icon-192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <!-- The party room's way in, as /lobby/?start shows it, in the front page's blue (door.js, opts.room). -->
-    <link rel="stylesheet" href="/lobby/lobby.css" />
-    <script type="module" src="/table/start.js"></script>
+    <meta name="theme-color" content="#0a1230" />
+    <meta name="color-scheme" content="dark" />
+    <title>Start a party - n8games</title>
+    <!-- The old "Start at the Table" address, kept for phones that saved it: starting a party is
+         one way in now (/start/), which makes the party and then asks where it plays. This sends
+         the visit on there with the Table marked, replacing itself so the back button skips it. -->
+    <meta http-equiv="refresh" content="0; url=/start/?at=table" />
+    <script>
+      location.replace("/start/?at=table" + (location.search ? "&" + location.search.slice(1) : ""));
+    </script>
+    <link rel="stylesheet" href="/site.css" />
   </head>
   <body>
-    <div id="app"></div>
-    <noscript>Starting a party needs JavaScript.</noscript>
+    <main class="wrap">
+      <p class="made-help"><a href="/start/?at=table">Start a party</a></p>
+    </main>
   </body>
 </html>

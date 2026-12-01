@@ -48,6 +48,8 @@ export default defineConfig({
       { find: /^n8-party-games\/release$/, replacement: here("./scripts/release-stub.js") },
       // The pages' copy at its site path (site/release-line.js imports it): the same stand-in.
       { find: /^\/release\.js$/, replacement: here("./scripts/release-stub.js") },
+      // The room's shared rules by their site path, as a site page imports them (site/start/plan.js).
+      { find: /^\/lobby\/shared\/(.+)$/, replacement: `${here("./lobby/shared/")}$1` },
       // The 3D look's three.js is the copy Cork & Bell serves (lobby/public/look3d/three.js): the same release as this package's.
       { find: /^\/cork-and-bell\/game\/vendor\/three\.module\.js$/, replacement: "three" },
     ],

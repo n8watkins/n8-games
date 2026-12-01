@@ -124,11 +124,11 @@ export function tableServerParts({ manifest }) {
  * lobby's server code is not among them.
  */
 const siteEntries = [
-  // The front page, games first: joining or starting a party, the Floor and the Table with their
-  // games (a demo for each that plays alone), Hot Potato, credits (index.html, its props and
-  // clips woken by home.js, joining with a code by join.js), with its pictures, each game's clip
-  // and poster, its two self-hosted fonts (SIL OFL, licenses beside them), and the line about
-  // the party this device has just left (front.js).
+  // The front page: join a party or start one, beside the real room looping; the games to play
+  // solo, the games that need friends, credits (index.html, its props, entrances and clips woken
+  // by home.js, joining with a code by join.js), with its pictures, each game's clip and poster,
+  // its two self-hosted fonts (SIL OFL, licenses beside them), and the line about the party this
+  // device has just left (front.js).
   { from: join(ROOT, "site", "index.html"), to: "index.html" },
   { from: join(ROOT, "site", "site.css"), to: "site.css" },
   { from: join(ROOT, "site", "front.js"), to: "front.js" },
@@ -143,7 +143,9 @@ const siteEntries = [
   { from: join(ROOT, "site", "release-switch.js"), to: "release-switch.js" },
   { from: join(ROOT, "site", "art"), to: "art" },
   { from: join(ROOT, "site", "fonts"), to: "fonts" },
-  // Starting a party at the Table: the party room's way in, then straight to the Table.
+  // Starting a party: one party made, its code shown, then the Floor or the Table (site/start/).
+  { from: join(ROOT, "site", "start"), to: "start" },
+  // The old "Start at the Table" address, kept for saved links: it sends the visit on to /start/.
   { from: join(ROOT, "site", "table"), to: "table" },
   // The web app manifest and its icons (scripts/make-icons.py draws them): "Add to Home Screen" opens the site full screen.
   { from: join(ROOT, "site", "manifest.webmanifest"), to: "manifest.webmanifest" },
@@ -238,7 +240,7 @@ export const SOURCES = entries.map((entry) => entry.from);
  * other page may. Who Am I? at the Table shows each name's picture straight from Wikimedia, as
  * its own site does (games/who-am-i/README.md, "For the page builder"): the Table's pages,
  * and only those, may load pictures from there. Only the pages that make rooms (those that load
- * the kit's bot check: the party room's way in, the Table's start page, a hosted game's own page
+ * the kit's bot check: the party room's way in, the front page's start page, a hosted game's own page
  * with the kit's lobby) may load anything from Turnstile (party-kit/build/public.mjs, roomMakingPages).
  */
 const HEADERS = { frames: "self", microphone: ["/lab/hot-potato/*", "/one-device/hot-potato/*"], images: { [TABLE_PAGES]: [PICTURE_HOST] } };
