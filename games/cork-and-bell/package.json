@@ -1,0 +1,32 @@
+{
+  "name": "cork-and-bell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cork & Bell: a 1930s fairground cork-gun shooting gallery. Solo in the browser, or a battle of two to four stalls.",
+  "license": "MIT",
+  "exports": {
+    ".": "./party.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "party.js",
+    "index.html",
+    "game",
+    "tools/*.mjs",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "cd ../.. && vitest run games/cork-and-bell",
+    "test:engines": "node tools/engines.mjs",
+    "playtest": "node tools/playtest.mjs",
+    "playtest:battle": "node tools/playtest-battle.mjs",
+    "fps": "node tools/gpu-fps.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "three": "^0.187.0",
+    "vitest": "5.1"
+  }
+}

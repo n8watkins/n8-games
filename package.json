@@ -43,8 +43,8 @@
     "test": "vitest run",
     "predeploy": "node .github/scripts/predeploy.mjs --deploy",
     "gate": "node .github/scripts/predeploy.mjs",
-    "playtest": "node node_modules/cork-and-bell/tools/playtest.mjs",
-    "playtest:battle": "node node_modules/cork-and-bell/tools/playtest-battle.mjs",
+    "playtest": "node games/cork-and-bell/tools/playtest.mjs",
+    "playtest:battle": "node games/cork-and-bell/tools/playtest-battle.mjs",
     "test:room": "node party-kit/test/e2e-room.mjs",
     "test:lobby": "node lobby/test/e2e-lobby.mjs",
     "test:lobby:full": "node lobby/test/e2e-lobby.mjs --full=1",
@@ -94,7 +94,7 @@
     "lean-qr": "^2.7.4"
   },
   "devDependencies": {
-    "cork-and-bell": "github:n8watkins/cork-and-bell#32a420b8c1538a82e175f8f318389050c38ad387",
+    "cork-and-bell": "file:games/cork-and-bell",
     "esbuild": "^0.28.2",
     "hot-potato": "file:games/hot-potato",
     "paper-masks": "file:games/paper-masks",

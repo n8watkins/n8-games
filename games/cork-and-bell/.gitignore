@@ -1,0 +1,5 @@
+*.blend1
+tools/blender/out/
+tools/blender/layout.json
+shots/
+.chrome-gpu-profile/

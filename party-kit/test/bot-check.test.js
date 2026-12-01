@@ -223,6 +223,19 @@ describe("making a room with the bot check", () => {
     }
   });
 
+  it("tells a game's page about the site's party only where the site has one", async () => {
+    const { env } = site({});
+    expect((await send(api("/config", { method: "GET" }), env)).party).toBeNull();
+    const party = { home: "/", start: "/lobby/?start", join: "/lobby/?join=" };
+    expect((await send(api("/config", { method: "GET" }), env, { party })).party).toEqual(party);
+  });
+
+  it("tells a game's page whether the test games are on, for its ?auto=1 battles", async () => {
+    expect((await send(api("/config", { method: "GET" }), site({}).env)).testGames).toBe(false);
+    expect((await send(api("/config", { method: "GET" }), site({ PARTY_TEST_GAMES: "off" }).env)).testGames).toBe(false);
+    expect((await send(api("/config", { method: "GET" }), site({ PARTY_TEST_GAMES: "on" }).env)).testGames).toBe(true);
+  });
+
   it("hands the page its site key when it is on", async () => {
     const { env } = site(on);
     expect((await send(api("/config", { method: "GET" }), env)).turnstileSiteKey).toBe("0x4AAAAAAAtest");

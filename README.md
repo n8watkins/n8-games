@@ -9,13 +9,13 @@ Play it at https://partygames.n8builds.dev.
 
 ## The games
 
-This is the home of every n8games game: the ones made here each have a folder of their own under [`games/`](games), and two have repositories of their own.
+This is the home of every n8games game: each has a folder of its own under [`games/`](games), and Who Am I? also has a repository of its own.
 
 <table>
 <tr>
 <td width="120"><img src="site/art/tile-cork.webp" alt="Cork &amp; Bell" width="120"></td>
 <td>
-<b><a href="https://github.com/n8watkins/cork-and-bell">Cork &amp; Bell</a></b> (its own repository) - a 1930s fairground cork-gun shooting gallery at dusk.
+<b><a href="games/cork-and-bell">Cork &amp; Bell</a></b> - a 1930s fairground cork-gun shooting gallery at dusk.
 Play one stall alone in the browser, or a battle of two to four stalls in the party room's Floor, each player on their own phone.
 </td>
 </tr>
@@ -60,12 +60,12 @@ This repository is four things: the party kit, the party room (the lobby), the i
   `site/test/home.test.js` checks that every game it lists is one the production wall (`lobby/wall.js`) plays, and that every link leads to a page the site serves.
 - [`games/`](games) - every game made in this repository, one self-contained folder each, with its own `package.json`, README and tests (each is an npm workspace).
   A game reaches the hub only through the kit's contract and the hub's package name (`n8-party-games/...`), never by a path into the hub.
-  The folders do not decide the addresses: Tin Derby is served at `/tin-derby/`, the Table games' views at `/party/games/`, Hot Potato at `/one-device/hot-potato/` (the front page's Hot Potato demo) and its hearing test at `/lab/hot-potato/`, and `site/test/served-addresses.test.js` pins them.
+  The folders do not decide the addresses: Cork & Bell is served at `/cork-and-bell/`, Tin Derby at `/tin-derby/`, the Table games' views at `/party/games/`, Hot Potato at `/one-device/hot-potato/` (the front page's Hot Potato demo) and its hearing test at `/lab/hot-potato/`, and `site/test/served-addresses.test.js` pins them.
 - [`landing/`](landing/public/index.html) - a new front page that is waiting for approval. Only the local build serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`.
 - [`party-kit/GAME-CONTRACT.md`](party-kit/GAME-CONTRACT.md) - what a game must export for the site to host it.
 - [`DEPLOY.md`](DEPLOY.md) - the checklist for every deploy.
 
-Cork & Bell is its own repository, installed here as a git dependency, and plays on its own from there too.
+Cork & Bell lives in [`games/cork-and-bell`](games/cork-and-bell), with the history of the repository it used to have, and plays on its own at `/cork-and-bell/` too.
 It is built with three.js and light baked in Blender.
 
 Cork & Bell and Tin Derby hang on the party room's wall and are played inside the room: when one wins the vote it starts for the party's seats, and the places go on the Tonight board.
@@ -78,7 +78,7 @@ Coin Flip and Count to ten, placeholders marked as tests, hang only in local pla
 
 ```sh
 npm install
-npm run dev     # http://localhost:8791/ (the party room) and /cork-and-bell/ (the game on its own)
+npm run dev     # http://localhost:8791/ (the party room) and /cork-and-bell/ (Cork & Bell on its own)
 npm test
 ```
 
@@ -89,9 +89,8 @@ See the kit's README for the other commands.
 
 The games in `games/` are npm workspaces, linked into `node_modules/` by `npm install`, and share its one copy of every tool.
 So is this repository itself (`node_modules/n8-party-games`), which is how a game imports the kit by name, and so is the party room's `lobby/` (`node_modules/@n8games/lobby`, private), which is how a game's tests reach the room and the in-house test helpers.
-Cork & Bell is a git dependency, pinned in `package.json`.
+Every hosted game is one of these workspaces; the only git dependency left is release-kit.
 npm 12 refuses those unless told otherwise, so [`.npmrc`](.npmrc) sets `allow-git=root`: the git dependencies this package names itself are allowed, and no others.
-While a game's repository is private, `npm install` also needs a GitHub login that can read it.
 
 ## How a game gets in
 
@@ -121,7 +120,7 @@ Each of his prompts is a single-player build; each game here takes one and remak
 
 | Game | Nick's prompt | From his video | State |
 | --- | --- | --- | --- |
-| [Cork & Bell](https://github.com/n8watkins/cork-and-bell) | The cork gallery | [I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible](https://www.youtube.com/watch?v=wpFw66kKixU) | Built |
+| [Cork & Bell](games/cork-and-bell) | The cork gallery | [I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible](https://www.youtube.com/watch?v=wpFw66kKixU) | Built |
 | Flood | The tile river | [I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible](https://www.youtube.com/watch?v=wpFw66kKixU) | Planned |
 | Bathtub Regatta ([Tin Derby](games/tin-derby) on the party room's wall) | Wind-up derby | [13 INSANE Things You Can Build w/ Claude Fable 5.2](https://www.youtube.com/watch?v=5mA9Hab09Do) | Built |
 | Fox Trouble | The fox knight, loosely | [13 INSANE Things You Can Build w/ Claude Fable 5.2](https://www.youtube.com/watch?v=5mA9Hab09Do) | Planned |

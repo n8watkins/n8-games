@@ -65,13 +65,19 @@ async function resolveRoom(env, value) {
  *   POST /api/party/join/:pinOrCode    {nickname, as?}                                   -> {code, pin, token, seat, role}
  *   GET  /api/party/rooms/:code/ws[?lag=ms]                                              WebSocket; its first message is {t: "hello", token}
  *   GET  /api/party/qr.svg?text=<this site's join link>                                  a QR code as SVG
- *   GET  /api/party/config                                                               {publicOrigin, simLatency, testGames, testAwayGraceMs, turnstileSiteKey}
+ *   GET  /api/party/config                                                               {publicOrigin, simLatency, testGames, testAwayGraceMs, turnstileSiteKey, party}
  *   GET  /api/party/scores/:game                                                         -> {top: [{name, score, at}]}
  *   POST /api/party/scores/:game       {name: "ABC", seed, ...what scoreRun reads}       -> {top, place, score}  (a game with scoreRun)
  *   POST /api/party/scores/:game       {name: "ABC", score}                              -> {top, place}  (a game without)
  *
  * `options.scores` names the games that have a score board: {max} (the most one round can score)
  * and, for a game that can play a run again, `scoreRun(run) -> score | null` (score-logic.js).
+ *
+ * `options.party` is for a site with a party room (the party site): `{home, start, join}`, the
+ * paths of its front page, of starting a party and of joining one (a code is put after `join`).
+ * The config hands it to a game's page as `party`, and the page then sends friends to a party
+ * instead of making a room of the game's own (GAME-CONTRACT.md, "A site with a party room"). A
+ * game's own site leaves it out, and the config says `party: null`.
  *
  * A site with a second kind of room (the party site's lobby) calls this once more with
  * `options.prefix` (its own path, "/api/lobby"), `options.rooms` (that room class's binding) and
@@ -111,6 +117,8 @@ async function route(request, env, url, options) {
       testAwayGraceMs: env.PARTY_DEBUG === "on" && Number(env.PARTY_TEST_AWAY_GRACE_MS) > 0 ? Number(env.PARTY_TEST_AWAY_GRACE_MS) : null,
       // The widget only appears when the server will also check its token.
       turnstileSiteKey: botCheckEnabled(env) && env.TURNSTILE_SITE_KEY ? env.TURNSTILE_SITE_KEY : null,
+      // A site with a party room: where a game's page sends friends ({home, start, join}), or null.
+      party: options.party ?? null,
     }, 200, { "Cache-Control": CONFIG_CACHE });
   }
 

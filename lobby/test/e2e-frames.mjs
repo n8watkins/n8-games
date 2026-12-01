@@ -23,7 +23,8 @@ const PATHS = ["/lobby/", "/cork-and-bell/", "/"];
 for (const path of PATHS) {
   const res = await fetch(base + path);
   const csp = res.headers.get("content-security-policy") ?? "";
-  check(/frame-ancestors 'self'(;|$)/.test(csp) && res.headers.get("x-frame-options") === "SAMEORIGIN" && /frame-src 'self' /.test(csp), `${path} is served with frame-ancestors 'self', X-Frame-Options: SAMEORIGIN and frame-src 'self'`);
+  // frame-src is 'self', with Turnstile's frame after it only on a page that makes rooms (not the front page since it lost its doors).
+  check(/frame-ancestors 'self'(;|$)/.test(csp) && res.headers.get("x-frame-options") === "SAMEORIGIN" && /frame-src 'self'( |;|$)/.test(csp), `${path} is served with frame-ancestors 'self', X-Frame-Options: SAMEORIGIN and frame-src 'self'`);
 }
 
 // Another site: a page that frames each of them.

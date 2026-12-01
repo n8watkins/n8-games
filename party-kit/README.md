@@ -311,7 +311,7 @@ The plain logic is `src/core/audience.js`: `hasAudience`, `isUpright`, `needsSpo
 | `POST /api/party/join/:pinOrCode` `{nickname, as?}` | `{code, pin, token, seat, role}` |
 | `GET /api/party/rooms/:code/ws` (`?lag=150` in tests) | WebSocket; its first message is `hello {token}` ("The socket handshake") |
 | `GET /api/party/qr.svg?text=<this site's join link>` | A QR code as SVG (only `<origin>/<path>?join=<PIN or code>`) |
-| `GET /api/party/config` | `{publicOrigin, simLatency, testGames, turnstileSiteKey}` (`testGames`: `PARTY_TEST_GAMES` is `"on"`, so a game's page may honour its own test switches) |
+| `GET /api/party/config` | `{publicOrigin, simLatency, testGames, turnstileSiteKey, party}` (`testGames`: `PARTY_TEST_GAMES` is `"on"`, so a game's page may honour its own test switches; `party`: the site's party room, `{home, start, join}` from `handlePartyApi`'s `options.party`, or `null`: GAME-CONTRACT.md, "A site with a party room") |
 | `GET /api/party/scores/:game` | `{top: [{name, score, at}]}`: the game's ten best, best first |
 | `POST /api/party/scores/:game` `{name: "ABC", seed, ...}` | `{top, place, score}`: the run played again and chalked up (a game with `scoreRun`); 400 `bad_request` when it will not score, 409 `already_chalked` when that run is on the board |
 | `POST /api/party/scores/:game` `{name: "ABC", score}` | `{top, place}` (`place` is -1 when the score did not make the ten; a game without `scoreRun`) |
