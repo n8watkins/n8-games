@@ -1,7 +1,7 @@
 // The site-wide cap on wrong PINs (pin-logic.js, PIN_MISSES) on the real PinDirectory class, run
 // on a real SQLite database (node:sqlite) in place of the Durable Object's, and through the door.
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
+import { sqlStorage } from "./sql-storage.js";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -15,27 +15,6 @@ vi.mock("cloudflare:workers", () => ({
 const { PinDirectory, PIN_MISSES, PIN_MISSES_MESSAGE, missesLeft } = await import("../src/worker/pin-directory.js");
 const { handlePartyApi } = await import("../src/worker/index.js");
 const { PROTOCOL, PROTOCOL_HEADER } = await import("../src/worker/http.js");
-
-/** A Durable Object's storage with its SQL API over an in-memory SQLite database. */
-function sqlStorage() {
-  const db = new DatabaseSync(":memory:");
-  const sql = {
-    exec(query, ...params) {
-      if (params.length === 0 && query.split(";").filter((s) => s.trim()).length > 1) {
-        db.exec(query);
-        return { toArray: () => [], one: () => undefined, rowsWritten: 0 };
-      }
-      const statement = db.prepare(query);
-      if (/^\s*select/i.test(query)) {
-        const rows = statement.all(...params).map((row) => ({ ...row }));
-        return { toArray: () => rows, one: () => rows[0], rowsWritten: 0 };
-      }
-      const { changes } = statement.run(...params);
-      return { toArray: () => [], one: () => undefined, rowsWritten: Number(changes) };
-    },
-  };
-  return { sql, setAlarm: async () => {}, deleteAlarm: async () => {} };
-}
 
 function directory(storage = sqlStorage()) {
   return { pins: new PinDirectory({ storage }, {}), storage };
