@@ -246,6 +246,14 @@ export const SOURCES = entries.map((entry) => entry.from);
 const HEADERS = { frames: "self", microphone: ["/lab/hot-potato/*", "/one-device/hot-potato/*"], images: { [TABLE_PAGES]: [PICTURE_HOST] } };
 
 /**
+ * Site folders whose .js files are minified as they are built: the three.js that Cork & Bell
+ * vendors (r186, readable in the repository, since three.js no longer publishes a minified
+ * build), which the party room's 3D look loads too (lobby/public/look3d/three.js). Tin Derby's
+ * older copy is already minified.
+ */
+export const MINIFIED = ["cork-and-bell/game/vendor"];
+
+/**
  * What stays at its own address as well as in the release's folder, as a real file: what
  * something other than a page's own code reads there. An installed site ("Add to Home Screen")
  * reads its manifest and the manifest's icons by these addresses; the release record at
@@ -270,7 +278,7 @@ export const STABLE_MEDIA = ["cork-and-bell/game/baked"];
  * the site was before release folders. Returns every file as `{path, bytes}`. No release record.
  */
 export function buildTree(out, { preview = PREVIEW } = {}) {
-  const files = buildPublic({ out, entries: entriesFor(preview), ...HEADERS, botCheck: "room-making", computedImports: COMPUTED_IMPORTS });
+  const files = buildPublic({ out, entries: entriesFor(preview), ...HEADERS, botCheck: "room-making", computedImports: COMPUTED_IMPORTS, minify: MINIFIED });
   return [...files].sort((a, b) => a.path.localeCompare(b.path));
 }
 

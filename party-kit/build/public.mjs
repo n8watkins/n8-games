@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { init as initLexer, parse as parseModule } from "es-module-lexer";
 
 await initLexer();
@@ -274,9 +275,12 @@ export function headersFile(scriptHashes, { frames = "none", microphone = [], im
  * "room-making"` finds those paths in what was built: the pages that load the kit's bot check
  * (roomMakingPages). `computedImports` lists the site paths of files whose computed import() is
  * known and harmless (it then goes unfollowed); any other one fails the build, since a page that
- * reaches the bot check through one would be missed.
+ * reaches the bot check through one would be missed. `minify` lists site folders ("game/vendor")
+ * whose .js files are minified as they are copied (esbuild, license comments kept): for a
+ * vendored library that ships readable, like three.js, which no longer publishes a minified
+ * build. The sources stay readable in the repository.
  */
-export function buildPublic({ out, entries, frames = "none", microphone = [], images = {}, botCheck = ["/*"], computedImports = [] }) {
+export function buildPublic({ out, entries, frames = "none", microphone = [], images = {}, botCheck = ["/*"], computedImports = [], minify = [] }) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const { from, to } of entries) {
@@ -286,6 +290,14 @@ export function buildPublic({ out, entries, frames = "none", microphone = [], im
       // Dotfiles (editor swap files, .DS_Store) never belong on the site.
       filter: (src) => !relative(from, src).split(sep).some((part) => part.startsWith(".")),
     });
+  }
+  for (const folder of minify) {
+    const root = join(out, folder);
+    if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Not a folder to minify: ${folder}`);
+    for (const file of walk(root).filter((f) => f.endsWith(".js"))) {
+      const { code } = transformSync(readFileSync(file, "utf8"), { minify: true, format: "esm", legalComments: "inline", sourcefile: relative(out, file) });
+      writeFileSync(file, code);
+    }
   }
   const files = walk(out);
   const tooBig = files.filter((f) => statSync(f).size > MAX_FILE_BYTES);
