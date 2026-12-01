@@ -2,7 +2,7 @@
 // It needs its own server with fresh storage, so earlier runs do not count against the limits:
 //
 //   npx wrangler dev --local --env="" --port 8804 --local-upstream localhost:8804 --persist-to <empty folder>
-//   node party-kit/test/e2e-production.mjs http://localhost:8804
+//   node party-kit/test/e2e-production.mjs http://localhost:8804   (or --base=http://localhost:8804, as the pre-deploy gate passes it)
 //
 // --local-upstream keeps the local address: without it, the top level's custom domain would be
 // the Worker's own address, and this site's local join links would not get a QR code.
@@ -12,7 +12,8 @@
 // API's security headers.
 import http from "node:http";
 
-const base = process.argv[2] ?? "http://localhost:8804";
+const arg = process.argv[2];
+const base = (arg?.startsWith("--base=") ? arg.slice("--base=".length) : arg) ?? "http://localhost:8804";
 const api = base + "/api/party";
 const problems = [];
 const say = (ok, what) => {
