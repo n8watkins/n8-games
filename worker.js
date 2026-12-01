@@ -12,8 +12,10 @@ import { GAMES, SCORE_BOARDS } from "./games.js";
 import { createLobbyRoom } from "./lobby/server/lobby-room.js";
 import { wallFor } from "./lobby/wall.js";
 
-// A game's own page (/cork-and-bell/) still makes rooms of its own, as it does on the game's own
-// site. One room class runs one game's rounds, so those rooms are the first game's.
+// A game's own page (/cork-and-bell/) can still make rooms of its own, as it does on the game's own
+// site: here only its test runs do (?auto=1 with host, join or screen, where the test games are
+// on), since its page sends friends to a party (PARTY_WAYS). One room class runs one game's
+// rounds, so those rooms are the first game's.
 const first = GAMES[0];
 
 export const PartyRoom = createPartyRoom(first.game);
@@ -31,6 +33,14 @@ const SCORES = SCORE_BOARDS;
  * PARTY_TEST_GAMES is "on" (the local environment), the one switch every test-only thing follows.
  */
 const TEST_SCORES = { ...SCORES, "e2e-test": { max: 1000 } };
+
+/**
+ * This site's party, as /api/party/config tells a game's page (the kit's `options.party`): the
+ * front page (a game's "Leave"), starting a party on the Floor (the front page's "Start on the
+ * Floor"), and joining one by code (the front page's Join form). A game's "Battle with friends"
+ * goes here, after asking, instead of making a room of the game's own.
+ */
+const PARTY_WAYS = Object.freeze({ home: "/", start: "/lobby/?start", join: "/lobby/?join=" });
 
 /**
  * For the tests and the cost measurements, and only where PARTY_DEBUG is "on" (the local
@@ -53,6 +63,6 @@ export default {
     const scores = env.PARTY_TEST_GAMES === "on" ? TEST_SCORES : SCORES;
     // No file is at this address (Workers serves a file without asking the Worker): the files'
     // own 404, never kept by a browser, even under a release's folder (assetOr404).
-    return (await handlePartyApi(request, env, { scores })) ?? assetOr404(env.ASSETS.fetch(request));
+    return (await handlePartyApi(request, env, { scores, party: PARTY_WAYS })) ?? assetOr404(env.ASSETS.fetch(request));
   },
 };

@@ -108,6 +108,15 @@ describe("the site's Worker (worker.js)", () => {
     return (await site.fetch(request, { ...env, ...vars })).status;
   }
 
+  it("tells a game's page where this site's party is, so its friends go to a party, not a room of the game's own", async () => {
+    const { default: site } = await import("../../worker.js");
+    const { env } = boardEnv();
+    const res = await site.fetch(new Request("https://party.test/api/party/config", { headers: { "CF-Connecting-IP": "203.0.113.9" } }), env);
+    const config = await res.json();
+    // The front page (a game's "Leave"), the Floor's start ("Start on the Floor") and the Join form's address.
+    expect(config.party).toEqual({ home: "/", start: "/lobby/?start", join: "/lobby/?join=" });
+  });
+
   it("has the e2e-test board only where PARTY_TEST_GAMES is on, whatever PARTY_SIM_LATENCY says", async () => {
     expect(await testBoard({ PARTY_TEST_GAMES: "on", PARTY_SIM_LATENCY: "on" })).toBe(200);
     expect(await testBoard({ PARTY_TEST_GAMES: "on", PARTY_SIM_LATENCY: "off" })).toBe(200);

@@ -330,7 +330,10 @@ Cork & Bell is its own repository and package (`games.js`), and it is the first 
 - **The end.** After ninety seconds (or sooner, once every stall is out of corks and the last cork has landed) the game is taken away, everyone is back by the door, and the room's card shows who came where with the scores: 3, 2 and 1 points for the Tonight board, equal scores sharing a place.
 - **Nothing is left behind.** The game runs in a frame of its own page, so its listeners, timers, sound and WebGL context go when the frame goes; the view also lets the WebGL context and the sound go at once. `npm run test:cork` checks it on every device.
 
-The game's own page at `/cork-and-bell/` is unchanged: solo with the high score board, and battles in rooms of its own.
+The game's own page at `/cork-and-bell/` plays solo with the high score board.
+Its "Play with friends" asks first, then starts a party here (`/lobby/?start`), and a join code goes to the party's join, because this site's config names its party (`party` in `/api/party/config`, `PARTY_WAYS` in `worker.js`; GAME-CONTRACT.md, "A site with a party room").
+Its Leave button goes back to the front page.
+On the game's own site it keeps battles in rooms of its own.
 
 ## Emotes
 

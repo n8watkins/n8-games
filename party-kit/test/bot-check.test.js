@@ -223,6 +223,13 @@ describe("making a room with the bot check", () => {
     }
   });
 
+  it("tells a game's page about the site's party only where the site has one", async () => {
+    const { env } = site({});
+    expect((await send(api("/config", { method: "GET" }), env)).party).toBeNull();
+    const party = { home: "/", start: "/lobby/?start", join: "/lobby/?join=" };
+    expect((await send(api("/config", { method: "GET" }), env, { party })).party).toEqual(party);
+  });
+
   it("hands the page its site key when it is on", async () => {
     const { env } = site(on);
     expect((await send(api("/config", { method: "GET" }), env)).turnstileSiteKey).toBe("0x4AAAAAAAtest");

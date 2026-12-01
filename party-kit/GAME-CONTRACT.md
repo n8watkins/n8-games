@@ -72,6 +72,16 @@ export { PinDirectory, RateLimiter, RoomBudget };
 A game's own page makes rooms of that one game: one room class, one game.
 On the party site the party room (the lobby) is a second room class beside it, and it is the one that holds several games (below).
 
+### A site with a party room
+
+A site with a party room says so to the game's page: it passes `party: { home, start, join }` to `handlePartyApi`, and `GET /api/party/config` hands it on as `party` (`null` on a site without one).
+`home` is the front page, `start` starts a party, and `join` joins one, with the code put after it.
+The party site's are `{ home: "/", start: "/lobby/?start", join: "/lobby/?join=" }` (`worker.js`).
+A game's page that reads it plays with friends through the party, never through a room of its own: its "with friends" button asks first (the player leaves the game's page, and any round on it), then goes to `start`, and a join code (`?join=` on the game's own address among them) goes to `join`.
+It shows a way back to `home` as well.
+On the game's own site, where `party` is `null`, the page keeps its own rooms: host, or join with a PIN.
+Cork & Bell does this (`game/site.js` in its repository).
+
 ## The lobby hooks
 
 The party room keeps a group in one room while it switches games.

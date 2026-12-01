@@ -15,6 +15,8 @@
 //
 // With --browser=1 it also makes a room through the lobby in a real browser (the widget renders
 // and hands over its token) and joins it by PIN from a second page that never loads Turnstile.
+// Only on a site without a party room (a game's own): where the config names one, the game's page
+// sends friends to the party instead, and this part is skipped.
 //
 // With --lobby=1 (the party site only: a game's own repository has no party room) it goes through
 // the party room's own way in (/lobby/) as a player would, on phones and a big screen:
@@ -78,7 +80,10 @@ if (browser || lobby) {
   // Stays on Playwright's own software launch, not lobby/test/browser.mjs: this file ships with the kit to game repos, which have no lobby.
   const b = await chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"] });
   try {
-    if (browser) await kitLobby(b);
+    // A site with a party room (the party site) sends a game's friends to its party, so the game's
+    // page has no lobby of its own to make a room in there: --lobby=1 checks that way in instead.
+    if (browser && config.party) console.log("skip the game's own lobby: this site has a party room (config.party), and the game's page sends friends there");
+    else if (browser) await kitLobby(b);
     if (lobby) await partyRoom(b);
   } finally {
     await b.close();
