@@ -218,17 +218,23 @@
       <section class="credits" data-zone="3" aria-labelledby="creditsTitle">
         <h2 id="creditsTitle" class="sticker sticker-alt" data-reveal="stamp">Credits</h2>
         <div class="credit-cards">
-          <!-- The build prompt's author is credited for Cork & Bell only, not for every game (the owner's word). -->
           <div class="credit" data-reveal>
-            <h3>Cork &amp; Bell</h3>
-            <p>
-              Began from a build prompt by
+            <h3>
+              Inspired by
               <a class="yt" href="https://www.youtube.com/@nicksaraev" target="_blank" rel="noopener" aria-label="Nick Saraev on YouTube"><img class="yt-avatar" src="/art/nick-saraev.webp" alt="" width="40" height="40" loading="lazy" /><svg class="yt-icon" viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#ff0033" /><path d="M11 5.6v8.8L18.6 10z" fill="#fff" /></svg><span>Nick Saraev</span></a>
-            </p>
+            </h3>
+            <!-- His videos: one line each, so a video is swapped by changing one line. -->
             <ul class="credit-links">
-              <li>The video: <a href="https://www.youtube.com/watch?v=wpFw66kKixU" target="_blank" rel="noopener">I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible</a></li>
-              <li>His prompt packs are free in <a href="https://www.skool.com/maker-zero/about" target="_blank" rel="noopener">Maker Zero</a>, his community on Skool.</li>
+              <li><a href="https://www.youtube.com/watch?v=wpFw66kKixU" target="_blank" rel="noopener">I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible</a></li>
+              <li><a href="https://www.youtube.com/watch?v=5mA9Hab09Do" target="_blank" rel="noopener">13 INSANE Things You Can Build w/ Claude Fable 5.2</a></li>
             </ul>
+            <!-- Skool's mark: the "sk" of its wordmark on its light tile, as n8builds-web draws it
+                 (components/ui/SkoolMark.tsx). -->
+            <p>
+              His prompt packs are free in
+              <a class="skool" href="https://www.skool.com/maker-zero/about" target="_blank" rel="noopener"><svg class="skool-mark" viewBox="-213 -342 1590 1590" aria-hidden="true"><rect x="-213" y="-342" width="1590" height="1590" rx="350" fill="#f8f4f8" /><path fill="#263397" d="M429 403.6C424.6 410.4 420 415.4 415.2 418.6C410.8 421.4 404.6 422.8 396.6 422.8C388.6 422.8 380.4 420.8 372 416.8C363.6 412.8 354.2 408.6 343.8 404.2C333.4 399.4 321.4 395 307.8 391C294.6 387 279.2 385 261.6 385C234.8 385 214 390.6 199.2 401.8C184.4 412.6 177 427 177 445C177 457.4 181.2 467.8 189.6 476.2C198 484.6 209 492 222.6 498.4C236.6 504.4 252.4 510.2 270 515.8C287.6 521 305.6 526.8 324 533.2C342.8 539.6 361 547 378.6 555.4C396.2 563.8 411.8 574.4 425.4 587.2C439.4 599.6 450.6 614.8 459 632.8C467.4 650.4 471.6 671.8 471.6 697C471.6 727 466 754.8 454.8 780.4C444 805.6 428 827.4 406.8 845.8C385.6 864.2 359.2 878.6 327.6 889C296 899.4 259.6 904.6 218.4 904.6C197.2 904.6 176.2 902.6 155.4 898.6C134.6 895 114.8 889.8 96 883C77.2 875.8 59.6 867.6 43.2 858.4C26.8 849.2 12.6 839.2 0.6 828.4L39 766.6C43.4 759.4 48.8 753.8 55.2 749.8C62 745.8 70.6 743.8 81 743.8C91 743.8 100.2 746.4 108.6 751.6C117 756.4 126.4 761.8 136.8 767.8C147.2 773.4 159.4 778.8 173.4 784C187.8 788.8 205.6 791.2 226.8 791.2C242.8 791.2 256.6 789.4 268.2 785.8C279.8 782.2 289.2 777.4 296.4 771.4C303.6 765 308.8 758 312 750.4C315.6 742.4 317.4 734.2 317.4 725.8C317.4 712.2 313 701.2 304.2 692.8C295.8 684 284.6 676.4 270.6 670C257 663.6 241.2 657.8 223.2 652.6C205.2 647.4 186.8 641.6 168 635.2C149.6 628.8 131.4 621.2 113.4 612.4C95.8 603.6 80 592.6 66 579.4C52.4 565.8 41.2 549.2 32.4 529.6C24 510 19.8 486.2 19.8 458.2C19.8 432.6 24.8 408.4 34.8 385.6C44.8 362.4 59.8 342 79.8 324.4C99.8 306.8 124.6 292.8 154.2 282.4C184.2 272 218.8 266.8 258 266.8C302 266.8 342 274 378 288.4C414 302.8 443.6 321.6 466.8 344.8L429 403.6Z" /><path fill="#d3513e" d="M740.859 0.4V508H768.459C778.859 508 787.059 506.6 793.059 503.8C799.059 500.6 805.059 495 811.059 487L947.859 304.6C954.659 295.4 962.259 288.4 970.659 283.6C979.459 278.8 990.459 276.4 1003.66 276.4H1154.86L977.259 502C963.259 520.8 947.059 535.6 928.659 546.4C937.859 552.8 945.859 560.2 952.659 568.6C959.459 577 966.059 586.4 972.459 596.8L1163.86 895H1015.06C1002.26 895 991.259 893 982.059 889C972.859 884.6 965.259 877 959.259 866.2L820.059 638.8C814.459 629.2 808.659 623 802.659 620.2C796.659 617.4 787.659 616 775.659 616H740.859V895H575.259V0.4H740.859Z" /></svg><span>Maker Zero</span></a>,
+              his community on Skool.
+            </p>
           </div>
           <div class="credit" data-reveal>
             <h3>Open source</h3>

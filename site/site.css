@@ -1362,6 +1362,48 @@ a {
   font-size: 15.5px;
   line-height: 1.45;
 }
+/* Inspired by Nick Saraev: his avatar, the YouTube mark and his name in the heading, his videos
+   one line each, then Maker Zero with Skool's mark before it. */
+.credit h3 .yt-icon {
+  width: 30px;
+}
+.credit h3 a {
+  font-weight: 800;
+}
+/* His name stands alone in the heading, so it is a whole tap target. */
+.credit h3 .yt {
+  min-height: 44px;
+}
+.credit .credit-links {
+  margin-top: 12px;
+}
+.credit .credit-links li {
+  position: relative;
+  padding-left: 22px;
+}
+.credit .credit-links li::before {
+  content: "▶";
+  position: absolute;
+  left: 0;
+  top: 0.15em;
+  color: #ff5470;
+  font-size: 0.8em;
+}
+.credit > p:last-child {
+  margin-top: 12px;
+}
+.skool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  vertical-align: bottom;
+}
+.skool-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
 /* Open source: one row a game, its name, its build page and its code; the last row the whole thing. */
 .source-list {
   display: grid;

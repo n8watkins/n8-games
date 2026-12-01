@@ -237,15 +237,19 @@ describe("every way out of the front page", () => {
     expect(links.filter((l) => !l.href.startsWith("/") && !l.href.startsWith("https://")).map((l) => l.href)).toEqual(["mailto:contact@n8builds.dev", "mailto:contact@n8builds.dev"]);
   });
 
-  it("credits Nick Saraev for Cork & Bell only, with his channel, his picture, the video and Maker Zero", () => {
+  it("says it is inspired by Nick Saraev, with his channel, his picture, both videos and Maker Zero on Skool", () => {
     const nick = part('<div class="credit"', "div", credits);
     expect(linksIn(nick).map((l) => [l.text, l.href])).toEqual([
       ["Nick Saraev", "https://www.youtube.com/@nicksaraev"],
       ["I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible", "https://www.youtube.com/watch?v=wpFw66kKixU"],
+      ["13 INSANE Things You Can Build w/ Claude Fable 5.2", "https://www.youtube.com/watch?v=5mA9Hab09Do"],
       ["Maker Zero", "https://www.skool.com/maker-zero/about"],
     ]);
-    expect(nick).toMatch(/<h3>Cork &amp; Bell<\/h3>\s*<p>\s*Began from a build prompt by/);
-    // His name is on the page once, for Cork & Bell only: the link's words and its label.
+    expect(nick).toMatch(/<h3>\s*Inspired by\s*<a class="yt" href="https:\/\/www\.youtube\.com\/@nicksaraev"/);
+    expect(nick.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain("His prompt packs are free in Maker Zero, his community on Skool.");
+    // Skool's mark before Maker Zero.
+    expect(nick).toMatch(/<a class="skool" [^>]*><svg class="skool-mark"/);
+    // His name is on the page once: the link's words and its label.
     expect(html.match(/Nick Saraev/g)).toHaveLength(2);
     expect(nick).toContain('class="yt-icon"');
     // His round photo sits beside his name: decorative (the name is right there), sized, lazy, and shipped.
