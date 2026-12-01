@@ -1,22 +1,15 @@
-// The game as a party room runs it: inputs with their steps, what the room tells everyone, a dropped seat handed
-// to the house and back, late joiners, the end, and whole races through the kit's own room with no browser.
+// The game as a party room runs it: inputs with their steps, what the room tells everyone, a page that gives its
+// car to the house, a test run's short race, and whole races through the kit's own room with no browser.
+// The other whole races are in files of their own, so vitest runs them side by side: a dropped seat handed to the
+// house and back (room-drops.test.js), a phone that stalls (room-stalls.test.js), late and silent pages
+// (room-silent.test.js), what a phone shows and the end (room-end.test.js).
 import { describe, expect, it } from "vitest";
 import { RoomCore } from "n8-party-games/kit/core";
 import { game, manifest, testGame } from "../party.js";
 import { BTN, DT, rules } from "../shared/rules.js";
 import { makeReplica } from "../shared/replica.js";
-import { START, runNet, shownError } from "../tools/net.mjs";
-
-const T = rules.T, NET = T.NET;
-const LONG = 180_000;
-const SEATS = [{ seat: 0, name: "Ann", kind: "human", colour: "#c8382c" }, { seat: 2, name: "Bo", kind: "human", colour: "#d9a02a" }];
-const fresh = () => game.create({ seed: 77, seats: SEATS, now: START, round: 1 });
-/** The room's clock when the race is at step n (the room runs NET.DELAY behind it). */
-const clockAt = (n) => START + n * DT * 1000 + NET.DELAY * 1000 + 0.5;
-const msg = (at, steer = 0, go = 1, brake = 0, drift = 0, use = 0, q) => ({ c: [at, steer, go, brake, drift, use], ...(q ? { q } : {}) });
-const ALIVE = { h: 1 };
-/** A room tick with both players' pages up: each says it is there first, as a racing page does every NET.ALIVE_EVERY. */
-const tick = (st, now) => { for (const seat of [0, 2]) game.input(st, seat, ALIVE, now); return game.tick(st, now); };
+import { START, runNet } from "../tools/net.mjs";
+import { ALIVE, LONG, NET, T, clockAt, fresh, handOvers, msg, tick } from "./room-setup.js";
 
 describe("the contract", () => {
   it("has every part a party room calls, and a manifest that matches", () => {
@@ -172,68 +165,7 @@ describe("what the room tells everyone", () => {
   });
 });
 
-describe("a phone that drops", () => {
-  it("the house takes the car from the next step, drives it as it drives its own, and hands it back", () => {
-    const st = fresh();
-    tick(st, clockAt(480));
-    game.input(st, 0, msg(null, -1, 0, 1), clockAt(480)); // Ann is braking hard left when her phone drops
-    let ev = tick(st, clockAt(484));
-    expect(st.cars[0].inB).toBe(BTN.BRAKE);
-    // The room asks the stand-in each tick the phone is away (it returns no inputs: the rules drive the car).
-    expect(game.bot(st, 0, clockAt(488))).toEqual([]);
-    ev = tick(st, clockAt(488));
-    expect(ev.filter((e) => e.k === "a")).toEqual([{ k: "a", n: 485, c: 0, j: 2, on: 1 }]);
-    expect(st.cars[0].auto).toBe(true);
-    expect(st.cars[0].inB & BTN.GO).toBe(BTN.GO);
-    const s0 = st.cars[0].s;
-    for (let n = 492; n <= 1200; n += 4) { game.bot(st, 0, clockAt(n)); game.input(st, 0, msg(null, 1, 0, 1), clockAt(n)); expect(tick(st, clockAt(n)).filter((e) => e.k === "a")).toHaveLength(0); }
-    expect(st.cars[0].s - s0).toBeGreaterThan(30); // it raced on, whatever a stale page went on sending
-    expect(st.cars[0].auto).toBe(true);
-    // The phone is back: the room stops asking, and the car is the player's again from the next step.
-    ev = tick(st, clockAt(1204));
-    expect(ev.filter((e) => e.k === "a")).toEqual([{ k: "a", n: 1201, c: 0, j: expect.any(Number), on: 0 }]);
-    expect(st.cars[0].auto).toBe(false);
-    expect([st.cars[0].inSt, st.cars[0].inB]).toEqual([0, BTN.GO]); // rolling straight on until its player says otherwise
-    game.input(st, 0, msg(null, 0.5, 1), clockAt(1204));
-    tick(st, clockAt(1208));
-    expect(st.cars[0].inSt).toBe(0.5);
-  });
-
-  it("a car the house is driving for a player paces itself like a house car but is not what the house cars pace themselves by", () => {
-    const st = fresh();
-    for (let n = 4; n <= 600; n += 4) { game.bot(st, 0, clockAt(n)); tick(st, clockAt(n)); }
-    expect(st.cars[0].auto).toBe(true);
-    expect(st.cars[0].cap).toBeCloseTo(T.TOP_SPEED * T.HABITS.ace.pace, 6);
-    expect(st.cars[0].house).toBe(false); // it keeps its seat and its place in the result
-    expect(game.result(st).map((r) => r.seat).sort()).toEqual([0, 2]);
-  });
-
-  it("over a whole race with delays: every page's copy is the room's at every step, through a drop, a return and a reload", () => {
-    const net = runNet(rules, {
-      seed: 3,
-      phones: [{ style: "plain", up: 40, down: 40, dropAt: 10, backAt: 20 }, { style: "plain", up: 60, down: 60, jitter: 50, dropAt: 15, backAt: 30, reload: true }, { style: "sloppy", up: 90, down: 90 }],
-      screens: [{ down: 50, joinAt: 12 }, { down: 20 }],
-    });
-    const s = net.stats;
-    expect(net.state.over).toBe(true);
-    expect(s.mismatches).toEqual([]);
-    expect(s.checked).toBeGreaterThan(1000);
-    const autos = s.relay.filter((e) => e.k === "a").map((e) => [e.c, e.on]);
-    expect(autos).toEqual([[0, 1], [1, 1], [0, 0], [1, 0]]);
-    // The dropped cars kept racing and every seat has a place and a time.
-    const result = game.result(net.state);
-    expect(result.map((r) => r.place)).toEqual([1, 2, 3]);
-    for (const r of result) expect(r.time).toBeGreaterThan(40);
-    // The late screen and the reloaded phone ended with the room's race.
-    for (const v of net.viewers) expect(rules.fingerprint(v.replica.auth)).toBe(rules.fingerprint(net.state));
-    // And the race can be made again from nothing but its seed, its seats and what the room relayed.
-    expect(shownError(rules, net).truth).toBe(rules.fingerprint(net.state));
-  }, LONG);
-});
-
-describe("a page that cannot drive, stalls, or is late", () => {
-  const handOvers = (ev) => ev.filter((e) => e.k === "a").map((e) => [e.c, e.on]);
-
+describe("a page that cannot drive", () => {
   it("{house: 1} gives the sender's own car to the house at once; a beat does not take it back, hands do", () => {
     const st = fresh();
     tick(st, clockAt(400));
@@ -274,51 +206,6 @@ describe("a page that cannot drive, stalls, or is late", () => {
     game.input(st, 0, { house: 1 }, clockAt(412));
     expect(st.net.filter((e) => e.k === "a")).toEqual([]);
   });
-
-  it("a phone that stalls for 5 s without closing its socket: the house drives its car within about a second, hands it back when it speaks again, and the car finishes", () => {
-    const net = runNet(rules, { seed: 5, phones: [{ style: "plain", up: 40, down: 40, freezeAt: 12, freezeFor: 5 }, { style: "plain", up: 40, down: 40 }] });
-    const a = net.stats.relay.filter((e) => e.k === "a");
-    expect(a.map((e) => [e.c, e.on])).toEqual([[0, 1], [0, 0]]);
-    const raceT = (n) => n * DT - T.COUNT_IN;
-    // Its last word came at most ALIVE_EVERY before the stall; the room runs DELAY behind its clock.
-    expect(raceT(a[0].n)).toBeGreaterThan(12 + NET.SILENT - NET.ALIVE_EVERY - NET.DELAY - 0.05);
-    expect(raceT(a[0].n)).toBeLessThan(12 + NET.SILENT + 0.2);
-    expect(raceT(a[1].n)).toBeGreaterThan(17 - NET.DELAY - 0.05);
-    expect(raceT(a[1].n)).toBeLessThan(17 + 0.5);
-    expect(net.state.over).toBe(true);
-    expect(net.stats.mismatches).toEqual([]);
-    for (const r of game.result(net.state)) expect(r.time).toBeGreaterThan(40);
-  }, LONG);
-
-  it("no hand-over on a quiet straight: hands that never change (held Up all race) still say the page is there", () => {
-    const net = runNet(rules, { seed: 8, phones: [{ style: "handsoff", up: 60, down: 60, jitter: 40 }, { style: "plain", up: 40, down: 40 }] });
-    expect(net.state.over).toBe(true);
-    expect(net.stats.relay.filter((e) => e.k === "a")).toEqual([]);
-    const [still] = net.stats.up;
-    expect(still.n).toBeLessThanOrEqual(2); // its hands: Up, once
-    // ...and about four beats a second, light enough: well under the room's 20 messages a second.
-    expect(still.beats / net.stats.seconds).toBeGreaterThan(3);
-    expect(still.beats / net.stats.seconds).toBeLessThan(4.5);
-  }, LONG);
-
-  it("a page that loads late: the house drives its car from GO until its first word, then hands it back", () => {
-    const net = runNet(rules, { seed: 2, phones: [{ style: "plain", up: 40, down: 40 }, { style: "plain", up: 40, down: 40, silent: 6 }], until: 15 });
-    const a = net.stats.relay.filter((e) => e.k === "a");
-    expect(a.map((e) => [e.c, e.on])).toEqual([[1, 1], [1, 0]]);
-    expect(Math.abs(a[0].n * DT - T.COUNT_IN)).toBeLessThan(0.05); // from the start of the race, not a step of it parked
-    expect(a[1].n * DT - T.COUNT_IN).toBeGreaterThan(6 - NET.DELAY - 0.05);
-    expect(a[1].n * DT - T.COUNT_IN).toBeLessThan(6.3);
-    // It raced on meanwhile, as far as the house drives in six seconds.
-    const car = net.state.cars[1];
-    expect(car.s).toBeGreaterThan(40);
-  }, LONG);
-
-  it("a page that never says a word at all is the house's for the whole race, and the race ends with its car home", () => {
-    const net = runNet(rules, { seed: 2, phones: [{ style: "plain" }, { style: "plain", silent: true }] });
-    expect(net.stats.relay.filter((e) => e.k === "a").map((e) => [e.c, e.on])).toEqual([[1, 1]]);
-    expect(net.state.over).toBe(true);
-    expect(game.result(net.state).every((r) => r.time > 40)).toBe(true);
-  }, LONG);
 });
 
 describe("a test run's short race", () => {
@@ -390,44 +277,6 @@ describe("a test run's short race", () => {
     expect(d).toMatchObject({ k: "a", c: 0, on: 1 });
     expect(d).not.toHaveProperty("quiet");
   });
-});
-
-describe("what a phone shows", () => {
-  it("its own car exactly where the room will put it when its inputs arrive in time; late ones cost a fraction of a length", () => {
-    const net = runNet(rules, { seed: 6, phones: [{ style: "plain", up: 40, down: 40 }, { style: "sloppy", up: 260, down: 120 }], until: 40 });
-    expect(net.stats.mismatches).toEqual([]);
-    const [fast, slow] = shownError(rules, net).rows;
-    expect(fast.own.frames).toBeGreaterThan(2000);
-    expect(fast.own.max).toBeLessThan(1e-6); // on time (40 ms against a delay of 150): no correction at all
-    expect(fast.rivals.mean).toBeLessThan(0.1);
-    expect(slow.own.mean).toBeLessThan(0.3); // late (260 ms): corrected, by a little
-    expect(slow.own.max).toBeLessThan(3);
-  }, LONG);
-
-  it("a page sends a steer change at most 15 times a second, and nothing while the hands are still", () => {
-    const net = runNet(rules, { seed: 6, phones: [{ style: "plain", up: 40, down: 40, wobble: true }, { style: "handsoff", up: 40, down: 40 }], until: 20, check: false });
-    const [busy, still] = net.stats.up;
-    expect(busy.n / net.stats.seconds).toBeLessThanOrEqual(15.5);
-    expect(busy.n / net.stats.seconds).toBeGreaterThan(8);
-    expect(still.n).toBeLessThanOrEqual(2);
-  }, LONG);
-});
-
-describe("the end", () => {
-  it("isOver, a last word on how far the room got, and a result the Tonight board can read", () => {
-    const net = runNet(rules, { seed: 9, phones: [{ style: "plain" }, { style: "handsoff" }] });
-    const st = net.state;
-    expect(game.isOver(st)).toBe(true);
-    expect(net.stats.relay[net.stats.relay.length - 1]).toEqual({ k: "n", n: st.n });
-    expect(game.tick(st, START + 999_000)).toEqual([]); // nothing more to say
-    const standings = game.standings(st), result = game.result(st);
-    expect(standings).toEqual([{ seat: expect.any(Number), place: 1 }, { seat: expect.any(Number), place: 2 }]);
-    expect(result.map(({ seat, place }) => ({ seat, place }))).toEqual(standings);
-    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
-    // A race is over in well under the cap: about a minute, plus the count-in.
-    expect(net.stats.seconds).toBeLessThan(T.COUNT_IN + T.RACE_CAP + 1);
-    expect(net.stats.seconds).toBeLessThan(95);
-  }, LONG);
 });
 
 describe("in the kit's own room, with no browser", () => {
