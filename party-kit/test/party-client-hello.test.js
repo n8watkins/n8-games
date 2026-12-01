@@ -69,7 +69,8 @@ describe("the address of the socket", () => {
       expect(address).not.toContain(TOKEN);
       expect(address).not.toMatch(/token/i);
     }
-    expect(join).toBe("https://party.test/lobby/?join=4821");
+    // The room's code, never its PIN: the PIN is for typing.
+    expect(join).toBe("https://party.test/lobby/?join=BCDFGH");
   });
 
   it("the calls that make and join a room send no token either: the room hands one back", async () => {

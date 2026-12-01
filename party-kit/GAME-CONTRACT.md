@@ -78,6 +78,7 @@ A site with a party room says so to the game's page: it passes `party: { home, s
 `home` is the front page, `start` starts a party, and `join` joins one, with the code put after it.
 The party site's are `{ home: "/", start: "/lobby/?start", join: "/lobby/?join=" }` (`worker.js`).
 A game's page that reads it plays with friends through the party, never through a room of its own: its "with friends" button asks first (the player leaves the game's page, and any round on it), then goes to `start`, and a join code (`?join=` on the game's own address among them) goes to `join`.
+A join code is either the four-digit PIN people type or the room's six-letter code, which is what every join link and QR code carries (`PartyClient.joinUrl`); pass it on as it is.
 It shows a way back to `home` as well.
 On the game's own site, where `party` is `null`, the page keeps its own rooms: host, or join with a PIN.
 Cork & Bell does this (`game/site.js` in its repository).

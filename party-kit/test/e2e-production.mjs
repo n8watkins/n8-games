@@ -102,7 +102,7 @@ for (const [what, token] of [["a seat's real token", b.token], ["a token that na
 const foreign = await post("/rooms", { nickname: "Eve" }, { Origin: "https://evil.example" });
 say(foreign.status === 403 && foreign.error === "forbidden_origin", `a page on another site cannot make rooms (${foreign.status})`);
 
-const qrOwn = await fetch(api + "/qr.svg?text=" + encodeURIComponent(`${base}/cork-and-bell/?join=${a.pin}`));
+const qrOwn = await fetch(api + "/qr.svg?text=" + encodeURIComponent(`${base}/cork-and-bell/?join=${a.code}`));
 say(qrOwn.ok && (await qrOwn.text()).includes("<svg"), "the QR endpoint draws this site's join link");
 const qrOther = await fetch(api + "/qr.svg?text=" + encodeURIComponent("https://evil.example/pay-me"));
 say(qrOther.status === 400, `and refuses anything else (${qrOther.status})`);

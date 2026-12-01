@@ -139,6 +139,7 @@ New rooms are also limited per client address: 5 in ten minutes and 20 in a day.
 
 PIN look-ups are limited per client address (20 in ten minutes, 60 an hour), and wrong PINs also across the whole site, from every address together (`PIN_MISSES` in `pin-logic.js`): 30 at once, then 3 a minute.
 While those are spent, every PIN look-up, right or wrong, answers 429 `rate_limited` ("Too many wrong codes have been tried on the site just now"); a room's 6-letter code still works.
+Join links and their QR codes carry that code (`joinUrl`: `<page>?join=BCDFGH`), never the PIN, so they always work; the PIN is only for typing.
 A party's typo costs one miss, and a spent cap lets PINs through again 20 seconds after the guessing stops.
 Opening a room's socket is limited per client address too: 120 a minute (`RATE_LIMITS.socket`).
 The Worker cannot tell a good socket from a bad one before the room has read its first message, and every socket wakes the room, so it limits how many one address may open.

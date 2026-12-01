@@ -71,8 +71,11 @@ const a = await post("/rooms", { nickname: "Ann" });
 check(a.ok && /^\d{4}$/.test(a.pin) && a.seat === 0, "create a room: a 4-digit PIN and seat 1 (" + a.pin + ")");
 const preview = await (await fetch(api + "/join/" + a.pin)).json();
 check(preview.ok && preview.preview.players.join() === "Ann", "look the PIN up: the room and who is in it");
-const qr = await fetch(api + "/qr.svg?text=" + encodeURIComponent(base + "/?join=" + a.pin));
-check(qr.ok && (await qr.text()).includes("<svg"), "QR code as SVG");
+// A join link carries the room's code (PartyClient.joinUrl): it is looked up as well as the PIN.
+const byCode = await (await fetch(api + "/join/" + a.code)).json();
+check(byCode.ok && byCode.preview.code === a.code, "look the room's code up, as a join link does: the same room");
+const qr = await fetch(api + "/qr.svg?text=" + encodeURIComponent(base + "/?join=" + a.code));
+check(qr.ok && (await qr.text()).includes("<svg"), "the join link, with the room's code, as a QR code (SVG)");
 const b = await post("/join/" + a.pin, { nickname: "Bo" });
 check(b.ok && b.seat === 1 && b.code === a.code, "join by PIN with a nickname: seat 2");
 const bad = await post("/join/0000", { nickname: "X" });

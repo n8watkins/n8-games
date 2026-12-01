@@ -14,8 +14,8 @@ export const MAX_LIVE_PINS = PIN_SPACE / 2;
  * address (limit-logic.js, pin_short and pin_long); this stops a guesser spread over many. A bucket
  * of `burst` misses refills at `perMinute`; while it is empty every PIN look-up is refused, right
  * or wrong (refusing only the misses would still let the guesser's hits through). A room's
- * 6-letter code is never counted or refused here. Join links and their QR codes carry the PIN
- * (party-client.js, joinUrl), so they wait out an empty bucket too.
+ * 6-letter code is never counted or refused here, and join links and their QR codes carry that
+ * code (party-client.js, joinUrl), so only a typed PIN ever waits out an empty bucket.
  *
  * Why these numbers: a party with a typo or two costs a miss or two, so 30 at once is far beyond
  * the whole site's honest traffic. Spent, it gives a miss back every 20 seconds, so once a burst
