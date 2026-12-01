@@ -1,9 +1,10 @@
 // The front page never offers what the site does not serve, and says what is true of each game.
-// It is plain HTML (site/index.html), so this reads the page itself: each game it lists on the
-// Floor is one the room plays (the production wall, lobby/wall.js), each at the Table one the
-// Table can start, the three that play alone link their own demo, and every way out is a page
-// the site serves (same tab) or an outside page (a new tab). Joining with a code is join.js,
-// whose every answer is checked here; the browser suite (site/test/e2e-home.mjs) joins for real.
+// It is plain HTML (site/index.html), so this reads the page itself: the hero joins a party or
+// starts one; each game to play solo links its own page in the same tab, and the Floor's also
+// start a party for that game; each game that needs friends is one the Table can start; every way
+// out is a page the site serves (same tab) or an outside page (a new tab). Joining with a code
+// is join.js, whose every answer is checked here; the browser suite (site/test/e2e-home.mjs)
+// joins and starts parties for real.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,6 +18,7 @@ const read = (name) => readFileSync(join(SITE, name), "utf8");
 const html = read("index.html");
 const homeJs = read("home.js");
 const css = read("site.css");
+const startHtml = read("start/index.html");
 
 /** The site page a path names, as a file the build copies: "/one-device/hot-potato/" -> its index.html. */
 function servedPage(path) {
@@ -32,7 +34,7 @@ function servedPage(path) {
   });
 }
 
-/** Every link on the page: {href, text, target, rel, cls}. */
+/** Every link in a part of a page: {href, text, target, rel, cls}. */
 function linksIn(part) {
   return [...part.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, inner]) => ({
     href: attrs.match(/\bhref="([^"]*)"/)?.[1] ?? null,
@@ -43,24 +45,24 @@ function linksIn(part) {
   }));
 }
 
-/** A part of the page: from the tag that opens it (found by `start`) to its closing tag. */
-function part(start, tag = "section") {
-  const from = html.indexOf(start);
+/** A part of a page: from the tag that opens it (found by `start`) to its closing tag. */
+function part(start, tag = "section", page = html) {
+  const from = page.indexOf(start);
   expect(from, start).toBeGreaterThanOrEqual(0);
   // Count nested tags of the same name until the one that opened it closes.
   const re = new RegExp(`<(/?)${tag}\\b`, "g");
   re.lastIndex = from + 1;
   let depth = 1;
-  for (let m; (m = re.exec(html)); ) {
+  for (let m; (m = re.exec(page)); ) {
     depth += m[1] ? -1 : 1;
-    if (depth === 0) return html.slice(from, m.index);
+    if (depth === 0) return page.slice(from, m.index);
   }
   throw new Error(`no end to ${start}`);
 }
 
 /** Each game listed in a part: {id, text, links, players}. */
-function gamesIn(chunk) {
-  return [...chunk.matchAll(/<li class="game" data-game="([^"]+)"[\s\S]*?<\/li>/g)].map(([whole, id]) => ({
+function gamesIn(chunk, cls = "game") {
+  return [...chunk.matchAll(new RegExp(`<li class="${cls}[^"]*" data-game="([^"]+)"[\\s\\S]*?</li>`, "g"))].map(([whole, id]) => ({
     id,
     text: whole,
     links: linksIn(whole),
@@ -68,44 +70,110 @@ function gamesIn(chunk) {
   }));
 }
 
-const floor = part('<section class="place" aria-labelledby="floorTitle"');
-const table = part('<section class="place" aria-labelledby="tableTitle"');
-const onePhone = part('<section class="one-phone"');
-const start = part('<div class="start"', "div");
+const hero = part('<section class="hero"');
+const solo = part('<section class="solo"');
+const friends = part('<section class="friends-only"');
 const credits = part('<section class="credits"');
-const footer = part('<footer class="site-foot"', "footer");
+const footer = part('<footer class="n8-foot"', "footer");
 const box = (id) => WALL.boxes.find((b) => b.id === id && !b.test);
 const entry = (id) => WALL.table.find((e) => e.id === id && !e.test);
 const playersText = (min, max) => (min === max ? `${min} players` : `${min} to ${max} players`);
+/** The links to a game's build story and its code (outside, new tab). */
+const isSource = (l) => /\b(how|gh)\b/.test(l.cls);
 
-describe("the Floor's games", () => {
-  const games = gamesIn(floor);
+describe("the hero", () => {
+  it("comes first: the name, Join a party, or, Start a party, and the real room", () => {
+    const at = (s) => html.indexOf(s);
+    expect(at('id="title"')).toBeLessThan(at('<form class="join'));
+    expect(at('<form class="join')).toBeLessThan(at('<div class="or'));
+    expect(at('<div class="or')).toBeLessThan(at('id="start"'));
+    expect(at('id="start"')).toBeLessThan(at('<figure class="hero-room'));
+    expect(at('<section class="hero"')).toBeLessThan(at('<section class="solo"'));
+  });
 
-  it("are Cork & Bell and Tin Derby, both played in the room today", () => {
-    expect(games.map((g) => g.id)).toEqual(["cork-and-bell", "tin-derby"]);
-    for (const { id } of games) {
+  it("comes in part by part in reading order, each part a beat after the one before, and waits on no scrolling", () => {
+    const delays = [...hero.matchAll(/class="[^"]*\benter\b[^"]*\bd-(\d+)\b[^"]*"/g)].map((m) => Number(m[1]));
+    expect(delays).toHaveLength(5);
+    expect([...delays].sort((a, b) => a - b)).toEqual(delays);
+    for (const d of delays) expect(css, `d-${d}`).toContain(`.d-${d} {\n  --d: ${d};\n}`);
+    expect(hero).not.toContain("data-reveal");
+  });
+
+  it("has no inline style anywhere: the site's policy refuses them (style-src 'self')", () => {
+    expect(html).not.toMatch(/\sstyle="/);
+    expect(startHtml).not.toMatch(/\sstyle="/);
+  });
+
+  it("starts a party at /start/, a page the site serves, in the same tab", () => {
+    const start = part('<div class="start', "div");
+    expect(linksIn(start).map((l) => [l.text, l.href, l.target])).toEqual([["Start a party", "/start/", null]]);
+    expect(servedPage("/start/")).toBe(true);
+  });
+
+  it("loops the real room, muted, and the clip ships at a size a phone can afford", () => {
+    const video = hero.match(/<video\b([^>]*)>/)?.[1] ?? "";
+    for (const word of ["autoplay", "muted", "loop", "playsinline"]) expect(video, word).toContain(word);
+    expect(video).toMatch(/aria-label="[^"]+"/);
+    for (const file of ["clips/hero-tall.webm", "clips/hero-tall.mp4", "clips/hero-tall-poster.webp"]) {
+      const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
+      expect(size, file).toBeGreaterThan(0);
+      expect(size, file).toBeLessThan(512 * 1024);
+      expect(hero, file).toContain(`"/${file}"`);
+    }
+  });
+});
+
+describe("the games to play solo", () => {
+  const games = gamesIn(solo);
+  const floorGames = games.filter((g) => g.id !== "hot-potato");
+
+  it("are Cork & Bell and Tin Derby, played in the room today, and Hot Potato", () => {
+    expect(games.map((g) => g.id)).toEqual(["cork-and-bell", "tin-derby", "hot-potato"]);
+    for (const { id } of floorGames) {
       expect(box(id) && !box(id).soon && !!box(id).view && WALL.games.has(id), `${id}: the room plays it`).toBe(true);
     }
   });
 
-  it("say the room's player counts", () => {
-    for (const g of games) expect(g.players, g.id).toBe(playersText(box(g.id).min, box(g.id).max));
+  it("say the room's player counts, and Hot Potato its own rules'", () => {
+    for (const g of floorGames) expect(g.players, g.id).toBe(playersText(box(g.id).min, box(g.id).max));
+    expect(games[2].players).toBe(playersText(SOLO_PLAYERS, MAX_PLAYERS));
   });
 
-  it("each has its demo, a page the site serves, in the same tab", () => {
-    expect(games.map((g) => g.links.map((l) => [l.text, l.href]))).toEqual([[["Play the demo", "/cork-and-bell/"]], [["Play the demo", "/tin-derby/"]]]);
-    for (const g of games) for (const l of g.links) expect(servedPage(l.href) && l.target === null, l.href).toBe(true);
+  it("each plays solo on its own page, in the same tab, and the Floor's two also start a party for that game", () => {
+    const own = games.map((g) => g.links.filter((l) => !isSource(l)).map((l) => [l.text, l.href, l.target]));
+    expect(own).toEqual([
+      [
+        ["Play solo", "/cork-and-bell/", null],
+        ["Play with friends", "/start/?game=cork-and-bell", null],
+      ],
+      [
+        ["Play solo", "/tin-derby/", null],
+        ["Play with friends", "/start/?game=tin-derby", null],
+      ],
+      // Ready to play alone: one player (the game reads ?players=1 and ignores what it does not know).
+      [["Play solo", "/one-device/hot-potato/?players=1", null]],
+    ]);
+    for (const g of games) for (const l of g.links.filter((l) => !isSource(l))) expect(servedPage(l.href), l.href).toBe(true);
   });
 
-  it("are played with friends by starting on the Floor", () => {
-    const foot = linksIn(floor.slice(floor.indexOf('class="place-foot"')));
-    expect(foot.map((l) => [l.text, l.href])).toEqual([["Start on the Floor", "/lobby/?start"]]);
-    expect(floor).toContain("Play these with friends:");
+  it("say where they play with friends: the Floor, or Hot Potato's one phone passed round, never a party", () => {
+    for (const g of floorGames) expect(g.text, g.id).toContain('<span class="chip chip-floor">On the Floor</span>');
+    expect(games[2].text).toContain('<span class="chip">One phone</span>');
+    expect(games[2].text).toContain("No party needed.");
+  });
+
+  it("each links its build story and its code, outside, in a new tab", () => {
+    for (const g of games) {
+      expect(
+        g.links.filter(isSource).map((l) => l.href),
+        g.id,
+      ).toEqual([`https://n8builds.dev/builds/n8games/${g.id}`, `https://github.com/n8watkins/n8-party-games/tree/main/games/${g.id}`]);
+    }
   });
 });
 
-describe("the Table's games", () => {
-  const games = gamesIn(table);
+describe("the games that need friends", () => {
+  const games = gamesIn(friends, "friend-game");
 
   it("are Who Am I? and Paper Masks, both started at the Table today", () => {
     expect(games.map((g) => g.id)).toEqual(["who-am-i", "paper-masks"]);
@@ -113,47 +181,41 @@ describe("the Table's games", () => {
   });
 
   it("say the Table's player counts, a phone each", () => {
-    for (const g of games) expect(g.players, g.id).toBe(`${playersText(entry(g.id).min, entry(g.id).max)}, a phone each`);
+    for (const g of games) expect(g.players, g.id).toBe(`At the Table · ${playersText(entry(g.id).min, entry(g.id).max)}, a phone each`);
   });
 
-  it("have no demo: each says it needs friends, and the panel starts a party at the Table", () => {
-    for (const g of games) {
-      expect(g.links, g.id).toEqual([]);
-      expect(g.text, g.id).toContain('<span class="needs">Needs friends</span>');
-    }
-    expect(table).not.toContain("Play the demo");
-    expect(linksIn(table).map((l) => [l.text, l.href])).toEqual([["Start at the Table", "/table/"]]);
+  it("have no page of their own: the section starts a party", () => {
+    for (const g of games) expect(g.links.filter((l) => !isSource(l)), g.id).toEqual([]);
+    expect(linksIn(friends).filter((l) => !isSource(l)).map((l) => [l.text, l.href])).toEqual([["Start a party", "/start/"]]);
   });
 });
 
-describe("Hot Potato, one phone", () => {
-  const [potato] = gamesIn(onePhone);
-
-  it("plays alone for a best score or passed round, with its own rules' player counts", () => {
-    expect(potato.id).toBe("hot-potato");
-    expect(potato.players).toBe(playersText(SOLO_PLAYERS, MAX_PLAYERS));
-    expect(potato.text).toContain("Alone, you play for your best score.");
-  });
-
-  it("links its demo, a page the site serves, in the same tab, and never a party", () => {
-    // Ready to play alone: one player (the game reads ?players=1 and ignores what it does not know).
-    expect(potato.links.map((l) => [l.text, l.href, l.target])).toEqual([["Play the demo", "/one-device/hot-potato/?players=1", null]]);
-    expect(servedPage("/one-device/hot-potato/")).toBe(true);
-  });
-});
-
-describe("the demos and the parties", () => {
-  it("has exactly three demos, one label for all", () => {
-    const demos = linksIn(html).filter((l) => l.text === "Play the demo");
-    expect(demos.map((l) => l.href)).toEqual(["/cork-and-bell/", "/tin-derby/", "/one-device/hot-potato/?players=1"]);
-  });
-
-  it("starts a party on the Floor or at the Table from the top of the page", () => {
-    expect(linksIn(start).map((l) => [l.text, l.href])).toEqual([
-      ["Start on the Floor", "/lobby/?start"],
-      ["Start at the Table", "/table/"],
+describe("starting a party is one way in", () => {
+  it("every Start a party and Play with friends goes to /start/, and nothing to the old ways", () => {
+    const starts = linksIn(html).filter((l) => l.href.startsWith("/start/"));
+    expect(starts.map((l) => [l.text, l.href])).toEqual([
+      ["Start a party", "/start/"],
+      ["Play with friends", "/start/?game=cork-and-bell"],
+      ["Play with friends", "/start/?game=tin-derby"],
+      ["Start a party", "/start/"],
     ]);
-    expect(html.indexOf('class="start"')).toBeLessThan(html.indexOf('class="places"'));
+    expect(html).not.toMatch(/Start on the Floor|Start at the Table|href="\/table\/"|href="\/lobby\/\?start"/);
+  });
+
+  it("the start page names the games each room has, as the room and the Table play them", () => {
+    const tiles = (where) => [...part(`data-where="${where}"`, "button", startHtml).matchAll(/class="wt" data-game="([^"]+)"/g)].map((m) => m[1]);
+    expect(tiles("party-games")).toEqual(["cork-and-bell", "tin-derby"]);
+    for (const id of tiles("party-games")) expect(!!box(id) && WALL.games.has(id), id).toBe(true);
+    expect(tiles("turn-based")).toEqual(["who-am-i", "paper-masks"]);
+    for (const id of tiles("turn-based")) expect(!!entry(id) && WALL.games.has(id), id).toBe(true);
+    for (const [, name] of startHtml.matchAll(/src="\/art\/([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
+  });
+
+  it("the old /table/ address sends a visit on to /start/ with the Table marked", () => {
+    const table = read("table/index.html");
+    expect(table).toContain('location.replace("/start/?at=table"');
+    expect(table).toContain('<meta http-equiv="refresh" content="0; url=/start/?at=table" />');
+    expect(servedPage("/table/")).toBe(true);
   });
 });
 
@@ -170,43 +232,41 @@ describe("every way out of the front page", () => {
     expect(servedPage(joinPath("1234"))).toBe(true);
   });
 
-  it("or an outside page, in a new tab", () => {
-    const outside = links.filter((l) => !l.href.startsWith("/") && !l.href.startsWith("#"));
-    for (const l of outside) {
-      expect(l.href, l.text).toMatch(/^https:\/\//);
-      expect([l.target, l.rel], l.href).toEqual(["_blank", "noopener"]);
-    }
-    expect(links.every((l) => l.href.startsWith("/") || l.href.startsWith("https://"))).toBe(true);
+  it("or an outside page, in a new tab (or the mail app)", () => {
+    for (const l of links.filter((l) => l.href.startsWith("https://"))) expect([l.target, l.rel], l.href).toEqual(["_blank", "noopener"]);
+    expect(links.filter((l) => !l.href.startsWith("/") && !l.href.startsWith("https://")).map((l) => l.href)).toEqual(["mailto:contact@n8builds.dev", "mailto:contact@n8builds.dev"]);
   });
 
-  it("credits Nick Saraev for Cork & Bell, with his channel, the video and Maker Zero, and lists the open source", () => {
-    const said = linksIn(credits).map((l) => [l.text, l.href]);
-    expect(said).toEqual([
+  it("credits Nick Saraev for Cork & Bell only, with his channel, his picture, the video and Maker Zero", () => {
+    const nick = part('<div class="credit"', "div", credits);
+    expect(linksIn(nick).map((l) => [l.text, l.href])).toEqual([
       ["Nick Saraev", "https://www.youtube.com/@nicksaraev"],
       ["I Threw $1000 at Fable 5.2 to Build The Coolest Demos Possible", "https://www.youtube.com/watch?v=wpFw66kKixU"],
       ["Maker Zero", "https://www.skool.com/maker-zero/about"],
-      ["n8-party-games", "https://github.com/n8watkins/n8-party-games"],
-      ["cork-and-bell", "https://github.com/n8watkins/cork-and-bell"],
-      ["who-am-i", "https://github.com/n8watkins/who-am-i"],
     ]);
-    expect(credits).toMatch(/<h3>Cork &amp; Bell<\/h3>\s*<p>\s*Began from a build prompt by/);
+    expect(nick).toMatch(/<h3>Cork &amp; Bell<\/h3>\s*<p>\s*Began from a build prompt by/);
     // His name is on the page once, for Cork & Bell only: the link's words and its label.
     expect(html.match(/Nick Saraev/g)).toHaveLength(2);
-    expect(credits).toContain('class="yt-icon"');
+    expect(nick).toContain('class="yt-icon"');
     // His round photo sits beside his name: decorative (the name is right there), sized, lazy, and shipped.
-    expect(credits).toMatch(/<img class="yt-avatar" src="\/art\/nick-saraev\.webp" alt="" width="40" height="40" loading="lazy" \/>/);
+    expect(nick).toMatch(/<img class="yt-avatar" src="\/art\/nick-saraev\.webp" alt="" width="40" height="40" loading="lazy" \/>/);
     expect(existsSync(join(SITE, "art", "nick-saraev.webp"))).toBe(true);
     expect(css).toMatch(/\.yt-avatar \{[^}]*border-radius: 50%/);
-    expect(credits).toContain("Every game here is open source.");
   });
 
-  it("ends with the n8builds footer and the build line", () => {
-    expect(linksIn(footer).map((l) => [l.text, l.href])).toEqual([
-      ["n8builds", "https://n8builds.dev"],
-      ["How n8games is made", "https://n8builds.dev/builds/n8games"],
-      ["Portfolio", "https://portfolio.n8builds.dev"],
-      ["GitHub", "https://github.com/n8watkins"],
-    ]);
+  it("says every game is open source, each with its build story and its code, and the whole repository", () => {
+    expect(credits).toContain("Every game here is open source");
+    const code = linksIn(part('<ul class="source-list"', "ul", credits))
+      .filter((l) => l.cls === "gh")
+      .map((l) => l.href);
+    expect(code).toEqual([...["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"].map((id) => `https://github.com/n8watkins/n8-party-games/tree/main/games/${id}`), "https://github.com/n8watkins/n8-party-games"]);
+  });
+
+  it("ends with the n8builds footer, its square mark, and the build line", () => {
+    const brand = linksIn(footer).find((l) => l.cls === "n8-brand");
+    expect([brand.text, brand.href]).toEqual(["n8builds", "https://n8builds.dev"]);
+    expect(footer).toContain('src="/art/n8builds-mark.webp"');
+    expect(linksIn(footer).map((l) => l.href)).toEqual(expect.arrayContaining(["https://n8builds.dev/builds/n8games", "https://portfolio.n8builds.dev/", "https://github.com/n8watkins/n8-party-games"]));
     expect(footer).toContain('id="releaseLine"');
     expect(footer).toMatch(/© \d{4} n8builds\.dev/);
   });
@@ -220,11 +280,23 @@ describe("no doors", () => {
   });
 });
 
-describe("each game's clip", () => {
-  const games = [...gamesIn(floor), ...gamesIn(table), ...gamesIn(onePhone)];
+describe("coming in", () => {
+  it("switches motion on before the first paint, with a safety net if the script never runs", () => {
+    expect(html).toMatch(/<script>\s*\(function \(\) \{\s*var root = document\.documentElement;\s*root\.classList\.add\("motion"\);/);
+    expect(html).toContain('if (!document.body || !("ready" in document.body.dataset)) root.classList.remove("io");');
+  });
 
-  it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it plays", () => {
-    expect(games).toHaveLength(5);
+  it("below the hero every part waits its turn", () => {
+    const below = html.slice(html.indexOf('<section class="solo"'));
+    expect((below.match(/data-reveal/g) ?? []).length).toBeGreaterThan(10);
+  });
+});
+
+describe("each game's clip", () => {
+  const games = gamesIn(solo);
+
+  it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it is near", () => {
+    expect(games).toHaveLength(3);
     for (const { id, text } of games) {
       const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
       expect(video, id).toContain(`src="/clips/${id}.mp4"`);
@@ -236,20 +308,20 @@ describe("each game's clip", () => {
 
   it("ships with the site, at a size a phone can afford", () => {
     let total = 0;
-    for (const { id } of games) {
-      for (const file of [`clips/${id}.mp4`, `clips/${id}.webp`]) {
-        const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
-        expect(size, file).toBeGreaterThan(0);
-        expect(size, file).toBeLessThan(2 * 1024 * 1024);
-        total += size;
-      }
+    const files = [...games.flatMap(({ id }) => [`clips/${id}.mp4`, `clips/${id}.webp`]), "clips/who-am-i.webp", "clips/paper-masks.webp"];
+    for (const file of files) {
+      const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
+      expect(size, file).toBeGreaterThan(0);
+      expect(size, file).toBeLessThan(2 * 1024 * 1024);
+      total += size;
     }
     expect(total).toBeLessThan(6 * 1024 * 1024);
     expect(SERVED).toContain("clips");
   });
 
-  it("every picture the page names is in site/art", () => {
+  it("every picture the page names is in site/art or site/clips", () => {
     for (const [, name] of html.matchAll(/src="\/art\/([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
+    for (const [, name] of html.matchAll(/(?:src|poster)="\/clips\/([^"]+)"/g)) expect(existsSync(join(SITE, "clips", name)), name).toBe(true);
     for (const [, name] of homeJs.matchAll(/img: "([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
     for (const [, name] of html.matchAll(/data-perch="([^"]+)"/g)) expect(existsSync(join(SITE, "art", name)), name).toBe(true);
   });
@@ -292,14 +364,13 @@ describe("joining with a code (join.js)", () => {
     expect(joinPath("0042")).toBe("/lobby/?join=0042");
   });
 
-  it("is one big four-digit field with a Join button, in the first part of the page", () => {
-    const form = part('<form class="join"', "form");
+  it("is one big four-digit field with a Join button, in the hero", () => {
+    const form = part('<form class="join', "form");
     expect(form).toContain('action="/lobby/"');
     expect(form).toMatch(/<input [^>]*id="joinCode"[^>]*name="join"[^>]*inputmode="numeric"[^>]*maxlength="4"/);
     expect(form).toMatch(/<label class="join-title" for="joinCode">Join a party<\/label>/);
     expect(form).toMatch(/<button [^>]*id="joinGo" type="submit">Join<\/button>/);
-    expect(form).toContain("One code works for the Table and the Floor");
-    expect(html.indexOf('class="join"')).toBeLessThan(html.indexOf('class="places"'));
+    expect(hero).toContain('id="joinCode"');
   });
 });
 

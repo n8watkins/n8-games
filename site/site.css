@@ -1,8 +1,18 @@
 /* The front page: the games themselves, in the look of n8builds.dev/builds/n8games
    (components/builds/n8games/n8games.module.css in n8builds-web): a toy box on a deep blue
    ground, warm cards and stickers, tomato for Play. Two faces, self-hosted (SIL Open Font
-   License 1.1, the licenses are in fonts/). Opacity and transform only for motion; under
-   reduced motion nothing moves by itself. */
+   License 1.1, the licenses are in fonts/). The same sheet dresses the start page (/start/:
+   the party's code, then the Floor or the Table).
+
+   Motion. The page is marked .motion (and .io when IntersectionObserver is there) by a few
+   lines in its head, before the first paint, so nothing shows and then hides again.
+   - On load the hero comes in first, part by part in reading order (.enter, --d its delay).
+   - Nothing below the hero starts before the hero has finished; then each part comes in as it
+     scrolls into view, one at a time in page order (home.js gives [data-reveal] .is-in).
+   - The ground moves on its own: glows wander, the dots drift, a few bubbles rise.
+   - On a mouse, cards lift and lean toward the pointer.
+   Opacity and transform only. Under reduced motion the entrances are plain fades and nothing
+   else moves by itself, but the clips still play (the owner's call). */
 
 @font-face {
   font-family: "Baloo 2";
@@ -40,6 +50,10 @@
   --text: "Nunito", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --ease-soft: cubic-bezier(0.45, 0, 0.55, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The entrances: a settle with only a touch of overshoot. */
+  --settle: cubic-bezier(0.22, 1.12, 0.36, 1);
+  /* A hover: a little springier, since it answers a hand. */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --amp: 9px;
   --spin: 4deg;
   color-scheme: dark;
@@ -67,9 +81,6 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   background-color: var(--ground);
-  background-image: radial-gradient(circle, var(--ground-dot) 0 9px, transparent 10px), radial-gradient(circle, var(--ground-dot) 0 5px, transparent 6px);
-  background-size: 76px 76px, 76px 76px;
-  background-position: 0 0, 38px 38px;
   color: var(--ink);
   font: 500 16px/1.5 var(--text);
   -webkit-font-smoothing: antialiased;
@@ -80,6 +91,10 @@ body {
 }
 a {
   color: inherit;
+}
+/* Hidden means hidden, whatever display a part's own rule gives it (the start page's steps). */
+[hidden] {
+  display: none !important;
 }
 
 .wrap {
@@ -219,60 +234,6 @@ a {
   }
 }
 
-/* ---------- Hero ---------- */
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 24px;
-  padding: max(28px, env(safe-area-inset-top, 0px)) 0 26px;
-}
-.plate {
-  padding: 0.06em 0.32em 0;
-  border-radius: 24px;
-  background: var(--title-plate);
-  color: var(--on-title-plate);
-  border: 3px solid var(--ink);
-  box-shadow: 0 7px 0 var(--ink);
-  font: 800 clamp(48px, 14vw, 84px) / 1 var(--display);
-  letter-spacing: -0.02em;
-  rotate: -3deg;
-}
-.plate span {
-  color: var(--title-accent);
-}
-.hero-line {
-  max-width: 28ch;
-  font: 700 clamp(19px, 4.6vw, 24px) / 1.3 var(--text);
-  text-wrap: balance;
-}
-/* Wide screens: the name and the line side by side. */
-@media (min-width: 760px) {
-  .hero {
-    flex-direction: row;
-    align-items: center;
-    gap: 32px;
-  }
-  .plate {
-    font-size: 72px;
-  }
-}
-/* A phone held sideways: a smaller name, so the join field starts in view. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .hero {
-    flex-direction: row;
-    align-items: center;
-    gap: 24px;
-    padding-block: 16px 14px;
-  }
-  .plate {
-    font-size: 44px;
-  }
-  .hero-line {
-    font-size: 18px;
-  }
-}
-
 /* ---------- Stickers, chips, buttons ---------- */
 .sticker {
   display: inline-block;
@@ -346,13 +307,8 @@ a {
   box-shadow: 0 4px 0 var(--ink);
 }
 
+
 /* ---------- First: join a party, or start one ---------- */
-.actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
-  margin-bottom: 44px;
-}
 .join,
 .start {
   display: grid;
@@ -443,112 +399,13 @@ a {
 .join.is-found .join-say {
   color: #9debbd;
 }
-.start-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 12px;
-  margin-top: auto;
-  padding-top: 8px;
-}
-@media (min-width: 760px) {
-  .actions {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  }
-}
 
-/* ---------- The Floor and the Table, each with its games ---------- */
-.places {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 26px;
-  align-items: start;
-}
-.place {
-  container-type: inline-size;
-  overflow: hidden;
-  border-radius: 24px;
-  border: 3px solid var(--ink);
-  background: var(--plate);
-  box-shadow: 0 7px 0 var(--ink);
-}
-.place-art {
-  /* One panel across a tablet: a band, not a wall (the full width, cut to this height). */
-  width: 100%;
-  aspect-ratio: 2 / 1;
-  max-height: 340px;
-  overflow: hidden;
-  border-bottom: 3px solid var(--ink);
-  background: #10141f;
-}
-.place-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-/* The Floor's picture is square and the band at most half as tall as wide: its lower half, the
-   pieces, the door and the game's sign whole, the code sign out of frame. */
-.art-floor img {
-  object-position: 50% 100%;
-}
-.place-head {
-  padding: 16px 18px 4px;
-}
-.place-head h2 {
-  font: 800 34px/1.05 var(--display);
-}
-.place-head p {
-  margin-top: 6px;
-  max-width: 46ch;
-  color: var(--ink-soft);
-  font-size: 16px;
-  line-height: 1.45;
-}
-/* The with-friends step, under the demos. */
-.place-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 4px 18px 22px;
-}
-.foot-label {
-  font: 800 16px/1.3 var(--text);
-}
 /* "Pick a game" says the idea once: demos alone now, a party for friends. */
 .pick-line {
   margin: -6px 0 22px;
   max-width: 52ch;
   font: 700 clamp(17px, 4.2vw, 19px) / 1.4 var(--text);
   text-wrap: balance;
-}
-/* A Table game has no demo: where a demo button would be, a plain tag says why, so the rows of
-   the two panels end level with something in the same place. */
-.needs {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: auto;
-  padding: 4px 14px 2px;
-  border: 2px dashed var(--line);
-  border-radius: 14px;
-  color: var(--ink-soft);
-  font: 800 16px/1.1 var(--display);
-}
-.meta:has(+ .needs) {
-  margin-bottom: 8px;
-}
-@media (min-width: 980px) {
-  .places {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-  .place {
-    display: flex;
-    flex-direction: column;
-  }
-  .place .games {
-    flex: 1;
-  }
 }
 
 /* A game: its clip, and what it is. */
@@ -611,52 +468,834 @@ a {
 .game .btn {
   margin-top: 8px;
 }
-/* A panel wide enough: each game's clip beside its words. */
-@container (min-width: 440px) {
-  .game {
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+
+/* ---------- The ground ----------
+   The dots are a fixed layer of their own, with the glows and bubbles, so the drift is one
+   composited layer moving, never the page repainting. */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(172deg, #0c1638 0%, #0a1230 42%, #0d1036 72%, #171042 100%);
+}
+.sky i {
+  position: absolute;
+  display: block;
+}
+/* The tints: plum, then teal, fading in as the page goes down (home.js sets data-zone on the
+   root from the section most in view: 0 the hero, 1 solo, 2 with friends, 3 credits). */
+.tint {
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.8s var(--ease-soft);
+}
+.tint-plum {
+  background: linear-gradient(172deg, #120f38 0%, #22104a 55%, #34124e 100%);
+}
+.tint-teal {
+  background: linear-gradient(172deg, #0b1838 0%, #0a2a42 55%, #0c3a46 100%);
+}
+[data-zone="1"] .tint-plum {
+  opacity: 0.7;
+}
+[data-zone="2"] .tint-teal {
+  opacity: 0.75;
+}
+[data-zone="3"] .tint-plum {
+  opacity: 0.55;
+}
+[data-zone="3"] .tint-teal {
+  opacity: 0.45;
+}
+.glow {
+  width: 90vmax;
+  height: 90vmax;
+  border-radius: 50%;
+  animation: wander 34s var(--ease-soft) infinite alternate both;
+}
+.glow-a {
+  left: -40vmax;
+  top: -30vmax;
+  background: radial-gradient(circle, rgba(255, 184, 119, 0.13), rgba(255, 184, 119, 0) 62%);
+}
+.glow-b {
+  right: -45vmax;
+  top: 10vh;
+  background: radial-gradient(circle, rgba(64, 196, 170, 0.11), rgba(64, 196, 170, 0) 62%);
+  animation-duration: 41s;
+  animation-delay: -12s;
+}
+.glow-c {
+  left: -20vmax;
+  bottom: -55vmax;
+  background: radial-gradient(circle, rgba(201, 61, 36, 0.12), rgba(201, 61, 36, 0) 62%);
+  animation-duration: 47s;
+  animation-delay: -25s;
+}
+@keyframes wander {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
   }
-  .demo {
+  50% {
+    transform: translate3d(14vmax, 8vmax, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(4vmax, 18vmax, 0) scale(0.94);
+  }
+}
+.dots {
+  inset: -76px 0 0 -76px;
+  background-image: radial-gradient(circle, var(--ground-dot) 0 9px, transparent 10px), radial-gradient(circle, var(--ground-dot) 0 5px, transparent 6px);
+  background-size: 76px 76px, 76px 76px;
+  background-position: 0 0, 38px 38px;
+  opacity: 0.95;
+  animation: dots 38s linear infinite;
+}
+/* One whole tile of the pattern, so the loop has no seam. */
+@keyframes dots {
+  to {
+    transform: translate3d(76px, 76px, 0);
+  }
+}
+.bub {
+  left: var(--x);
+  bottom: -60px;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 243, 224, 0.13);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 243, 224, 0.16), rgba(255, 243, 224, 0) 55%);
+  animation: rise-up var(--t) linear var(--d) infinite;
+}
+/* Each bubble's place, size, pace and start, here and not in the page: the site's policy refuses
+   inline styles. b1 to b6 on the front page, s1 to s4 on the start page. */
+.b1 { --x: 8%; --s: 18px; --t: 26s; --d: -3s; }
+.b2 { --x: 22%; --s: 10px; --t: 21s; --d: -14s; }
+.b3 { --x: 41%; --s: 26px; --t: 32s; --d: -9s; }
+.b4 { --x: 63%; --s: 12px; --t: 24s; --d: -19s; }
+.b5 { --x: 78%; --s: 22px; --t: 29s; --d: -6s; }
+.b6 { --x: 92%; --s: 14px; --t: 23s; --d: -12s; }
+.s1 { --x: 10%; --s: 16px; --t: 25s; --d: -4s; }
+.s2 { --x: 34%; --s: 24px; --t: 31s; --d: -15s; }
+.s3 { --x: 58%; --s: 11px; --t: 22s; --d: -9s; }
+.s4 { --x: 86%; --s: 20px; --t: 28s; --d: -2s; }
+/* The drawings every card uses (the GitHub mark, the wrench), defined once and never shown. */
+.sprite {
+  position: absolute;
+}
+@keyframes rise-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(22px, -55vh, 0);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-10px, -112vh, 0);
+    opacity: 0;
+  }
+}
+
+/* ---------- The hero: the name, Join OR Start, and the real room ----------
+   A phone held upright: the name, then the two ways in, then the room.
+   Wider (or a phone sideways): the name above the room on the left, the two ways in beside. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "name" "actions" "room";
+  gap: 22px;
+  padding: max(28px, env(safe-area-inset-top, 0px)) 0 8px;
+}
+.hero-name {
+  grid-area: name;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+.hero-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+}
+.hero-room {
+  grid-area: room;
+}
+.plate {
+  padding: 0.06em 0.32em 0;
+  border-radius: 24px;
+  background: var(--title-plate);
+  color: var(--on-title-plate);
+  border: 3px solid var(--ink);
+  box-shadow: 0 7px 0 var(--ink);
+  font: 800 clamp(48px, 14vw, 84px) / 1 var(--display);
+  letter-spacing: -0.02em;
+  rotate: -3deg;
+}
+.plate span {
+  color: var(--title-accent);
+}
+.hero-line {
+  max-width: 28ch;
+  font: 700 clamp(19px, 4.6vw, 24px) / 1.3 var(--text);
+  text-wrap: balance;
+}
+
+.hero-actions .join,
+.hero-actions .start {
+  gap: 8px;
+  padding: 16px 18px 18px;
+}
+.hero-actions .join-code {
+  max-width: none;
+}
+.hero-actions .join-say {
+  min-height: 0;
+}
+.hero-actions .join-say:empty {
+  display: none;
+}
+.btn-start {
+  position: relative;
+  overflow: hidden;
+  align-self: flex-start;
+  min-height: 64px;
+  margin-top: 6px;
+  padding: 8px 26px 4px;
+  font-size: 24px;
+}
+
+/* The "or" between the two: a small sticker on a line. */
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 14px;
+}
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.or span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding-top: 4px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: var(--sticker);
+  color: var(--on-sticker);
+  box-shadow: 0 4px 0 var(--ink);
+  font: 800 24px/1 var(--display);
+  rotate: -6deg;
+}
+
+/* The real room, looping on its own. */
+.room-view {
+  position: relative;
+  aspect-ratio: 640 / 414;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 7px 0 var(--ink);
+  background: #1a1210;
+}
+.room-view video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.room-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  gap: 6px;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5a4a;
+  box-shadow: 0 0 0 0 rgba(255, 90, 74, 0.6);
+}
+.motion .live-dot {
+  animation: live 1.8s ease-out infinite;
+}
+@keyframes live {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 90, 74, 0.65);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgba(255, 90, 74, 0);
+  }
+}
+.chip-live,
+.chip-floor {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+@media (min-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas: "name actions" "room actions";
+    grid-template-rows: auto 1fr;
+    column-gap: 36px;
+    row-gap: 26px;
+    padding-top: 40px;
+  }
+  .hero-name .plate {
+    font-size: 84px;
+  }
+  .hero-name .hero-line {
+    max-width: 30ch;
+  }
+  .hero-actions {
+    align-self: center;
+  }
+}
+
+/* A phone held sideways: the same two columns, smaller, so the ways in start in view. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "name actions" "room actions";
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    row-gap: 16px;
+    padding-block: max(16px, env(safe-area-inset-top, 0px)) 4px;
+  }
+  .hero-name {
+    gap: 12px;
+  }
+  .hero-name .plate {
+    font-size: 44px;
+  }
+  .hero-name .hero-line {
+    font-size: 17px;
+  }
+  .hero-actions {
+    align-self: start;
+  }
+  .hero-actions .join,
+  .hero-actions .start {
+    padding: 12px 14px 14px;
+  }
+  .hero-actions .join-title,
+  .hero-actions .start-title {
+    font-size: 24px;
+  }
+  .hero-actions .join-help,
+  .hero-actions .start-help {
+    font-size: 15px;
+  }
+  .hero-actions .join-code {
+    height: 58px;
+    font-size: 34px;
+  }
+  .hero-actions .btn-join {
+    min-height: 58px;
+    padding-inline: 18px;
+    font-size: 22px;
+  }
+  .btn-start {
+    min-height: 54px;
+    font-size: 21px;
+  }
+  .or {
+    margin: 8px 0 10px;
+  }
+  .or span {
+    width: 44px;
+    height: 44px;
+    font-size: 21px;
+  }
+}
+
+/* ---------- Coming in: the hero first, in reading order ----------
+   The name, its line, Join, the "or", Start, then the room, each a beat after the one before
+   (--d, in ms), all settling with only a touch of overshoot. The hero has finished by about
+   1.4 s; nothing below it starts before then (home.js). */
+.motion .plate {
+  animation: plate-in 0.7s var(--settle) backwards;
+}
+/* Each part's delay, as a class (the site's policy refuses inline styles). */
+.d-80 {
+  --d: 80;
+}
+.d-140 {
+  --d: 140;
+}
+.d-180 {
+  --d: 180;
+}
+.d-280 {
+  --d: 280;
+}
+.d-300 {
+  --d: 300;
+}
+.d-420 {
+  --d: 420;
+}
+.d-500 {
+  --d: 500;
+}
+.d-540 {
+  --d: 540;
+}
+.d-600 {
+  --d: 600;
+}
+.d-680 {
+  --d: 680;
+}
+.d-720 {
+  --d: 720;
+}
+.motion .enter {
+  animation: enter-in 0.6s var(--settle) calc(var(--d, 0) * 1ms) backwards;
+}
+.motion .enter-rise {
+  animation-name: enter-rise;
+  animation-duration: 0.7s;
+}
+/* The "or" fades in on its line as its sticker turns on, then wobbles now and then. */
+.motion .or.enter {
+  animation-name: fade-in;
+  animation-duration: 0.4s;
+}
+.motion .or span {
+  animation:
+    sticker-in 0.6s var(--settle) calc(var(--d, 0) * 1ms) backwards,
+    wobble 7s var(--ease-soft) 3s infinite;
+}
+/* Start a party: a shine runs across it now and then. */
+.motion .btn-start::after {
+  content: "";
+  position: absolute;
+  inset: -4px auto -4px 0;
+  width: 46%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-120%) skewX(-18deg);
+  animation: shine 5.5s var(--ease-soft) 2.4s infinite;
+  pointer-events: none;
+}
+@keyframes plate-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) rotate(-5deg) scale(1.06);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+@keyframes enter-in {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes enter-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(32px) scale(0.97);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sticker-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-90deg);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes wobble {
+  0%,
+  84%,
+  100% {
+    transform: none;
+  }
+  88% {
+    transform: rotate(14deg) scale(1.08);
+  }
+  92% {
+    transform: rotate(-10deg);
+  }
+  96% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes shine {
+  0%,
+  70% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Coming in: the rest, once the hero is in, as it scrolls into view ----------
+   home.js gives each [data-reveal] .is-in once the hero has finished and the part is in view:
+   one at a time in page order (a section's heading, its line, then its cards left to right and
+   top to bottom), a short even beat apart, and a longer one before the next section. Once it
+   has landed it is .settled, so a hover moves it at hover speed. */
+.io [data-reveal] {
+  opacity: 0;
+  transform: translateY(26px) scale(0.97) rotate(var(--tilt, 0deg));
+  transition:
+    opacity 0.45s var(--ease-out),
+    transform 0.7s var(--settle);
+}
+.io .solo-games > :nth-child(odd),
+.io .friend-list > :nth-child(odd),
+.io .credit-cards > :nth-child(odd) {
+  --tilt: -1.5deg;
+}
+.io .solo-games > :nth-child(even),
+.io .friend-list > :nth-child(even),
+.io .credit-cards > :nth-child(even) {
+  --tilt: 1.5deg;
+}
+.io [data-reveal="stamp"] {
+  transform: scale(1.25) rotate(-6deg);
+  transition-duration: 0.3s, 0.55s;
+}
+.io [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Hover, on a mouse: cards lift and lean toward the pointer ---------- */
+.game,
+.friend-game {
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.4s var(--ease-out);
+}
+.io [data-reveal].settled {
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.4s var(--ease-out);
+  transition-delay: 0s;
+}
+@media (hover: hover) and (pointer: fine) {
+  html:not(.io) :is(.game, .friend-game):hover,
+  .io :is(.game, .friend-game).settled:hover {
+    transform: perspective(900px) translateY(-8px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    box-shadow: 0 15px 0 var(--ink);
+  }
+  .btn {
+    transition:
+      translate 0.2s var(--spring),
+      box-shadow 0.2s var(--ease-out);
+  }
+  .btn:hover {
+    translate: 0 -3px;
+    box-shadow: 0 8px 0 var(--ink);
+  }
+  .btn-small:hover {
+    box-shadow: 0 7px 0 var(--ink);
+  }
+  .btn:active {
+    translate: 0 4px;
+    box-shadow: 0 1px 0 var(--ink);
+  }
+}
+
+/* A game's clip plays by itself while its card is in view (front.js); on a mouse, hovering the
+   card leans into it: the clip zooms a little and the chip hops. */
+.demo video {
+  transition: transform 0.9s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .motion .game:hover .demo video {
+    transform: scale(1.06);
+  }
+  .motion .game:hover .chip {
+    animation: chip-hop 0.6s var(--spring);
+  }
+}
+@keyframes chip-hop {
+  40% {
+    transform: translateY(-5px) rotate(-4deg);
+  }
+}
+
+/* ---------- Games to play solo ---------- */
+.solo {
+  margin-top: 48px;
+}
+/* Room above the cards for each card's prop, which perches on the corner of its picture. */
+.solo .pick-line,
+.friends-only .pick-line {
+  margin-bottom: 40px;
+}
+.solo-games {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  padding: 0;
+}
+.solo-games .game {
+  grid-template-rows: auto 1fr;
+  border-radius: 22px;
+  box-shadow: 0 7px 0 var(--ink);
+}
+.solo-games .game-text {
+  padding: 14px 16px 14px;
+}
+.solo-games .chip {
+  margin-bottom: 2px;
+}
+.game .friends,
+.game .floor-line {
+  margin-top: 4px;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+}
+/* The buttons on the left; How it's made and the GitHub mark at the bottom right, on the
+   buttons' row when it has room, else on a row of their own under them, still on the right. */
+.game-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 6px;
+  align-self: stretch;
+  margin-top: auto;
+  padding-top: 10px;
+}
+.game-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+/* A game's build page on n8builds.dev: a small wrench and the words, a 44px target. */
+.how {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--ink);
+  font: 800 14px/1.1 var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.2s var(--ease-out);
+}
+.how span {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 243, 224, 0.4);
+  text-underline-offset: 3px;
+}
+.how svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--title-accent);
+  transition: transform 0.35s var(--spring);
+}
+.how:hover {
+  background: rgba(255, 243, 224, 0.12);
+}
+.how:hover svg {
+  transform: rotate(-30deg);
+}
+.game-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 10px;
+  min-width: 0;
+}
+.game-btns .btn {
+  margin-top: 0;
+}
+/* Play solo, Play with friends and the GitHub mark fit one row on a phone and in the three
+   columns of a wide screen; on the narrowest cards the buttons take two rows. */
+.solo-games .btn-small {
+  padding-inline: 10px;
+  font-size: 16px;
+}
+@media (min-width: 980px) {
+  .solo-games .game-text {
+    padding-inline: 14px;
+  }
+}
+.solo-games .game-btns {
+  gap: 10px 8px;
+}
+/* Each game's code, on GitHub: the GitHub mark, a 44px target. */
+.gh {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition:
+    transform 0.35s var(--spring),
+    background-color 0.2s var(--ease-out);
+}
+.gh svg {
+  width: 27px;
+  height: 27px;
+}
+.gh:hover {
+  background: rgba(255, 243, 224, 0.12);
+  transform: rotate(-12deg) scale(1.12);
+}
+@media (min-width: 640px) {
+  .solo-games {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Two to a row: Hot Potato, the odd one out, takes the whole row, its clip beside its words. */
+@media (min-width: 640px) and (max-width: 979px) {
+  .solo-games .game-potato {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .game-potato .demo {
     aspect-ratio: auto;
-    min-height: 176px;
+    min-height: 240px;
     border-bottom: 0;
     border-right: 3px solid var(--ink);
   }
-  /* The picture fills the height the words set; its own shape never stretches the row. */
-  .demo :is(img, video) {
+  .game-potato .demo video {
     position: absolute;
     inset: 0;
   }
 }
+@media (min-width: 980px) {
+  .solo-games {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 
-/* Hot Potato: neither the Floor nor the Table, one phone passed round. */
-.one-phone {
-  container-type: inline-size;
-  margin-top: 26px;
+/* ---------- With friends: a short list ---------- */
+.friends-only {
+  margin-top: 56px;
 }
-.one-phone .games {
+.friend-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   padding: 0;
+  list-style: none;
 }
-.one-phone .game {
-  border-radius: 22px;
-  box-shadow: 0 7px 0 var(--ink);
+.friend-game {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 18px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 5px 0 var(--ink);
 }
-.one-phone h2 {
-  font: 800 30px/1.1 var(--display);
+.thumb {
+  position: relative;
+  min-height: 124px;
+  overflow: hidden;
+  border-right: 3px solid var(--ink);
+  background: #10141f;
 }
-.one-phone .game-text {
-  padding: 16px 18px 20px;
+.thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.9s var(--ease-out);
 }
-@container (min-width: 640px) {
-  .one-phone .game {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+@media (hover: hover) and (pointer: fine) {
+  .motion .friend-game:hover .thumb img {
+    transform: scale(1.08);
   }
-  .one-phone .demo {
-    min-height: 240px;
+}
+[data-game="who-am-i"] .thumb img {
+  object-position: 50% 30%;
+}
+.friend-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 14px 6px;
+}
+.friend-text h3 {
+  font: 800 22px/1.1 var(--display);
+}
+.friend-text p {
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.friend-text .game-links {
+  align-self: flex-end;
+  margin-top: auto;
+}
+/* The heading and its line, with Start a party on their level: beside them on a wide screen,
+   right under the line on a phone. */
+.friends-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 14px 32px;
+  margin-bottom: 40px;
+}
+.friends-only .friends-say .pick-line {
+  margin-bottom: 0;
+}
+.friends-start {
+  align-self: center;
+  margin-top: 0;
+}
+@media (min-width: 640px) {
+  .friends-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
   }
-  .one-phone .game-text {
-    justify-content: center;
-    padding: 22px 26px;
+}
+@media (min-width: 760px) {
+  .friend-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .friend-game {
+    grid-template-columns: 170px minmax(0, 1fr);
   }
 }
 
@@ -723,128 +1362,190 @@ a {
   font-size: 15.5px;
   line-height: 1.45;
 }
-@media (min-width: 760px) {
-  .credit-cards {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
+/* Open source: one row a game, its name, its build page and its code; the last row the whole thing. */
+.source-list {
+  display: grid;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
 }
-
-/* ---------- The n8builds footer: this page is part of n8builds ---------- */
-.site-foot {
-  margin-top: 56px;
-  border-top: 2px solid var(--line);
-  background: #070d24;
-}
-.site-foot-in {
+.source-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 28px;
+  gap: 0 14px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 15.5px;
+}
+.source-list li:last-child {
+  border-bottom: 0;
+}
+.source-list .source-all {
+  color: var(--ink);
+  font-weight: 800;
+}
+@media (min-width: 760px) {
+  .credit-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* ---------- The n8builds footer ----------
+   As on n8builds.dev (SiteFooter.tsx): a sitemap of four columns (two on a phone), a rule,
+   then the mark, the copyright and the socials (stacked and centred on a phone, socials first).
+   Its colors moved onto this page's blue. */
+.n8-foot {
+  position: relative;
+  margin-top: 72px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #050a1e;
+}
+.n8-foot-in {
   max-width: 1080px;
   margin-inline: auto;
-  padding: 26px max(16px, env(safe-area-inset-right, 0px)) max(28px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-  color: var(--ink-soft);
-  font-size: 15px;
+  padding: 48px max(20px, env(safe-area-inset-right, 0px)) max(40px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
 }
-.site-foot a {
-  color: var(--ink);
+.n8-map {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.n8-h {
+  margin-bottom: 12px;
+  color: #8a97c4;
+  font: 800 11.5px/1.3 var(--text);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.n8-map ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+/* One run of text, so a label that wraps keeps its arrow on its last line. */
+.n8-map a {
+  display: inline-block;
+  padding-block: 2px;
+  line-height: 1.5;
+  color: #c9d1ee;
+  font-size: 14.5px;
   text-decoration: none;
+  transition: color 0.2s var(--ease-out);
 }
-.site-foot a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.n8-map a:hover {
+  color: var(--title-accent);
 }
-.n8b {
+.n8-map a.out::after {
+  content: "↗";
+  margin-left: 2px;
+  color: #6c79a8;
+  font-size: 0.85em;
+}
+.tfp {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -4px;
+  width: 18px;
+  height: 18px;
+  padding: 1px;
+  border-radius: 5px;
+  background: #f8fafc;
+}
+.n8-base {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 22px;
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.n8-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  font: 800 19px/1 var(--display);
+  color: #e3e8f8;
+  font: 800 15px/1 var(--text);
+  text-decoration: none;
 }
-.n8b img {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+/* The square n8builds monogram, the owner's icon beside every mention of n8builds. */
+.n8-brand img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
-.site-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-}
-.site-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 700;
-}
-.site-links a::after {
-  content: "↗";
-  margin-left: 5px;
-  color: var(--ink-soft);
-  font-size: 0.85em;
-}
-.copy {
-  font-size: 13.5px;
-}
-/* Which build this is (front.js fills it from /release.js): quiet, on a line of its own. */
-.release-line {
-  flex-basis: 100%;
+.n8-copy {
+  color: #8a97c4;
   font-size: 12.5px;
-  opacity: 0.75;
+}
+.n8-social {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.n8-social a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #9aa6cf;
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+}
+.n8-social a:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #eef1fb;
+}
+.n8-social svg {
+  width: 20px;
+  height: 20px;
+}
+.n8-social svg.big {
+  width: 24px;
+  height: 24px;
+}
+.n8-social svg.small {
+  width: 18px;
+  height: 18px;
+}
+@media (min-width: 760px) {
+  .n8-map {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .n8-base {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .n8-copy {
+    font-size: 14px;
+  }
+}
+/* Which build this is (front.js fills it from /release.js): quiet, on a line of its own under
+   the rest, centred like the copyright on a phone and to the left on a wide screen. */
+.release-line {
+  margin-top: 14px;
+  color: #6c79a8;
+  font-size: 12px;
+  text-align: center;
+}
+@media (min-width: 1024px) {
+  .release-line {
+    text-align: left;
+  }
 }
 .release-line:empty {
   display: none;
-}
-@media (max-width: 759px) {
-  .site-foot-in {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-/* ---------- Coming into view as the page scrolls ----------
-   home.js marks the page with .reveal-on (never under reduced motion) and each [data-reveal]
-   element with .is-in the first time it comes into view, staggered by --i. Opacity and
-   transform only, once each. */
-.reveal-on [data-reveal] {
-  opacity: 0;
-  transform: translateY(26px) scale(0.98);
-  transition:
-    opacity 0.7s var(--ease-out),
-    transform 0.8s var(--ease-out);
-  transition-delay: calc(var(--i, 0) * 90ms);
-}
-.reveal-on .game[data-reveal] {
-  transform: translateX(-22px);
-}
-.reveal-on [data-reveal="stamp"] {
-  transform: scale(1.35) rotate(-6deg);
-  transition-timing-function: var(--ease-out), cubic-bezier(0.3, 1.6, 0.5, 1);
-  transition-duration: 0.35s, 0.55s;
-}
-.reveal-on [data-reveal].is-in {
-  opacity: 1;
-  transform: none;
-}
-/* The name settles onto the page as it opens. */
-.reveal-on .plate {
-  animation: settle 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) both;
-}
-.reveal-on .hero-line {
-  animation: rise 0.7s var(--ease-out) 0.15s both;
-}
-@keyframes settle {
-  from {
-    opacity: 0.01;
-    transform: translateY(-26px) rotate(-6deg) scale(1.08);
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0.01;
-    transform: translateY(20px) scale(0.97);
-  }
 }
 
 /* ---------- The line about the party this device just left (front.js) ---------- */
@@ -906,11 +1607,479 @@ a {
   cursor: pointer;
 }
 
+/* ---------- The Floor or the Table: the screen after "Start a party" ---------- */
+.pick-top {
+  padding: max(18px, env(safe-area-inset-top, 0px)) 0 4px;
+}
+.plate-small {
+  display: inline-block;
+  font-size: 34px;
+  text-decoration: none;
+}
+.made {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 22px auto 34px;
+  max-width: 560px;
+  text-align: center;
+}
+.made-title {
+  font: 800 clamp(32px, 8vw, 46px) / 1.05 var(--display);
+}
+.made-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 28px 6px;
+  border-radius: 20px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 6px 0 var(--ink);
+}
+.made-label {
+  color: var(--ink-soft);
+  font: 800 13px/1.3 var(--text);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.made-digits {
+  display: flex;
+  color: var(--title-accent);
+  font: 800 64px/1.05 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
+}
+.made-digits span {
+  display: inline-block;
+}
+/* The code's digits drop in one by one. */
+.motion .made-digits span {
+  animation: digit-drop 0.55s var(--settle) calc(var(--d, 0) * 1ms) backwards;
+}
+@keyframes digit-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) rotate(-6deg) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.made-help {
+  max-width: 34ch;
+  color: var(--ink-soft);
+  font-size: 16px;
+  text-wrap: balance;
+}
+.made-help b {
+  color: var(--ink);
+}
+.where {
+  text-align: center;
+}
+.where .pick-line {
+  margin-inline: auto;
+}
+.for-game {
+  margin: -8px auto 22px;
+  color: var(--title-accent);
+  font: 800 17px/1.4 var(--text);
+}
+.where-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.where-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 3px solid var(--ink);
+  background: var(--plate);
+  box-shadow: 0 7px 0 var(--ink);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.4s var(--ease-out);
+}
+.where-card:active {
+  transform: translateY(4px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .motion .where-card:hover {
+    transform: translateY(-8px) rotate(var(--lean, -0.6deg));
+    box-shadow: 0 15px 0 var(--ink);
+  }
+  .motion .where-card + .where-card {
+    --lean: 0.6deg;
+  }
+}
+.where-card.is-picked,
+.where-card.is-suggested {
+  outline: 4px solid var(--title-accent);
+  outline-offset: 4px;
+}
+.where-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 2;
+  overflow: hidden;
+  border-bottom: 3px solid var(--ink);
+  background: #10141f;
+}
+.where-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 1.2s var(--ease-out);
+}
+.motion .where-card:hover .where-art img {
+  transform: scale(1.06);
+}
+.where-art.art-floor img {
+  object-position: 50% 90%;
+}
+.where-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 18px 20px;
+}
+.where-name {
+  font: 800 34px/1.05 var(--display);
+}
+.where-line {
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.45;
+}
+/* The games inside each choice: their tiles, side by side, a little askew. */
+.where-tiles {
+  display: flex;
+  gap: 16px;
+  margin: 10px 0 16px 4px;
+}
+.wt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 108px;
+}
+.wt img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+  rotate: -4deg;
+  transition:
+    rotate 0.45s var(--spring),
+    translate 0.45s var(--spring);
+}
+.wt + .wt img {
+  rotate: 4deg;
+}
+.wt-name {
+  font: 800 14px/1.2 var(--text);
+  text-align: center;
+  white-space: nowrap;
+}
+.motion .where-card:hover .wt img {
+  rotate: -9deg;
+  translate: -4px -6px;
+}
+.motion .where-card:hover .wt + .wt img {
+  rotate: 9deg;
+  translate: 4px -6px;
+}
+.wt.is-it img {
+  border-color: var(--title-accent);
+  box-shadow: 0 5px 0 var(--title-accent);
+}
+.wt.is-it .wt-name {
+  color: var(--title-accent);
+}
+/* The two buttons sit level, at the foot of their cards. */
+.where-text .where-go {
+  margin-top: auto;
+}
+.where-note {
+  min-height: 1.5em;
+  margin: 22px 0 40px;
+  color: var(--title-accent);
+  font: 800 16px/1.45 var(--text);
+}
+.where-note.is-wrong {
+  color: #ffb39a;
+}
+/* While the party is on its way to the room picked, neither card can be tapped again. */
+.where-card:disabled {
+  cursor: progress;
+}
+.where-card:disabled:not(.is-picked) {
+  opacity: 0.6;
+}
+@media (min-width: 620px) {
+  .where-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The first step, when this device has no party of its own yet: a name, then Start. On a
+   wide screen it also offers to be the room's screen instead (no name then); on a phone that
+   is a small link under the button. */
+.name-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 520px;
+  margin: 22px auto 40px;
+  text-align: center;
+}
+.name-step .made-help {
+  margin-bottom: 4px;
+}
+.name-card {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 18px 20px;
+  border-radius: 22px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 7px 0 var(--ink);
+  text-align: left;
+}
+.name-label {
+  font: 800 24px/1.1 var(--display);
+}
+.name-input {
+  width: 100%;
+  height: 60px;
+  padding: 4px 16px 0;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
+  background: var(--ground);
+  color: var(--ink);
+  font: 800 26px/1 var(--display);
+  caret-color: var(--title-accent);
+}
+.name-input::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.55;
+}
+.name-input:focus-visible {
+  outline: 3px solid var(--title-accent);
+  outline-offset: 2px;
+}
+.name-card .btn-start {
+  justify-self: start;
+}
+.name-card .btn-start:disabled {
+  cursor: progress;
+  opacity: 0.8;
+}
+.name-error {
+  color: #ffb39a;
+  font: 800 15px/1.4 var(--text);
+}
+.name-swap {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: 700 15px/1.3 var(--text);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.name-swap:hover {
+  color: var(--ink);
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .name-step {
+    margin-top: 4px;
+    gap: 10px;
+  }
+  .name-card {
+    padding: 12px 16px 14px;
+  }
+  .name-input {
+    height: 52px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .pick-top {
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+  }
+  .plate-small {
+    font-size: 28px;
+  }
+  .made {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 18px;
+    margin: 0 auto 18px;
+    max-width: none;
+  }
+  .made-title {
+    flex-basis: 100%;
+    font-size: 26px;
+  }
+  .made-code {
+    padding: 6px 18px 2px;
+  }
+  .made-digits {
+    font-size: 38px;
+  }
+  .made-help {
+    max-width: 24ch;
+    font-size: 15px;
+    text-align: left;
+  }
+  .where .sticker {
+    margin-bottom: 18px;
+  }
+  .where-name {
+    font-size: 28px;
+  }
+  .wt {
+    width: 88px;
+  }
+}
+
+/* A desktop screen: the whole choice fits one screen (1440 by 900) with no scrolling. The name
+   sits in the top corner beside the title; the code and its line share a row; the pictures are
+   bands; the tiles are smaller. */
+@media (min-width: 900px) {
+  .pick-page .pick-top {
+    position: absolute;
+    top: 0;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    padding-top: 18px;
+  }
+  .pick-page .plate-small {
+    font-size: 30px;
+  }
+  .made {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 24px;
+    max-width: none;
+    margin: 0 auto 18px;
+    padding-top: 22px;
+  }
+  .made-title {
+    flex-basis: 100%;
+    font-size: 38px;
+  }
+  .made-code {
+    padding: 6px 22px 2px;
+  }
+  .made-digits {
+    font-size: 44px;
+  }
+  .made-help {
+    max-width: 26ch;
+    font-size: 15.5px;
+    text-align: left;
+  }
+  .where .sticker {
+    margin: 0 0 14px;
+    font-size: 34px;
+  }
+  .where .pick-line {
+    margin-bottom: 16px;
+  }
+  .for-game {
+    margin: -8px auto 12px;
+  }
+  .where-cards {
+    max-width: 1040px;
+    margin-inline: auto;
+    gap: 24px;
+  }
+  .where-text {
+    gap: 4px;
+    padding: 10px 18px 16px;
+  }
+  .where-name {
+    font-size: 28px;
+  }
+  .where-line {
+    font-size: 15px;
+  }
+  .where-tiles {
+    margin: 6px 0 10px 4px;
+  }
+  .wt {
+    width: 78px;
+  }
+  .wt-name {
+    font-size: 13px;
+  }
+  .where-note {
+    margin: 14px 0 12px;
+  }
+}
+
+/* ---------- Reduced motion ----------
+   Every animation and transition stops. The entrances come back as plain fades (no movement,
+   no scale), in the same order, so the page still arrives gently; the ground, the props, the
+   hovers and the shine stay still. The clips and the room's loop still play (the owner's call),
+   and the ground's color still shifts by section, as a slow fade. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+  .tint {
+    transition: opacity 1.8s ease !important;
+  }
+  .motion .plate,
+  .motion .enter,
+  .motion .or span,
+  .motion .made-digits span {
+    animation: fade-in 0.6s ease-out calc(var(--d, 0) * 1ms) backwards !important;
+  }
+  .io [data-reveal] {
+    transform: none !important;
+    transition: opacity 0.6s ease-out !important;
+  }
+  .motion .btn-start::after {
+    display: none;
+  }
+  .motion .game:hover .demo video,
+  .motion .where-card:hover,
+  .motion .where-card:hover .where-art img,
+  .motion .where-card:hover .wt img,
+  .gh:hover,
+  :is(.game, .friend-game):hover {
+    transform: none !important;
+    translate: none !important;
   }
 }

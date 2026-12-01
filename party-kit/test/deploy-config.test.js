@@ -290,9 +290,10 @@ describe("the public folder", { timeout: 30_000 }, () => {
     expect(csp(rules[0])).not.toContain(TURNSTILE);
     expect(csp(rules.find((rule) => rule.startsWith("/party/*\n")))).not.toContain(TURNSTILE);
     // The pages that load the kit's bot check: Cork & Bell's own page (the kit's lobby), the party
-    // room's way in and the Table's start page. Tin Derby's page makes no rooms, and is not one.
+    // room's way in and the front page's start page. Tin Derby's page makes no rooms, and is not
+    // one; nor is the old /table/ address, which only sends a visit on to /start/.
     const pages = roomMakingPages(TREE, known);
-    expect(pages).toEqual(["/cork-and-bell/*", "/lobby/*", "/table/*"]);
+    expect(pages).toEqual(["/cork-and-bell/*", "/lobby/*", "/start/*"]);
     const widened = rules.filter((rule) => rule.includes(TURNSTILE));
     // Each such page, and its copy in a release's folder (a game's page shown in the party room's frame).
     expect(widened.map((rule) => rule.split("\n")[0])).toEqual([...pages, ...pages.map((path) => `/r/:release${path}`)]);

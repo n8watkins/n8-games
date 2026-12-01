@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a1230" />
+    <meta name="color-scheme" content="dark" />
+    <title>Start a party - n8games</title>
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/baloo-2.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <!-- Starting a party, from the front page's "Start a party" (the hero, "With friends", and a
+         game's "Play with friends", which adds ?game=). This device makes ONE party (a name
+         first, or none as the room's screen), and its code is shown; then the host picks where it
+         plays, the Floor or the Table. The two are rooms of the same party (lobby/shared/mode.js),
+         so picking one makes nothing new, and coming back here picks the same party up again
+         (start.js). -->
+    <script>
+      document.documentElement.classList.add("motion");
+    </script>
+    <script type="module" src="/start/start.js"></script>
+  </head>
+  <body class="pick-page">
+    <div class="sky" aria-hidden="true">
+      <i class="glow glow-a"></i><i class="glow glow-b"></i><i class="glow glow-c"></i>
+      <i class="dots"></i>
+      <i class="bub s1"></i>
+      <i class="bub s2"></i>
+      <i class="bub s3"></i>
+      <i class="bub s4"></i>
+    </div>
+    <main class="wrap">
+      <header class="pick-top">
+        <a class="plate plate-small" href="/" aria-label="n8games, the front page">n8<span>games</span></a>
+      </header>
+
+      <!-- Step one, when this device has no party of its own yet: a name, then Start. -->
+      <section class="name-step" id="nameStep" aria-labelledby="nameTitle" hidden>
+        <h1 id="nameTitle" class="made-title enter d-80">Start a party</h1>
+        <p class="made-help enter d-180">You get a four-digit code. Friends type it at <b class="site-host">partygames.n8builds.dev</b> to join, on their own phones.</p>
+        <form class="name-card enter d-280" id="nameForm" novalidate>
+          <label class="name-label" for="nameInput" id="nameLabel">Your name</label>
+          <input class="name-input" id="nameInput" name="nickname" type="text" maxlength="14" autocomplete="nickname" enterkeyhint="go" placeholder="Name" />
+          <div class="botcheck" id="botCheck" hidden></div>
+          <p class="name-error" id="nameError" role="alert" hidden></p>
+          <button class="btn btn-go btn-start" id="nameGo" type="submit">Start the party</button>
+          <button class="name-swap" id="nameSwap" type="button">Use this device as the room's screen instead</button>
+        </form>
+      </section>
+
+      <!-- Step two: the party is made (or picked up again): its code, then where it plays. -->
+      <section class="made" id="made" aria-labelledby="madeTitle" hidden>
+        <h1 id="madeTitle" class="made-title enter d-80">Your party is ready</h1>
+        <div class="made-code enter d-180">
+          <span class="made-label">Party code</span>
+          <span class="made-digits" id="madeDigits"></span>
+        </div>
+        <p class="made-help enter d-300">Friends type this code at <b class="site-host">partygames.n8builds.dev</b> to join, on their own phones.</p>
+      </section>
+
+      <section class="where" id="where" aria-labelledby="whereTitle" hidden>
+        <h2 id="whereTitle" class="sticker enter d-420">Where to play?</h2>
+        <p class="pick-line enter d-500">Same party either way. You can move it any time.</p>
+        <p class="for-game" id="forGame" hidden></p>
+        <div class="where-cards">
+          <button class="where-card enter enter-rise d-600" type="button" data-where="party-games">
+            <span class="where-art art-floor"><img src="/art/room-light.webp" alt="" width="960" height="960" /></span>
+            <span class="where-text">
+              <span class="where-name">The Floor</span>
+              <span class="where-line">Walk a little piece round a room and play together, live. Stand in a game's light to vote for what's next.</span>
+              <span class="where-tiles">
+                <span class="wt" data-game="cork-and-bell"><img src="/art/tile-cork.webp" alt="" width="420" height="588" /><span class="wt-name">Cork &amp; Bell</span></span>
+                <span class="wt" data-game="tin-derby"><img src="/art/tile-derby.webp" alt="" width="420" height="560" /><span class="wt-name">Tin Derby</span></span>
+              </span>
+              <span class="btn btn-go where-go">Go to the Floor</span>
+            </span>
+          </button>
+          <button class="where-card enter enter-rise d-720" type="button" data-where="turn-based">
+            <span class="where-art"><img src="/art/door-table.webp" alt="" width="560" height="315" /></span>
+            <span class="where-text">
+              <span class="where-name">The Table</span>
+              <span class="where-line">Sit and take turns, each on your own phone. Tabletop-style games.</span>
+              <span class="where-tiles">
+                <span class="wt" data-game="who-am-i"><img src="/art/tile-who.webp" alt="" width="420" height="588" /><span class="wt-name">Who Am I?</span></span>
+                <span class="wt" data-game="paper-masks"><img src="/art/tile-masks.webp" alt="" width="420" height="560" /><span class="wt-name">Paper Masks</span></span>
+              </span>
+              <span class="btn btn-go where-go">Go to the Table</span>
+            </span>
+          </button>
+        </div>
+        <p class="where-note" id="whereNote" role="status" aria-live="polite"></p>
+      </section>
+
+      <!-- While this device's party is being picked up again. -->
+      <section class="made" id="finding" hidden>
+        <h1 class="made-title">Your party</h1>
+        <p class="made-help" role="status">Finding your party…</p>
+      </section>
+
+      <noscript><p class="made-help">Starting a party needs JavaScript. You can still join one with its code on the <a href="/">front page</a>.</p></noscript>
+    </main>
+  </body>
+</html>

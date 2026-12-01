@@ -1,17 +1,24 @@
-// The front page: the games, the props that live around them, the page coming into view as it
-// scrolls, and joining a party. (front.js, beside it, says what happened to a party just left
-// and which build this is.)
+// The front page: the props that live around the games, the page coming in, the clips, the
+// ground's color by section, and joining a party. (front.js, beside it, says what happened to a
+// party just left and which build this is.)
 //
-// - Each game's picture is its clip (a <video> in the page, its poster until it plays): it plays,
-//   muted, only while it is on screen, and never under reduced motion.
+// - Coming in, calmly and in reading order. The hero comes in first, part by part from top to
+//   bottom (title, line, Join, or, Start, the room: site.css, .enter), and nothing below it starts
+//   until it has finished. Then each [data-reveal] part comes in once it is in view, one at a
+//   time in page order (a section's heading, its line, then its cards left to right and top to
+//   bottom), a short even beat apart, and a longer beat before the next section. Under reduced
+//   motion the same entrances are plain fades (site.css).
 // - The props. Some drift in the wide margins of a big screen, behind the page. Others perch on
-//   the page itself: the pawn beside the title, a prop on each game's picture, the slime on the
-//   code field. They bob, sway when the page is scrolled, lean toward a mouse that comes near,
-//   hop when tapped near, pop up when their place comes into view, and now and then one hops and
-//   a neighbor answers. A prop is placed only where it covers no words, field or button (and
-//   only once its part of the page is in), and every move is transform or opacity.
-// - Coming into view: each [data-reveal] part rises (or slides, or stamps, for the stickers) in
-//   the first time it is seen, a few at a time in turn. Never under reduced motion.
+//   the page itself: each game's own prop on the corner of its picture, the pawn beside the
+//   title, the slime on the code field (or on Start). They come out once the hero is in and their
+//   part of the page has landed. They bob, sway when the page is scrolled, lean toward a mouse
+//   that comes near, hop when tapped near, and now and then one hops and a neighbor answers. A
+//   prop is placed only where it covers no words, field, button or the room's loop, cards first
+//   (a decoration never takes a card's spot), and every move is transform or opacity.
+// - The real room's loop in the hero and every game's clip play by themselves, muted and looping,
+//   only while in view (no Pause), reduced motion or not: the owner's call.
+// - Nothing here depends on the window's own scroll to happen: entrances and clips go by
+//   IntersectionObserver.
 // - Joining with a code. A party has one four-digit code whether it is on the Floor or at the
 //   Table (lobby/shared/mode.js), so one field joins either: the code is looked up, said wrong
 //   here if it matches no party (join.js has the words), and the party room's way in takes the
@@ -22,30 +29,46 @@ import { codeProblem, digitsOf, joinPath, lookupAnswer } from "./join.js";
 // The pictures are beside this module, in its release's folder: never named by site path
 // (site/site-path.js says why).
 const ART = (name) => new URL(`./art/${name}`, import.meta.url).href;
-const reduced = (() => {
+const media = (q) => {
   try {
-    return matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return matchMedia(q).matches;
   } catch {
     return false;
   }
-})();
-const finePointer = (() => {
-  try {
-    return matchMedia("(hover: hover) and (pointer: fine)").matches;
-  } catch {
-    return false;
-  }
-})();
+};
+const reduced = media("(prefers-reduced-motion: reduce)");
+const finePointer = media("(hover: hover) and (pointer: fine)");
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const root = document.documentElement;
+/** Whether parts of the page wait to come in (the page's head sets .io where IntersectionObserver is). */
+const revealOn = root.classList.contains("io");
+
+/** The beat between two parts coming in, in ms: within a section, and before the next section. */
+const BEAT_MS = 110;
+const SECTION_BEAT_MS = 260;
+/** How long the hero may take before the rest comes in anyway: a stalled animation never holds the page. */
+const HERO_CAP_MS = 2600;
+/** When a part that started coming in counts as landed if its transition never says so. */
+const LANDED_MS = 1100;
+
+// ---------------------------------------------------------------- the hero first
+
+/** Resolves once the hero's entrance has played (the parts that come in, not the endless wobble and shine). */
+const heroIn = (() => {
+  const parts = [...($("hero")?.querySelectorAll(".plate, .enter, .or span") ?? [])];
+  const finite = parts.flatMap((el) => el.getAnimations?.() ?? []).filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity);
+  const played = Promise.all(finite.map((a) => a.finished.catch(() => null)));
+  return Promise.race([played, new Promise((r) => setTimeout(r, HERO_CAP_MS))]);
+})();
+let heroDone = false;
 
 // ---------------------------------------------------------------- the props
 
-/** Drifting in the margins of a wide screen, behind the page: side, height down the page, size. */
 const DRIFTERS = [
-  { img: "fl-ghost.webp", left: true, y: 0.08, w: 60, dx: 18, dy: 26, depth: 0.1, r: 5 },
-  { img: "fl-trophy.webp", left: false, y: 0.14, w: 48, dx: -16, dy: 22, depth: 0.06, r: -5 },
+  { img: "fl-ghost.webp", left: true, y: 0.1, w: 60, dx: 18, dy: 26, depth: 0.1, r: 5 },
+  { img: "fl-trophy.webp", left: false, y: 0.16, w: 48, dx: -16, dy: 22, depth: 0.06, r: -5 },
   { img: "fl-car-red.webp", left: true, y: 0.44, w: 80, dx: 20, dy: 12, depth: 0.08, r: 3 },
   { img: "fl-mask-jester.webp", left: false, y: 0.5, w: 58, dx: -20, dy: 24, depth: 0.12, r: -7 },
   { img: "fl-robot.webp", left: true, y: 0.78, w: 58, dx: 18, dy: -22, depth: 0.07, r: 4 },
@@ -53,36 +76,41 @@ const DRIFTERS = [
 /** The narrowest margin a drifter is shown in, in CSS pixels. */
 const MIN_GUTTER = 120;
 
+/** A card's prop: on the top right corner of its picture, or failing that the top left. */
+const corners = [(r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.14 }), (r, s) => ({ x: r.left + s * 0.46, y: r.top + s * 0.14 })];
+
 /**
- * Perched on the page: where each sits. `at(r, s)` gives the prop's center from its anchor's box
- * (page coordinates) and the prop's size. A card's prop sits on the top corner of its picture,
- * where no words are; the title's pawn stands in the room to its right.
+ * Perched on the page: where each sits. Each `at` spot gives the prop's center from its anchor's
+ * box (page coordinates) and the prop's size, or null; the first free one is taken.
  */
 const PERCHES = [
-  // First come, first placed: one that would touch a prop already placed is left out.
-  { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: heroSpot, r: -4 },
-  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), r: 6 },
-  ...[...document.querySelectorAll(".game[data-perch]")].map((card, i) => ({
+  // First come, first placed, and the games come first: a prop that would touch one already
+  // placed tries its next spot, and is left out only when none is free.
+  ...[...document.querySelectorAll("[data-perch]")].map((card, i) => ({
     img: card.dataset.perch,
-    anchor: card.querySelector(".demo"),
+    anchor: card.querySelector(".demo, .thumb"),
     hover: card,
     size: (vw) => (vw < 400 ? 42 : 48),
-    at: (r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.14 }),
+    at: corners,
     r: i % 2 ? 8 : -8,
   })),
+  { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: [heroSpot], r: -4 },
+  // The slime: on the code field's card, or failing that on Start's.
+  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: [(r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), slimeOnStart], r: 6 },
 ];
 
-/** The pawn beside the title: in the free room to the right of the title (and of the line, when they share a row). */
+/** The slime's second spot: the top right corner of the Start card. */
+function slimeOnStart(_, s) {
+  const b = $("start").getBoundingClientRect();
+  return { x: b.right + scrollX - s * 0.46, y: b.top + scrollY + s * 0.02 };
+}
+
+/** The pawn: in the free room to the right of the title, inside the name's column. */
 function heroSpot(plate, s) {
-  const text = $("hero").querySelector(".hero-line").getBoundingClientRect();
-  const wrap = document.querySelector(".wrap");
-  const pad = parseFloat(getComputedStyle(wrap).paddingRight) || 16;
-  const right = wrap.getBoundingClientRect().right - pad + scrollX;
-  const besideText = text.left + scrollX > plate.right;
-  const from = besideText ? text.right + scrollX : plate.right;
-  const room = right - from;
+  const col = document.querySelector(".hero-name").getBoundingClientRect();
+  const room = col.right + scrollX - plate.right;
   if (room < s + 28) return null;
-  return { x: from + Math.min(room / 2, s * 1.2), y: plate.top + (plate.bottom - plate.top) / 2 };
+  return { x: plate.right + Math.min(room / 2, s * 1.1), y: plate.top + (plate.bottom - plate.top) / 2 };
 }
 
 /** One prop: the nested boxes the stylesheet moves (placed, drift, react, act, bob, picture). */
@@ -109,7 +137,7 @@ function makeProp(img, { drift = false, r = 0, delay = 0 } = {}) {
   react.append(act);
   (inner ?? el).append(react);
   if (inner) el.append(inner);
-  return { el, inner, react, act, x: 0, y: 0, s: 0, shown: false };
+  return { el, inner, react, act, x: 0, y: 0, s: 0, shown: false, seen: false };
 }
 
 const drifters = DRIFTERS.map((d, i) => {
@@ -122,12 +150,11 @@ const drifters = DRIFTERS.map((d, i) => {
 const perches = PERCHES.filter((p) => p.anchor).map((d, i) => {
   const p = makeProp(d.img, { r: d.r, delay: -(i * 1.3) });
   p.def = d;
-  p.popped = false;
   $("perches").append(p.el);
   return p;
 });
 
-/** The boxes of everything a prop must never cover: words, fields, buttons, links. */
+/** Everything a prop must never cover: words, fields, buttons, links, and the room's loop. */
 function blockers() {
   const boxes = [];
   const range = document.createRange();
@@ -135,22 +162,23 @@ function blockers() {
     range.selectNodeContents(el);
     for (const r of range.getClientRects()) if (r.width && r.height) boxes.push(r);
   }
-  for (const el of document.querySelectorAll(".wrap :is(a, button, input)")) boxes.push(el.getBoundingClientRect());
+  for (const el of document.querySelectorAll(".wrap :is(a, button, input, .room-view)")) boxes.push(el.getBoundingClientRect());
   return boxes.map((r) => ({ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY }));
 }
 const hits = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
 /** Puts every prop in its place for the page as it is laid out now. Reads first, then writes. */
 function layout() {
-  const vw = document.documentElement.clientWidth;
-  const pageH = document.documentElement.scrollHeight;
+  const vw = root.clientWidth;
+  const pageH = root.scrollHeight;
   const wrap = document.querySelector(".wrap");
   const wr = wrap.getBoundingClientRect();
   const gutter = wr.left + (parseFloat(getComputedStyle(wrap).paddingLeft) || 16);
   const blocks = blockers();
 
-  // In the margins: only where there is room for a prop and its whole drift beside the page.
-  const wide = gutter >= MIN_GUTTER;
+  // In the margins: only where there is room for a prop and its whole drift beside the page,
+  // and not before the hero is in.
+  const wide = heroDone && gutter >= MIN_GUTTER;
   const driftPlan = drifters.map((p) => {
     if (!wide) return null;
     const d = p.def;
@@ -162,20 +190,25 @@ function layout() {
   // On the page: only where the prop, with its bob, hop and lean, covers nothing, other props included.
   const taken = [];
   const perchPlan = perches.map((p) => {
-    // Not before its part of the page has come in (it is still moving into place).
-    if (revealOn && p.def.anchor.closest("[data-reveal]:not(.is-in)")) return null;
+    // Not before the hero is in, nor before its card has landed (it is still moving before that).
+    if (!heroDone) return null;
+    if (revealOn && p.def.anchor.closest("[data-reveal]:not(.settled)")) return null;
     const r0 = p.def.anchor.getBoundingClientRect();
     if (!r0.width) return null;
     const r = { left: r0.left + scrollX, right: r0.right + scrollX, top: r0.top + scrollY, bottom: r0.bottom + scrollY };
     const s = p.def.size(vw);
-    const at = p.def.at(r, s);
-    if (!at) return null;
-    // Its reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up).
-    const reach = { l: at.x - s / 2 - 6, r: at.x + s / 2 + 6, t: at.y - s / 2 - 20, b: at.y + s / 2 + 6 };
-    if (reach.l < 2 || reach.r > vw - 2) return null;
-    if (blocks.some((b) => hits(reach, b)) || taken.some((b) => hits(reach, b))) return null;
-    taken.push(reach);
-    return { s, x: at.x, y: at.y };
+    for (const spot of p.def.at) {
+      const at = spot(r, s);
+      if (!at) continue;
+      // Its reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up).
+      const reach = { l: at.x - s / 2 - 6, r: at.x + s / 2 + 6, t: at.y - s / 2 - 20, b: at.y + s / 2 + 6 };
+      // Never cut off by the sides or the top of the page (a hop may peek past it).
+      if (reach.l < 2 || reach.r > vw - 2 || at.y - s / 2 < 4) continue;
+      if (blocks.some((b) => hits(reach, b)) || taken.some((b) => hits(reach, b))) continue;
+      taken.push(reach);
+      return { s, x: at.x, y: at.y };
+    }
+    return null;
   });
 
   drifters.forEach((p, i) => place(p, driftPlan[i]));
@@ -184,9 +217,8 @@ function layout() {
 }
 
 function place(p, plan) {
-  // A percher that appears pops up as it does.
-  if (plan && !p.shown && !p.inner && p.placedOnce !== undefined) setTimeout(() => act(p, "pop"), 60);
-  p.placedOnce = true;
+  // A perched prop pops onto its spot the first time it is placed.
+  if (plan && !p.shown && !p.inner) setTimeout(() => act(p, "pop"), 40);
   p.shown = !!plan;
   p.el.hidden = !plan;
   if (!plan) {
@@ -203,11 +235,20 @@ function place(p, plan) {
     p.el.style.setProperty("--dy", `${p.def.dy}px`);
   }
   if (!p.el.classList.contains("is-placed")) requestAnimationFrame(() => p.el.classList.add("is-placed"));
+  if (!p.watched) {
+    p.watched = true;
+    seeProps.observe(p.el);
+  }
 }
 
-// ---- reacting: scroll, pointer, taps, and now and then to each other
-
-const inView = (p, margin = 0) => p.shown && p.y - p.s > scrollY - margin && p.y + p.s < scrollY + innerHeight + margin;
+// Which props are on screen, for the chatter.
+const seeProps = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const p = [...perches, ...drifters].find((q) => q.el === e.target);
+    if (p) p.seen = e.isIntersecting;
+  }
+});
+const inView = (p) => p.shown && p.seen;
 
 /** Plays one of the stylesheet's moves (hop, wiggle, spin, pop) on a prop, unless it is mid-move. */
 function act(p, move) {
@@ -278,7 +319,7 @@ const ask = () => frame || (frame = requestAnimationFrame(tick));
 /** Now and then one prop in view hops and the nearest other answers. */
 let ambient = 0;
 function chatter() {
-  ambient = setTimeout(chatter, rand(5500, 9500));
+  ambient = setTimeout(chatter, rand(4500, 8000));
   if (document.hidden) return;
   const seen = [...perches, ...drifters].filter((p) => inView(p));
   if (!seen.length) return;
@@ -301,7 +342,7 @@ function wake() {
       },
       { passive: true },
     );
-    document.documentElement.addEventListener("pointerleave", () => {
+    root.addEventListener("pointerleave", () => {
       pointer = null;
       ask();
     });
@@ -318,10 +359,11 @@ function wake() {
     },
     { passive: true },
   );
-  ambient = setTimeout(chatter, 4000);
+  // The first chatter waits for the page to have come in.
+  heroIn.then(() => (ambient = setTimeout(chatter, 3000)));
   document.addEventListener("visibilitychange", () => {
     clearTimeout(ambient);
-    if (!document.hidden) ambient = setTimeout(chatter, 3000);
+    if (!document.hidden) ambient = setTimeout(chatter, 2500);
   });
 }
 
@@ -331,55 +373,128 @@ new ResizeObserver(relayout).observe(document.body);
 document.fonts?.ready.then(relayout);
 addEventListener("load", relayout);
 
-// ---------------------------------------------------------------- coming into view
+// ---------------------------------------------------------------- the rest coming in, one at a time
 
-/** Whether parts of the page wait to come in (never under reduced motion, or without observers). */
-const revealOn = !reduced && "IntersectionObserver" in window;
+/**
+ * Each [data-reveal] part waits until the hero has finished and the part is in view, then joins
+ * those waiting; they are let in one at a time in page order, BEAT_MS apart, and SECTION_BEAT_MS
+ * before the first part of the next section. A part is .is-in when it starts coming in and
+ * .settled once it has landed (then its prop may come out on it).
+ */
 function wakeReveals() {
-  if (!revealOn) return;
-  document.documentElement.classList.add("reveal-on");
-  const io = new IntersectionObserver(
+  const all = [...document.querySelectorAll("[data-reveal]")];
+  const settle = (el) => {
+    if (el.classList.contains("settled")) return;
+    el.classList.add("settled");
+    relayout();
+  };
+  if (!revealOn) {
+    all.forEach((el) => el.classList.add("is-in", "settled"));
+    return;
+  }
+  const sectionOf = (el) => el.closest("section, footer");
+  const waiting = new Set();
+  let busy = false;
+  const pump = () => {
+    if (busy || !heroDone || !waiting.size) return;
+    // The first in page order of those waiting: a section's heading before its cards, a card on
+    // the left before the one on its right, a row before the next.
+    const next = all.find((el) => waiting.has(el));
+    waiting.delete(next);
+    next.classList.add("is-in");
+    setTimeout(() => settle(next), LANDED_MS);
+    const after = all.find((el) => waiting.has(el));
+    const beat = after && sectionOf(after) !== sectionOf(next) ? SECTION_BEAT_MS : BEAT_MS;
+    busy = true;
+    setTimeout(() => {
+      busy = false;
+      pump();
+    }, beat);
+  };
+  const watch = new IntersectionObserver(
     (entries) => {
-      // The ones that come in together go in turn, a beat apart.
-      entries
-        .filter((e) => e.isIntersecting)
-        .forEach((e, i) => {
-          e.target.style.setProperty("--i", String(i));
-          e.target.classList.add("is-in");
-          io.unobserve(e.target);
-        });
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        watch.unobserve(e.target);
+        waiting.add(e.target);
+      }
+      pump();
     },
-    { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+    { threshold: 0.12 },
   );
-  for (const el of document.querySelectorAll("[data-reveal]")) io.observe(el);
-  // Once a part has settled, the props are placed again: one may now sit on it.
+  for (const el of all) watch.observe(el);
+  // Landed: the end of its own entrance.
   document.addEventListener("transitionend", (e) => {
-    if (e.propertyName === "transform" && e.target.matches?.("[data-reveal].is-in")) relayout();
+    if (e.target.matches?.("[data-reveal].is-in") && (e.propertyName === "transform" || e.propertyName === "opacity")) settle(e.target);
   });
+  return pump;
 }
-wakeReveals();
 
-// ---------------------------------------------------------------- the games' clips
+// ---------------------------------------------------------------- hover: cards lean in
 
-/** Plays each game's clip, muted, only while it is seen; under reduced motion each stays its poster. */
-function wakeDemos() {
-  const videos = [...document.querySelectorAll(".demo video")];
-  for (const v of videos) {
+function wakeTilt() {
+  if (reduced || !finePointer) return;
+  for (const card of document.querySelectorAll(".game, .friend-game")) {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      card.style.setProperty("--ry", `${(nx * 7).toFixed(2)}deg`);
+      card.style.setProperty("--rx", `${(-ny * 6).toFixed(2)}deg`);
+    });
+    card.addEventListener("pointerleave", () => {
+      card.style.removeProperty("--rx");
+      card.style.removeProperty("--ry");
+    });
+  }
+}
+
+// ---------------------------------------------------------------- the clips
+
+/** Every clip, the room's loop included, plays by itself, muted and looping, while it is in view, and pauses when it is not, to spare the phone. */
+function wakeClips() {
+  const clips = [...document.querySelectorAll(".room-view video, .demo video")];
+  for (const v of clips) {
     // Muted in the markup too, so a phone lets it play by itself.
     v.muted = true;
     v.defaultMuted = true;
   }
-  if (!videos.length || reduced || !("IntersectionObserver" in window)) return;
-  const io = new IntersectionObserver(
+  const play = (v, on) => (on ? v.play().catch(() => {}) : v.pause());
+  if (!("IntersectionObserver" in window)) {
+    clips.forEach((v) => play(v, true));
+    return;
+  }
+  const watch = new IntersectionObserver(
     (entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) e.target.play().catch(() => {});
-        else e.target.pause();
-      }
+      for (const e of entries) play(e.target, e.isIntersecting);
     },
-    { threshold: 0.35 },
+    { threshold: 0.2 },
   );
-  for (const v of videos) io.observe(v);
+  for (const v of clips) {
+    if (v.preload === "none") v.preload = "metadata";
+    watch.observe(v);
+  }
+}
+
+// ---------------------------------------------------------------- the ground's color
+
+/** The section most in view sets the root's data-zone, and the ground's tint follows it (site.css). */
+function wakeZones() {
+  const zones = [...document.querySelectorAll("[data-zone]")];
+  if (!zones.length || !("IntersectionObserver" in window)) return;
+  const seen = new Map();
+  const steps = Array.from({ length: 21 }, (_, i) => i / 20);
+  const watch = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) seen.set(e.target, e.isIntersecting ? e.intersectionRect.height : 0);
+      let best = null;
+      let most = 0;
+      for (const [el, h] of seen) if (h > most) (best = el), (most = h);
+      if (best) root.dataset.zone = best.dataset.zone;
+    },
+    { threshold: steps },
+  );
+  for (const el of zones) watch.observe(el);
 }
 
 // ---------------------------------------------------------------- joining with a code
@@ -437,8 +552,18 @@ form.addEventListener("submit", async (e) => {
   location.assign(joinPath(code));
 });
 
-wakeDemos();
+const pumpReveals = wakeReveals();
+// The hero has finished: the rest may come in, and the props come out.
+heroIn.then(() => {
+  heroDone = true;
+  root.dataset.heroIn = "";
+  pumpReveals?.();
+  relayout();
+});
+wakeClips();
+wakeZones();
+wakeTilt();
 wake();
 relayout();
-// The page is wired: the browser tests wait for this.
+// The page is wired: the browser tests wait for this (and the page's head stops its safety net).
 document.body.dataset.ready = "";
