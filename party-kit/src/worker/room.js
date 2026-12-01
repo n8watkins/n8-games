@@ -4,16 +4,30 @@
 // A room is billed for every second it is awake, so it is awake only while a round is on.
 // In the lobby and on the results screen it holds its sockets through the WebSocket
 // Hibernation API and runs no timer: a message or the alarm wakes it, and it goes back to sleep.
+//
+// What keeps it cheap, with the same limits as the party room (lobby/server/lobby-room.js):
+//   - each socket may send so many messages (limit-logic.js, SOCKET_RATE); one that floods is
+//     closed (4008) and its seat given up;
+//   - only a player's input that changes something keeps the room from closing as forgotten
+//     (STALE_ROOM_MS); pings and ignored messages do not;
+//   - a room closes four hours after it was made, whatever is going on (MAX_ROOM_LIFE_MS);
+//   - every moment it is awake is counted against the room budget (AwakeMeter): the rounds, and
+//     each message, socket, join and alarm that wakes it between them.
 import { DurableObject } from "cloudflare:workers";
 import { RoomCore, LagLine, eventsFor, fanOut } from "../core/room-core.js";
 import { newSeed } from "../core/rng.js";
 import { CLOSE_BAD_TOKEN, CLOSE_HELLO_EXPECTED, UnknownSockets, clientOf, closeQuietly, readHello } from "./hello-logic.js";
+import { newBucket, strike, takeMessage } from "./limit-logic.js";
 import { PIN_DIRECTORY_NAME } from "./pin-logic.js";
-import { REPORT_EVERY_MS, fullMessage, roomBudgetState, spendRoomTime } from "./room-budget.js";
+import { AwakeMeter, REPORT_EVERY_MS, fullMessage, roomBudgetState, spendRoomTime } from "./room-budget.js";
 
 const STORAGE_KEY = "room";
 const CLOSE_ROOM_CLOSED = 4000;
+/** A socket that kept sending faster than SOCKET_RATE allows. The page may come back; its seat is gone. */
+const CLOSE_TOO_FAST = 4008;
 const MAX_MESSAGE_BYTES = 2048;
+/** Why the room closed, as each socket is told (lobby/public/farewell.js reads the same words). */
+const CLOSE_REASONS = { empty: "room_closed", stale: "room_idle", expired: "room_expired" };
 
 /**
  * Makes the room class for one game.
@@ -25,13 +39,19 @@ export function createPartyRoom(game) {
       super(ctx, env);
       /** @type {RoomCore | null} */
       this.core = null;
-      /** socket -> {token, role, seat, out: LagLine, in: LagLine}: the sockets that have a seat (or are a screen). */
+      /**
+       * socket -> {ws, kept, token, role, seat, bucket, out: LagLine, in: LagLine}: the sockets
+       * that have a seat (or are a screen). `kept` is the socket's attachment: who it is, and what
+       * it owes the room budget (`owed`), so a sleep loses none of it.
+       */
       this.sockets = new Map();
       /** The sockets that have not said whose they are yet: no seat, and nothing is sent to them. */
       this.unknown = new UnknownSockets();
       this.timer = null;
-      /** When the awake time not yet reported to the room budget began; null while the room is asleep. */
-      this.meterFrom = null;
+      /** The awake time and requests not yet reported to the room budget, or parked on a socket. */
+      this.meter = new AwakeMeter();
+      /** When the room last reported to the budget: kept on every seated socket through a sleep. */
+      this.flushedAt = 0;
       void ctx.blockConcurrencyWhile(async () => {
         const saved = await ctx.storage.get(STORAGE_KEY);
         const now = Date.now();
@@ -41,7 +61,14 @@ export function createPartyRoom(game) {
         for (const ws of ctx.getWebSockets()) {
           const kept = ws.deserializeAttachment();
           if (kept?.unknown) this.unknown.restore(ws, kept);
-          else if (kept && this.core?.connect(kept.token, now)) this.sockets.set(ws, this.entryFor(ws, kept));
+          else if (kept && this.core?.connect(kept.token, now)) {
+            this.sockets.set(ws, this.entryFor(ws, kept));
+            this.flushedAt = Math.max(this.flushedAt, kept.flushedAt ?? 0);
+          } else if (kept?.owed) {
+            // A socket whose seat is gone: what it was carrying is owed by the room.
+            this.meter.add(kept.owed.ms, kept.owed.r);
+            ws.serializeAttachment({ ...kept, owed: { ms: 0, r: 0 } });
+          }
         }
       });
     }
@@ -59,23 +86,41 @@ export function createPartyRoom(game) {
       const issued = await this.env.PARTY_PINS.getByName(PIN_DIRECTORY_NAME).issue(code);
       core.pin = issued ? issued.value : null;
       await this.save();
+      // The alarm that closes it when it is forgotten, or when its four hours are up.
+      this.changed();
+      this.bill(now, 2); // and the call to the PIN directory
       return { ok: true, code, pin: core.pin, token: joined.token, seat: joined.seat ?? -1, role: as === "screen" ? "screen" : "player" };
     }
 
     async preview() {
       if (!this.core) return null;
-      const v = this.core.view(Date.now());
+      const now = Date.now();
+      this.bill(now);
+      if (this.isOver(now)) return null;
+      const v = this.core.view(now);
       return { code: v.code, game: v.game, phase: v.phase, players: v.seats.filter(Boolean).map((s) => s.name), full: v.seats.every(Boolean) };
     }
 
     async join({ nickname, as }) {
-      if (!this.core) return { ok: false, error: "not_found", message: "This room has closed." };
+      const closed = { ok: false, error: "not_found", message: "This room has closed." };
+      if (!this.core) return closed;
       const now = Date.now();
+      // Its four hours are up and no round is on: it closes now, before the alarm comes to it.
+      if (this.isOver(now)) {
+        await this.destroy("expired");
+        return closed;
+      }
       const joined = as === "screen" ? this.core.watch(now) : this.core.join(nickname, now);
+      this.bill(now);
       if (!joined.ok) return joined;
       await this.save();
       this.broadcastRoom();
       return { ok: true, code: this.core.code, pin: this.core.pin, token: joined.token, seat: joined.seat ?? -1, role: as === "screen" ? "screen" : "player" };
+    }
+
+    /** Past its four hours, between rounds: the room is closing. */
+    isOver(now) {
+      return !!this.core && this.core.phase !== "playing" && this.core.expired(now);
     }
 
     // ------------------------------------------------------------ WebSockets
@@ -102,6 +147,8 @@ export function createPartyRoom(game) {
         // does not tell anyone which codes are rooms.
         this.unknown.add(server, now, lag, clientOf(request));
       }
+      // Opening it is an event the room was awake for, room or not.
+      this.bill(now);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -123,7 +170,7 @@ export function createPartyRoom(game) {
     seat(ws, token, lag, now) {
       const who = this.core ? this.core.connect(token, now) : null;
       if (!who) return void closeQuietly(ws, CLOSE_BAD_TOKEN, "bad_token");
-      const kept = { token, role: who.role, seat: who.seat, lag };
+      const kept = { token, role: who.role, seat: who.seat, lag, owed: { ms: 0, r: 0 }, flushedAt: this.flushedAt };
       ws.serializeAttachment(kept);
       const entry = this.entryFor(ws, kept);
       this.sockets.set(ws, entry);
@@ -138,10 +185,15 @@ export function createPartyRoom(game) {
     }
 
     entryFor(ws, kept) {
+      kept.owed ??= { ms: 0, r: 0 };
       return {
+        ws,
+        kept,
         token: kept.token,
         role: kept.role,
         seat: kept.seat,
+        // A full bucket on every wake: a sleep is a quiet spell, and the bucket refills in two seconds.
+        bucket: newBucket(Date.now()),
         out: new LagLine(kept.lag, (text) => {
           try {
             ws.send(text);
@@ -153,23 +205,38 @@ export function createPartyRoom(game) {
       };
     }
 
+    /** Every message is counted and rate-limited before anything looks inside it. */
     webSocketMessage(ws, data) {
-      if (this.unknown.has(ws)) return this.greet(ws, data);
-      if (typeof data !== "string" || data.length > MAX_MESSAGE_BYTES) return;
-      this.sockets.get(ws)?.in.push(data);
+      const started = Date.now();
+      if (this.unknown.has(ws)) this.greet(ws, data);
+      else {
+        const entry = this.sockets.get(ws);
+        if (entry) {
+          // Dropped messages are billed too, so a socket that keeps flooding loses its connection.
+          const readable = typeof data === "string" && data.length <= MAX_MESSAGE_BYTES;
+          const verdict = readable ? takeMessage(entry.bucket, started) : strike(entry.bucket);
+          if (verdict === "ok") entry.in.push(data);
+          else if (verdict === "close") this.kick(ws, entry);
+        }
+      }
+      this.bill(started, 1, "message");
     }
 
     webSocketClose(ws, code, reason) {
+      const started = Date.now();
       try {
         ws.close(code, reason);
       } catch {
         // Already closed.
       }
       this.onGone(ws);
+      this.bill(started);
     }
 
     webSocketError(ws) {
+      const started = Date.now();
       this.onGone(ws);
+      this.bill(started);
     }
 
     onMessage(ws, text) {
@@ -180,39 +247,64 @@ export function createPartyRoom(game) {
       try {
         msg = JSON.parse(text);
       } catch {
+        msg = null;
+      }
+      // Something no page sends: a strike of its own.
+      if (!msg || typeof msg !== "object" || Array.isArray(msg)) {
+        if (strike(entry.bucket) === "close") this.kick(ws, entry);
         return;
       }
-      if (!msg || typeof msg !== "object") return;
       const now = Date.now();
       const isHost = core.hostToken === entry.token;
-      // Pings keep the clocks in step; they do not show that anyone is still doing anything.
-      if (msg.t !== "ping") core.touch(now);
+      const seat = entry.role === "player" ? core.seats[entry.seat] : null;
+      // Only a player's input that changes something shows the room is still in use (touch).
+      // Pings keep the clocks in step, and messages that change nothing are not anyone playing.
       switch (msg.t) {
         case "ping":
           // Clock sync: the client learns the room's clock from c (its send time) and s (ours).
           this.send(entry, { t: "pong", c: msg.c, s: now });
           return;
         case "in":
+          // Only taken during a round, when the room is not looked at for being forgotten.
           if (entry.role === "player") core.input(entry.seat, msg.d, now);
           return;
-        case "ready":
+        case "ready": {
+          const was = seat?.ready;
           if (entry.role === "player" && core.setReady(entry.seat, msg.v)) {
+            if (was !== !!msg.v) core.touch(now);
             // Instant rematch: after a round, it starts again the moment every human is ready.
             if (core.phase === "ended" && core.canStart()) return this.startRound(entry, now);
             this.changed();
           }
           return;
-        case "name":
-          if (entry.role === "player" && core.rename(entry.seat, msg.v)) this.changed();
+        }
+        case "name": {
+          const was = seat?.name;
+          if (entry.role === "player" && core.rename(entry.seat, msg.v)) {
+            if (core.seats[entry.seat].name !== was) core.touch(now);
+            this.changed();
+          }
           return;
-        case "character":
-          if (entry.role === "player" && core.setCharacter(entry.seat, msg.v)) this.changed();
+        }
+        case "character": {
+          const was = JSON.stringify(seat?.character ?? null);
+          if (entry.role === "player" && core.setCharacter(entry.seat, msg.v)) {
+            if (JSON.stringify(core.seats[entry.seat].character ?? null) !== was) core.touch(now);
+            this.changed();
+          }
           return;
+        }
         case "addBot":
-          if (isHost && core.addBot().ok) this.changed();
+          if (isHost && core.addBot().ok) {
+            core.touch(now);
+            this.changed();
+          }
           return;
         case "removeBot":
-          if (isHost && core.removeBot(msg.seat)) this.changed();
+          if (isHost && core.removeBot(msg.seat)) {
+            core.touch(now);
+            this.changed();
+          }
           return;
         case "start": {
           // The host starts; if the host is gone, anyone seated may.
@@ -221,7 +313,8 @@ export function createPartyRoom(game) {
         }
         case "leave":
           core.leave(entry.token, now);
-          this.sockets.delete(ws);
+          core.touch(now);
+          this.forget(ws, entry);
           closeQuietly(ws, 1000, "left");
           this.dropToken(entry.token, "left");
           this.changed();
@@ -246,6 +339,16 @@ export function createPartyRoom(game) {
       void this.save();
     }
 
+    /** A socket that floods is closed and its seat given up: dropped messages are still billed. */
+    kick(ws, entry) {
+      const now = Date.now();
+      this.core?.leave(entry.token, now);
+      this.forget(ws, entry);
+      closeQuietly(ws, CLOSE_TOO_FAST, "too_fast");
+      this.dropToken(entry.token, "too_fast");
+      this.changed();
+    }
+
     /**
      * After a seat is given up: every other open socket of that token is closed too. Left open, it
      * would still be taken for that seat and hear its views while a bot plays it. Closed as a seat
@@ -254,9 +357,16 @@ export function createPartyRoom(game) {
     dropToken(token, reason) {
       for (const [ws, entry] of [...this.sockets]) {
         if (entry.token !== token) continue;
-        this.sockets.delete(ws);
+        this.forget(ws, entry);
         closeQuietly(ws, CLOSE_BAD_TOKEN, reason);
       }
+    }
+
+    /** The room stops listening to a seated socket; what it was carrying for the budget is the room's again. */
+    forget(ws, entry) {
+      this.sockets.delete(ws);
+      this.meter.add(entry.kept.owed.ms, entry.kept.owed.r);
+      entry.kept.owed = { ms: 0, r: 0 };
     }
 
     isConnected(token) {
@@ -269,7 +379,7 @@ export function createPartyRoom(game) {
       this.unknown.take(ws);
       const entry = this.sockets.get(ws);
       if (!entry) return;
-      this.sockets.delete(ws);
+      this.forget(ws, entry);
       if (!this.core) return;
       if (!this.isConnected(entry.token)) this.core.disconnect(entry.token, Date.now());
       this.changed();
@@ -279,14 +389,15 @@ export function createPartyRoom(game) {
 
     /**
      * A timer runs only while a round is on, and that is the only time the room stays awake.
-     * Everything else that depends on time (the reconnect grace, closing an empty or forgotten
-     * room) is on the alarm.
+     * Everything else that depends on time (the reconnect grace, closing an empty, forgotten or
+     * four-hour-old room) is on the alarm.
      */
     schedule() {
       const core = this.core;
       if (!core || core.phase !== "playing") this.stopTimer();
       else if (!this.timer) {
-        this.meterFrom = Date.now();
+        // Held from here: every second until the round ends is billed (AwakeMeter).
+        this.meter.hold(Date.now());
         this.timer = setInterval(() => this.tick(), Math.round(1000 / (game.tickHz ?? 30)));
       }
       const wake = core?.nextWake(Date.now());
@@ -294,16 +405,19 @@ export function createPartyRoom(game) {
     }
 
     stopTimer() {
-      if (this.timer) clearInterval(this.timer);
+      if (!this.timer) return;
+      clearInterval(this.timer);
       this.timer = null;
-      this.meter(Date.now(), true);
+      const now = Date.now();
+      this.meter.release(now);
+      // A round is over: everything it cost is reported now.
+      this.flush(now);
     }
 
     tick() {
       const core = this.core;
       if (!core) return this.stopTimer();
       const now = Date.now();
-      this.meter(now);
       const out = core.tick(now);
       if (out.events.length) {
         this.broadcastViews((viewer) => {
@@ -319,33 +433,65 @@ export function createPartyRoom(game) {
         void this.save();
       }
       if (out.close) void this.destroy(out.close);
-    }
-
-    /**
-     * Reports the room's awake time to the room budget, a minute at a time (or all of it with
-     * `all`). The room is awake, and billed, from the start of a round to its end.
-     */
-    meter(now, all = false) {
-      if (this.meterFrom === null) return;
-      const ms = now - this.meterFrom;
-      if (ms <= 0 || (!all && ms < REPORT_EVERY_MS)) return;
-      this.meterFrom = all ? null : now;
-      this.ctx.waitUntil(
-        spendRoomTime(this.env, ms).catch(() => {
-          // The budget could not be reached; the next report carries on.
-        }),
-      );
+      else if (this.timer && now - this.flushedAt >= REPORT_EVERY_MS) this.flush(now);
     }
 
     async alarm() {
-      this.unknown.clear(Date.now());
-      if (!this.core) return;
-      this.tick();
+      const started = Date.now();
+      this.unknown.clear(started);
       if (this.core) {
-        const wake = this.core.nextWake(Date.now());
-        if (wake) await this.ctx.storage.setAlarm(wake);
-        this.schedule();
+        this.tick();
+        if (this.core) {
+          const wake = this.core.nextWake(Date.now());
+          if (wake) await this.ctx.storage.setAlarm(wake);
+          this.schedule();
+        }
       }
+      this.bill(started);
+    }
+
+    // ------------------------------------------------------------ the budget
+
+    /**
+     * Counts an event the room was awake for (`kind` "message", or "request": a join, a socket
+     * opening or closing, the alarm), and `requests` requests for it. What it cost is parked on a
+     * seated socket, so a sleep cannot lose it and no report is spent on it; with nobody seated,
+     * or a minute since the last report, it is reported now.
+     */
+    bill(started, requests = 1, kind = "request") {
+      const now = Date.now();
+      this.meter.event(started, now, kind);
+      if (requests > 1) this.meter.add(0, requests - 1);
+      const carrier = this.sockets.values().next().value;
+      if (!carrier || now - this.flushedAt >= REPORT_EVERY_MS) return this.flush(now);
+      const owed = this.meter.take(now);
+      carrier.kept.owed.ms += owed.ms;
+      carrier.kept.owed.r += owed.requests;
+      carrier.ws.serializeAttachment(carrier.kept);
+    }
+
+    /**
+     * Reports everything owed to the room budget: the room's own tally and each socket's. Runs
+     * once a minute while anything happens, when a round ends and when the room closes.
+     */
+    flush(now) {
+      const owed = this.meter.take(now);
+      for (const entry of this.sockets.values()) {
+        owed.ms += entry.kept.owed.ms;
+        owed.requests += entry.kept.owed.r;
+        entry.kept.owed = { ms: 0, r: 0 };
+        entry.kept.flushedAt = now;
+        entry.ws.serializeAttachment(entry.kept);
+      }
+      this.flushedAt = now;
+      if (owed.ms <= 0 && owed.requests <= 0) return;
+      // The report is itself a request to the budget object.
+      this.ctx.waitUntil(
+        spendRoomTime(this.env, owed.ms, owed.requests + 1).catch(() => {
+          // The budget could not be reached: owed again next time.
+          this.meter.add(owed.ms, owed.requests);
+        }),
+      );
     }
 
     // ------------------------------------------------------------ sending and saving
@@ -383,20 +529,22 @@ export function createPartyRoom(game) {
       if (this.core) await this.ctx.storage.put(STORAGE_KEY, this.core.serialize());
     }
 
-    /** Empty for a minute, or forgotten: close every socket, give the PIN back, forget everything. */
+    /** Empty for a minute, forgotten, or four hours old: close every socket, give the PIN back, forget everything. */
     async destroy(reason = "empty") {
       const code = this.core?.code;
+      this.core = null;
       this.stopTimer();
+      // What the room still owes the budget, its sockets' share included, goes out before they do.
+      this.flush(Date.now());
       for (const ws of this.ctx.getWebSockets()) {
         try {
-          ws.close(CLOSE_ROOM_CLOSED, reason === "stale" ? "room_idle" : "room_closed");
+          ws.close(CLOSE_ROOM_CLOSED, CLOSE_REASONS[reason] ?? "room_closed");
         } catch {
           // Already closed.
         }
       }
       this.sockets.clear();
       this.unknown.forget();
-      this.core = null;
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       if (code) await this.env.PARTY_PINS.getByName(PIN_DIRECTORY_NAME).release(code);

@@ -15,8 +15,18 @@ export { eventsFor, fanOut, viewerFor, viewerKey } from "./views.js";
 
 export const RECONNECT_GRACE_MS = 30_000;
 export const IDLE_SHUTDOWN_MS = 60_000;
-/** A room where nobody has done anything for this long, outside a round, is closed: a forgotten tab. */
+/**
+ * A room where nobody has done anything for this long, outside a round, is closed: a forgotten tab.
+ * Doing something is a player's input that changed the room (touch), or a seat joining or coming
+ * back; pings, and messages the room ignores or that change nothing, are not.
+ */
 export const STALE_ROOM_MS = 20 * 60_000;
+/**
+ * A room is closed this long after it was made, whatever is going on: a party, not a tenancy. A
+ * round in play is finished first, and no new one starts. The party room keeps the same limit
+ * (lobby/server/lobby-core.js).
+ */
+export const MAX_ROOM_LIFE_MS = 4 * 60 * 60_000;
 export const NAME_MAX = 14;
 /** Shared screens one room keeps registered: every one is saved with the room, so they are capped. */
 export const MAX_SCREENS = 4;
@@ -111,6 +121,7 @@ export class RoomCore {
     };
     if (!this.hostToken) this.hostToken = token;
     this.emptySince = null;
+    this.lastActive = now;
     return { ok: true, seat, token };
   }
 
@@ -124,7 +135,7 @@ export class RoomCore {
     }
     this.screens.set(token, { connected: false });
     if (!this.hostToken) this.hostToken = token;
-    void now;
+    this.lastActive = now;
     return { ok: true, token };
   }
 
@@ -155,8 +166,10 @@ export class RoomCore {
       s.connected = true;
       s.droppedAt = null;
     }
+    // Not activity (STALE_ROOM_MS): a socket coming back, or the room waking with its sockets, is
+    // no sign that anyone is still playing, and an open tab would otherwise keep the room for ever.
     this.emptySince = null;
-    this.lastActive = now;
+    void now;
     return who;
   }
 
@@ -263,9 +276,14 @@ export class RoomCore {
     return true;
   }
 
-  /** Somebody did something (anything but a clock ping): the room is not forgotten. */
+  /** A player's input changed something: the room is not forgotten (STALE_ROOM_MS). */
   touch(now) {
     this.lastActive = now;
+  }
+
+  /** The room's four hours are up (MAX_ROOM_LIFE_MS). */
+  expired(now) {
+    return now - this.createdAt >= MAX_ROOM_LIFE_MS;
   }
 
   /** True when a round may start: at least one human, and every connected human is ready. */
@@ -277,6 +295,7 @@ export class RoomCore {
 
   /** Starts a round (also the rematch). Empty seats up to the game's minimum are filled with bots. */
   start(now) {
+    if (this.expired(now)) return fail("room_expired", "This room has closed: a party lasts four hours at most.");
     if (!this.canStart()) return fail("not_ready", "Everyone has to be ready first.");
     // In the lobby a human who never connected or dropped past the grace gives the seat up.
     for (const s of this.seats) {
@@ -371,12 +390,13 @@ export class RoomCore {
     }
     if (this.emptySince !== null && now - this.emptySince >= IDLE_SHUTDOWN_MS) out.close = "empty";
     else if (this.phase !== "playing" && now - this.lastActive >= STALE_ROOM_MS) out.close = "stale";
+    else if (this.phase !== "playing" && this.expired(now)) out.close = "expired";
     return out;
   }
 
   /** When the room should next be woken if nothing else happens (for the alarm). */
   nextWake(now) {
-    let at = this.phase === "playing" ? Infinity : this.lastActive + STALE_ROOM_MS;
+    let at = this.phase === "playing" ? Infinity : Math.min(this.lastActive + STALE_ROOM_MS, this.createdAt + MAX_ROOM_LIFE_MS);
     if (this.emptySince !== null) at = Math.min(at, this.emptySince + IDLE_SHUTDOWN_MS);
     for (const s of this.seats) {
       if (s && s.droppedAt !== null && !s.connected) at = Math.min(at, s.droppedAt + RECONNECT_GRACE_MS);
