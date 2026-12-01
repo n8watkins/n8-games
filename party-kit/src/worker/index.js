@@ -228,9 +228,9 @@ async function route(request, env, url, options) {
     // Simulated latency is a test switch: a server without it says so instead of ignoring it.
     if (url.searchParams.has("lag") && env.PARTY_SIM_LATENCY !== "on") return error("bad_request", "Simulated latency is off on this server.");
     // The seat's token is not in the address (every address is written down by the logs): it is
-    // the socket's first message, read by the room. A page loaded before that still sends
-    // ?token=, and the room takes it as that hello for now (hello-logic.js,
-    // HONOUR_TOKEN_IN_ADDRESS). Something too long to be a token is not passed on at all.
+    // the socket's first message, read by the room. A socket with ?token= in its address (the old
+    // form) is closed by the room as a seat that is no longer ours (hello-logic.js,
+    // CLOSE_BAD_TOKEN). Something too long to be a token is not passed on at all.
     if ((url.searchParams.get("token") ?? "").length > MAX_TOKEN_LENGTH) return error("bad_request", "That seat token is not valid.");
     // With no token to look at, the door cannot tell whose socket this is, and every socket
     // wakes the room: one address may open only so many a minute.

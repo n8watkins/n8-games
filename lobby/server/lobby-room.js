@@ -18,7 +18,7 @@ import { LagLine, eventsFor, fanOut } from "../../party-kit/src/core/room-core.j
 import { answerMessage, inputId } from "../../party-kit/src/core/answers.js";
 import { allAway, graceOf, presenceSignal } from "../../party-kit/src/core/presence.js";
 import { newSeed } from "../../party-kit/src/core/rng.js";
-import { CLOSE_BAD_TOKEN, CLOSE_HELLO_EXPECTED, HONOUR_TOKEN_IN_ADDRESS, LEGACY_HELLO_PROTOCOL, UPDATE_REQUIRED, UnknownSockets, clientOf, closeQuietly, readHelloFields, seatToken } from "../../party-kit/src/worker/hello-logic.js";
+import { CLOSE_BAD_TOKEN, CLOSE_HELLO_EXPECTED, LEGACY_HELLO_PROTOCOL, UPDATE_REQUIRED, UnknownSockets, clientOf, closeQuietly, readHelloFields } from "../../party-kit/src/worker/hello-logic.js";
 import { PROTOCOL } from "../../party-kit/src/worker/http.js";
 import { releaseSafe } from "./release-points.js";
 import { SOCKET_RATE, newBucket, strike, takeMessage } from "../../party-kit/src/worker/limit-logic.js";
@@ -185,13 +185,11 @@ export function createLobbyRoom(wallFor, { release = null } = {}) {
       this.ctx.acceptWebSocket(server);
       // Simulated latency is for tests, off unless the Worker allows it.
       const lag = this.env.PARTY_SIM_LATENCY === "on" ? Number(url.searchParams.get("lag") ?? 0) : 0;
-      const inAddress = HONOUR_TOKEN_IN_ADDRESS ? url.searchParams.get("token") : null;
-      if (inAddress !== null) {
-        // The old form, from a page loaded before the token left the address (hello-logic.js,
-        // HONOUR_TOKEN_IN_ADDRESS): taken as a socket that opened and said hello with it at once.
-        this.unknown.clear(now);
+      // The token in the address, the old form no page sends any more: closed at once as a seat
+      // that is no longer ours (hello-logic.js, CLOSE_BAD_TOKEN), so an old tab stops for good.
+      if (url.searchParams.has("token")) {
+        closeQuietly(server, CLOSE_BAD_TOKEN, "bad_token");
         this.meter.event(now, now);
-        this.seat(server, seatToken(inAddress), lag, now);
       } else {
         // Nobody's socket yet: it has no seat and is sent nothing until its first message says
         // whose it is (greet). It wakes nothing and saves nothing; opening it is still an event

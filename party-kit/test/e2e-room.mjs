@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Opens a socket for a session. The seat's token is never in the address: it is the socket's
  * first message, sent the moment the socket opens, as the page's client does. `hello: false`
  * opens the socket and says nothing, and `oldForm: true` puts the token in the address the way
- * pages did before (taken as that hello, for now). `from` is the address the socket comes from, as
+ * pages did before November 2026 (the room closes such a socket at once). `from` is the address the socket comes from, as
  * Cloudflare would put it on the request (the local runtime passes it through).
  */
 function connect(session, lag = 0, { hello = true, oldForm = false, from = null } = {}) {
@@ -106,24 +106,24 @@ check(shut?.code === 4001 && quiet.seen.length === 0, "anything but a hello as i
 const wrong = connect({ code: a.code, token: "not-a-token" });
 const wrongShut = await within(wrong.closedWith, 3000);
 check(wrongShut?.code === 4003 && wrongShut.reason === "bad_token" && wrong.seen.length === 0, "a hello with a wrong token is refused (4003), having heard nothing");
-// The old form: the token in the address, as a page loaded before the deploy still opens its
-// socket. Taken, for now, as a socket that said hello with that token at once.
-const old = connect(c, 0, { oldForm: true });
-const oldHello = await old.wait((m) => m.t === "hello", 3000).catch(() => null);
-check(oldHello?.you?.seat === 2, "the old form, ?token= in the address, is taken as its hello: Cy's old page is seated in her seat");
-const cyBack = await A.wait((m) => m.t === "room" && m.room.seats[2]?.connected === true, 3000).catch(() => null);
-check(!!cyBack, "and the others see her connected");
-// It plays as her seat: her leave, said on it, gives the seat up.
-old.send({ t: "leave" });
+// The old form: the token in the address, as a page loaded before November 2026 opened its
+// socket. Closed at once as a wrong token, even with a seat's real token, and told nothing. (The
+// room closes that socket before it has said anything, and the local runtime does not finish
+// closing such a socket: a browser gives up waiting after two seconds and reports the close, Node
+// does not. So the close is read here from the socket's state; its code, 4003, is checked in the
+// unit tests.)
+for (const session of [c, { code: a.code, token: "not-a-token" }]) {
+  const old = connect(session, 0, { oldForm: true });
+  await sleep(800);
+  check(old.ws.readyState >= 2 && old.seen.length === 0, `the old form, ?token= in the address, is closed having heard nothing (${session === c ? "Cy's real token" : "a token that names nobody"})`);
+}
+check(A.seen.findLast((m) => m.room).room.seats[2].connected === false, "and Cy's seat is still not connected by it");
+// Cy's page, the current way: her leave gives the seat up.
+const cy = connect(c);
+await cy.wait((m) => m.t === "hello", 3000);
+cy.send({ t: "leave" });
 const cyGone = await A.wait((m) => m.t === "room" && m.room.seats[2] === null, 3000).catch(() => null);
-check(!!cyGone, "and a leave said on it gives her seat up");
-// With a token that names nobody: closed, and told nothing, as a wrong hello is. (The room closes
-// that socket before it has said anything, and the local runtime does not finish closing such a
-// socket: a browser gives up waiting after two seconds and reports the close, Node does not. So
-// the close is read here from the socket's state; its code is checked in the unit tests.)
-const oldWrong = connect({ code: a.code, token: "not-a-token" }, 0, { oldForm: true });
-await sleep(800);
-check(oldWrong.ws.readyState >= 2 && oldWrong.seen.length === 0, "the old form with a token that names nobody is closed, having heard nothing");
+check(!!cyGone, "a leave said on her socket gives her seat up");
 // More sockets that say nothing than one address may keep waiting: its oldest are let go.
 const idle = Array.from({ length: 12 }, () => connect(a, 0, { hello: false, from: "198.51.100.9" }));
 await Promise.all(idle.map((s) => s.opened));

@@ -361,8 +361,8 @@ So the waiting sockets are shared out by the address they came from (`hello-logi
 - So a phone alone on its address is pushed out by others only when 128 newer opens, from 128 different addresses, land inside its round trip; and by someone sharing its address with six.
 - The address lives only on the waiting socket's attachment and is gone once the socket is seated; no player's address is written to the room's storage.
 
-**The old form, for now.** A page loaded before the token left the address opens its socket with `?token=` and never says hello.
-Until a later release removes it (`HONOUR_TOKEN_IN_ADDRESS`), the room takes such a socket exactly as one that opened and said hello with that token at once: seated with `hello {you, room}` if the token names a seat, closed as a wrong hello (4003 `bad_token`, nothing sent) if not.
+**The old form.** A page loaded before the token left the address (November 2026) opened its socket with `?token=` and never said hello.
+The room closes such a socket at once, whatever the token, as a seat that is no longer ours (4003 `bad_token`, nothing sent), so an old tab forgets its session instead of retrying.
 It never waits among the sockets that have not said whose they are.
 
 A socket that says nothing costs the room nothing: it saves nothing, sets no alarm, and a room with only such sockets is as empty as it was and closes on time.

@@ -45,28 +45,18 @@ export const MAX_TOKEN_LENGTH = 64;
 
 /** The first message was not a hello. A page never does this; it is not told to forget its seat. */
 export const CLOSE_HELLO_EXPECTED = 4001;
-/** The token names no seat (any more). The page forgets its session. */
+/**
+ * The token names no seat (any more). The page forgets its session.
+ *
+ * Also how both rooms' fetch closes, at once, a socket with `?token=` in its address: the old form,
+ * from pages loaded before the token left the address (taken as a hello until 2026-12). Every room
+ * such a page could belong to has ended. Without that branch such a socket would be an ordinary
+ * one that never says hello: closed 4009 at the next sweep, which tells an old tab to try again
+ * for ever, and in a room that no longer exists nothing sweeps it at all.
+ */
 export const CLOSE_BAD_TOKEN = 4003;
 /** The socket said nothing in time, or too many were waiting. The page opens another. */
 export const CLOSE_HELLO_LATE = 4009;
-
-/**
- * TO REMOVE (added 2026-11-15) in the first release deployed more than four hours after the one
- * that ships it, with the branches that read it (DEPLOY.md, "To remove after"). A page loaded before the token left
- * the address opens its socket with `?token=` and never says hello. Until it is reloaded, such a
- * socket is taken exactly as one that opened and said hello with that token at once: seated if the
- * token names a seat, closed as a wrong hello (4003 bad_token, nothing sent) if not. Every token
- * such a page can carry is from before the deploy (making or joining a room needs the client's
- * mark, http.js), was already written down by its first connect, and stays good until its room
- * ends whether or not its page reconnects; refusing it would only cost the phone its seat. Once
- * every room open at the deploy has ended (four hours at most), nothing sends it any more.
- *
- * When it is removed, keep a one-line branch in both rooms' fetch that closes a `?token=` socket
- * at once with 4003 (CLOSE_BAD_TOKEN). Without it such a socket becomes an ordinary one that never
- * says hello: it is closed 4009 at the next sweep, 4009 tells an old tab to try again for ever, and
- * in a room that no longer exists nothing sweeps it at all.
- */
-export const HONOUR_TOKEN_IN_ADDRESS = true;
 
 /** The client a socket request came from, as the waiting sockets are shared out (socketClient). */
 export function clientOf(request) {

@@ -7,7 +7,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { RoomCore, LagLine, eventsFor, fanOut } from "../core/room-core.js";
 import { newSeed } from "../core/rng.js";
-import { CLOSE_BAD_TOKEN, CLOSE_HELLO_EXPECTED, HONOUR_TOKEN_IN_ADDRESS, UnknownSockets, clientOf, closeQuietly, readHello, seatToken } from "./hello-logic.js";
+import { CLOSE_BAD_TOKEN, CLOSE_HELLO_EXPECTED, UnknownSockets, clientOf, closeQuietly, readHello } from "./hello-logic.js";
 import { PIN_DIRECTORY_NAME } from "./pin-logic.js";
 import { REPORT_EVERY_MS, fullMessage, roomBudgetState, spendRoomTime } from "./room-budget.js";
 
@@ -91,13 +91,10 @@ export function createPartyRoom(game) {
       this.ctx.acceptWebSocket(server);
       // Simulated latency is for tests, and off unless the Worker allows it.
       const lag = this.env.PARTY_SIM_LATENCY === "on" ? Number(url.searchParams.get("lag") ?? 0) : 0;
-      const inAddress = HONOUR_TOKEN_IN_ADDRESS ? url.searchParams.get("token") : null;
-      if (inAddress !== null) {
-        // The old form, from a page loaded before the token left the address (hello-logic.js,
-        // HONOUR_TOKEN_IN_ADDRESS): taken as a socket that opened and said hello with it at once.
-        this.unknown.clear(now);
-        this.seat(server, seatToken(inAddress), lag, now);
-      } else {
+      // The token in the address, the old form no page sends any more: closed at once as a seat
+      // that is no longer ours (hello-logic.js, CLOSE_BAD_TOKEN), so an old tab stops for good.
+      if (url.searchParams.has("token")) closeQuietly(server, CLOSE_BAD_TOKEN, "bad_token");
+      else {
         // Nobody's socket yet: it has no seat and is sent nothing until its first message says
         // whose it is (greet). What the room knows of it, its client included, rides along on the
         // socket, since the room's memory does not survive sleep. A code that is no room is

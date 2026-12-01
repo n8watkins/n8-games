@@ -76,24 +76,18 @@ say(lagStatus === 400, `and the refusal is a 400 with no room touched (${lagStat
 const plain = await socket(`/api/party/rooms/${a.code}/ws`, a.token);
 say(plain.outcome === "message" && plain.msg.t === "hello", "the same socket without ?lag, with the token as its first message, connects");
 
-// The old form, with the token in the address, as a page loaded before the deploy sends it: taken,
-// for now, as that socket's hello (hello-logic.js, HONOUR_TOKEN_IN_ADDRESS).
+// The old form, with the token in the address, as a page loaded before November 2026 sent it:
+// closed at once as a wrong token, even with a seat's real token, and told nothing (hello-logic.js,
+// CLOSE_BAD_TOKEN). (Node does not hear the room close a socket that never spoke, so the refusal is
+// read from what it did; the close code, 4003, is checked in the unit tests.)
 const b = await post(`/join/${a.pin}`, { nickname: "Bo" });
-const old = new WebSocket(base.replace(/^http/, "ws") + `/api/party/rooms/${a.code}/ws?token=${b.token}`);
-const oldFirst = await new Promise((r) => {
-  old.onmessage = (e) => r(JSON.parse(e.data));
-  setTimeout(() => r(null), 3000);
-});
-say(oldFirst?.t === "hello" && oldFirst.you?.seat === b.seat, `the old form, ?token= in the address, is taken as its hello: seated (${oldFirst?.t ?? "nothing heard"})`);
-old.close();
-// With a token that names nobody: closed and told nothing. (Node does not hear the room close a
-// socket that never spoke, so the refusal is read from what it did; the close code is checked in
-// the unit tests and from a real page in lobby/test/e2e-cork.mjs.)
-const oldWrong = new WebSocket(base.replace(/^http/, "ws") + `/api/party/rooms/${a.code}/ws?token=not-a-token`);
-let oldHeard = 0;
-oldWrong.onmessage = () => (oldHeard += 1);
-await new Promise((r) => setTimeout(r, 800));
-say(oldWrong.readyState >= 2 && oldHeard === 0, `and with a token that names nobody it is closed and told nothing (state ${oldWrong.readyState})`);
+for (const [what, token] of [["a seat's real token", b.token], ["a token that names nobody", "not-a-token"]]) {
+  const old = new WebSocket(base.replace(/^http/, "ws") + `/api/party/rooms/${a.code}/ws?token=${token}`);
+  let heard = 0;
+  old.onmessage = () => (heard += 1);
+  await new Promise((r) => setTimeout(r, 800));
+  say(old.readyState >= 2 && heard === 0, `the old form, ?token= in the address, with ${what} is closed and told nothing (state ${old.readyState})`);
+}
 
 // One address may open only so many sockets a minute, good token or none: each one wakes the room.
 {
