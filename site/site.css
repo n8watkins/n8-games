@@ -1953,7 +1953,7 @@ a {
   .made-digits {
     font-size: 38px;
   }
-  .made-help {
+  .made .made-help {
     max-width: 24ch;
     font-size: 15px;
     text-align: left;
@@ -2001,7 +2001,7 @@ a {
   .made-digits {
     font-size: 44px;
   }
-  .made-help {
+  .made .made-help {
     max-width: 26ch;
     font-size: 15.5px;
     text-align: left;
