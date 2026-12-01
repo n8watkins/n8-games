@@ -9,6 +9,31 @@ export const PIN_SPACE = 10 ** PIN_LENGTH;
 /** Above this many live PINs none are issued, which keeps guessing odds at 50% or lower. */
 export const MAX_LIVE_PINS = PIN_SPACE / 2;
 
+/**
+ * Wrong PINs looked up across the whole site, from every address together. The door limits each
+ * address (limit-logic.js, pin_short and pin_long); this stops a guesser spread over many. A bucket
+ * of `burst` misses refills at `perMinute`; while it is empty every PIN look-up is refused, right
+ * or wrong (refusing only the misses would still let the guesser's hits through). A room's
+ * 6-letter code is never counted or refused here. Join links and their QR codes carry the PIN
+ * (party-client.js, joinUrl), so they wait out an empty bucket too.
+ *
+ * Why these numbers: a party with a typo or two costs a miss or two, so 30 at once is far beyond
+ * the whole site's honest traffic. Spent, it gives a miss back every 20 seconds, so once a burst
+ * of guessing stops, PINs work again within 20 seconds, and in full within ten minutes. A guesser
+ * who keeps it empty gets 3 tries a minute for everyone put together (4,320 a day), about what
+ * three addresses got on their own before; with 20 rooms open, 1 guess in 500 finds one.
+ */
+export const PIN_MISSES = { burst: 30, perMinute: 3 };
+
+/** What the site's PIN look-ups say while the misses are spent. */
+export const PIN_MISSES_MESSAGE = "Too many wrong codes have been tried on the site just now. Try again in a minute.";
+
+/** How many misses are left at `now`, from the saved `{tokens, at}` (null: none spent yet). */
+export function missesLeft(saved, now, rule = PIN_MISSES) {
+  if (!saved) return rule.burst;
+  return Math.min(rule.burst, saved.tokens + (Math.max(0, now - saved.at) / 60_000) * rule.perMinute);
+}
+
 export function isPin(value) {
   return typeof value === "string" && /^\d{4}$/.test(value);
 }

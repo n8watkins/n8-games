@@ -4,7 +4,7 @@
 // SQLite, so two rooms can never share a PIN.
 import { DurableObject } from "cloudflare:workers";
 
-import { MAX_LIVE_PINS, PIN_COOLDOWN_MS, PIN_TTL_MS, pickFreePin } from "./pin-logic.js";
+import { MAX_LIVE_PINS, PIN_COOLDOWN_MS, PIN_TTL_MS, missesLeft, pickFreePin } from "./pin-logic.js";
 
 export * from "./pin-logic.js";
 
@@ -20,7 +20,13 @@ export class PinDirectory extends DurableObject {
         free_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS pins_code ON pins (code);
+      CREATE TABLE IF NOT EXISTS misses (
+        id INTEGER PRIMARY KEY,
+        tokens REAL NOT NULL,
+        at INTEGER NOT NULL
+      );
     `);
+    // The one row of misses: the wrong PINs the whole site may still look up (pin-logic.js, PIN_MISSES).
   }
 
   /** Gives the room a new PIN, replacing any it had. Returns null when the directory is at capacity. */
@@ -58,10 +64,20 @@ export class PinDirectory extends DurableObject {
     await this.scheduleCleanup();
   }
 
-  /** The room code behind a live PIN, or null. */
+  /**
+   * The room code behind a live PIN: `{code}`, with `code` null for a miss. Every miss, from any
+   * address, spends one of the site's misses (pin-logic.js, PIN_MISSES); while they are spent every
+   * look-up is refused, right or wrong, as `{code: null, busy: true}`.
+   */
   async resolve(pin, now = Date.now()) {
-    const rows = this.ctx.storage.sql.exec("SELECT code FROM pins WHERE pin = ? AND expires_at > ?", pin, now).toArray();
-    return rows[0] ? rows[0].code : null;
+    const sql = this.ctx.storage.sql;
+    const saved = sql.exec("SELECT tokens, at FROM misses WHERE id = 1").toArray()[0] ?? null;
+    const left = missesLeft(saved, now);
+    if (left < 1) return { code: null, busy: true };
+    const rows = sql.exec("SELECT code FROM pins WHERE pin = ? AND expires_at > ?", pin, now).toArray();
+    if (rows[0]) return { code: rows[0].code };
+    sql.exec("INSERT OR REPLACE INTO misses (id, tokens, at) VALUES (1, ?, ?)", left - 1, now);
+    return { code: null };
   }
 
   async alarm() {

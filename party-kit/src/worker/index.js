@@ -13,7 +13,7 @@ import { toSvgSource } from "lean-qr/extras/svg";
 import { cleanName } from "../core/room-core.js";
 import { API_HEADERS, CODE_ALPHABET, CODE_LENGTH, OUTDATED_MESSAGE, allowedOrigins, currentPage, error, isCode, isJoinLink, json, originAllowed, readBody } from "./http.js";
 import { MAX_TOKEN_LENGTH } from "./hello-logic.js";
-import { isPin, PIN_DIRECTORY_NAME } from "./pin-logic.js";
+import { isPin, PIN_DIRECTORY_NAME, PIN_MISSES_MESSAGE } from "./pin-logic.js";
 import { allowRequest } from "./rate-limiter.js";
 import { fullMessage, roomBudgetState } from "./room-budget.js";
 import { MAX_RUN_BODY_BYTES, MAX_SCORE_BODY_BYTES, cleanInitials, isSeed, scoreBoard, validScore } from "./score-board.js";
@@ -47,11 +47,14 @@ function randomCode() {
   return code;
 }
 
-/** PIN or room code -> room code, or null. Every miss looks the same to the caller. */
+/**
+ * PIN or room code -> `{code}`, with `code` null for a miss (every miss looks the same to the
+ * caller), or `{code: null, busy: true}` while the site's wrong PINs are spent (pin-logic.js).
+ */
 async function resolveRoom(env, value) {
   if (isPin(value)) return env.PARTY_PINS.getByName(PIN_DIRECTORY_NAME).resolve(value);
   const code = String(value ?? "").toUpperCase();
-  return isCode(code) ? code : null;
+  return { code: isCode(code) ? code : null };
 }
 
 /**
@@ -171,7 +174,8 @@ async function route(request, env, url, options) {
   if (parts[0] === "join" && parts.length === 2 && (method === "GET" || method === "POST")) {
     const allowed = await Promise.all([allowRequest(env, request, "pin_short"), allowRequest(env, request, "pin_long")]);
     if (!allowed.every(Boolean)) return error("rate_limited", "Too many tries. Wait a few minutes and try again.");
-    const code = await resolveRoom(env, parts[1]);
+    const { code, busy } = await resolveRoom(env, parts[1]);
+    if (busy) return error("rate_limited", PIN_MISSES_MESSAGE);
     const stub = code ? rooms.getByName(code) : null;
     if (method === "GET") {
       const preview = stub ? await stub.preview() : null;

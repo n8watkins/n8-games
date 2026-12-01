@@ -133,6 +133,10 @@ The party room counts everything, with the kit's `AwakeMeter` (below).
 The PIN directory, the limiter, the score board and the budget object themselves are not counted.
 
 New rooms are also limited per client address: 5 in ten minutes and 20 in a day.
+
+PIN look-ups are limited per client address (20 in ten minutes, 60 an hour), and wrong PINs also across the whole site, from every address together (`PIN_MISSES` in `pin-logic.js`): 30 at once, then 3 a minute.
+While those are spent, every PIN look-up, right or wrong, answers 429 `rate_limited` ("Too many wrong codes have been tried on the site just now"); a room's 6-letter code still works.
+A party's typo costs one miss, and a spent cap lets PINs through again 20 seconds after the guessing stops.
 Opening a room's socket is limited per client address too: 120 a minute (`RATE_LIMITS.socket`).
 The Worker cannot tell a good socket from a bad one before the room has read its first message, and every socket wakes the room, so it limits how many one address may open.
 A party of five devices on one address, each reconnecting as fast as the client's back-off allows, opens 75 a minute.
