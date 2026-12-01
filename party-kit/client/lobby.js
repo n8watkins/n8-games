@@ -13,9 +13,12 @@
 //                                  client.setCharacter(...). With no hook, a plain colour disc shows.
 //
 //   const lobby = mountLobby(document.body, client, { title: "Cork & Bell", toy, character });
-//   lobby.open({ pin: "4821" })    // prefill a PIN (from ?join=4821)
+//   lobby.open({ pin: "4821" })    // prefill a PIN, or a room code from a join link (?join=BCDFGH)
 //   lobby.close()
 import { botCheck } from "./bot-check.js";
+
+/** What the field takes: the four-digit PIN people type, or the room's code a join link carries. */
+const JOIN_CODE = /^(\d{4}|[A-Za-z0-9]{6})$/;
 
 export function mountLobby(parent, client, options = {}) {
   const title = options.title ?? "Party room";
@@ -73,10 +76,11 @@ export function mountLobby(parent, client, options = {}) {
     const pinLabel = el("label", "pk-label", form);
     pinLabel.textContent = "Room PIN (to join a friend)";
     const pin = el("input", "pk-input pk-pin-input", pinLabel);
-    pin.inputMode = "numeric";
-    pin.maxLength = 4;
-    pin.placeholder = "0000";
     pin.value = prefill.pin ?? "";
+    // Digits are what people type; a join link may have filled in the room's code instead.
+    pin.inputMode = /^\d*$/.test(pin.value) ? "numeric" : "text";
+    pin.maxLength = 6;
+    pin.placeholder = "0000";
     const check = el("div", "pk-botcheck", form);
     check.hidden = true;
     const error = el("p", "pk-error", form);
@@ -96,7 +100,7 @@ export function mountLobby(parent, client, options = {}) {
       }
     };
     const sync = () => {
-      const hasPin = /^\d{4}$/.test(pin.value.trim());
+      const hasPin = JOIN_CODE.test(pin.value.trim());
       joinBtn.classList.toggle("pk-primary", hasPin);
       makeBtn.classList.toggle("pk-primary", !hasPin);
     };
@@ -104,12 +108,12 @@ export function mountLobby(parent, client, options = {}) {
     sync();
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      (/^\d{4}$/.test(pin.value.trim()) ? joinBtn : makeBtn).click();
+      (JOIN_CODE.test(pin.value.trim()) ? joinBtn : makeBtn).click();
     });
     joinBtn.addEventListener("click", () =>
       run(async () => {
         if (!name.value.trim()) throw new Error("Pick a nickname first.");
-        if (!/^\d{4}$/.test(pin.value.trim())) throw new Error("The PIN is the four digits on the host's screen.");
+        if (!JOIN_CODE.test(pin.value.trim())) throw new Error("The PIN is the four digits on the host's screen.");
         remember();
         await client.join(pin.value.trim(), { nickname: name.value });
       }),
@@ -126,7 +130,7 @@ export function mountLobby(parent, client, options = {}) {
     screenBtn.addEventListener("click", () =>
       run(async () => {
         screenMode = true;
-        if (/^\d{4}$/.test(pin.value.trim())) await client.join(pin.value.trim(), { as: "screen" });
+        if (JOIN_CODE.test(pin.value.trim())) await client.join(pin.value.trim(), { as: "screen" });
         else await client.create({ as: "screen", turnstile: await turnstileToken() });
       }),
     );

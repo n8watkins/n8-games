@@ -557,7 +557,12 @@ export class PartyClient {
     this.storage?.removeItem(this.storeKey);
   }
 
-  /** The address a phone should open to join this room. */
+  /**
+   * The address a phone should open to join this room. It carries the room's code, not its PIN: a
+   * link is never typed, a code does not lapse or come back to another room as a PIN can, and a
+   * code is never refused while the site's wrong PINs are spent (pin-logic.js, PIN_MISSES). The
+   * PIN stays the thing people type.
+   */
   async joinUrl(path = location.pathname) {
     let origin = location.origin;
     try {
@@ -566,7 +571,7 @@ export class PartyClient {
     } catch {
       // The page's own origin will do.
     }
-    return `${origin}${path}?join=${this.session?.pin ?? this.session?.code ?? ""}`;
+    return `${origin}${path}?join=${this.session?.code ?? this.session?.pin ?? ""}`;
   }
 
   qrUrl(text) {

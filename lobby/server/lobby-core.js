@@ -40,7 +40,7 @@ import { abandonOutcome, absenceClock, clockEndsAt, goneWhy, graceEndsAt, graceL
 import { applyChange, carryFor, carryOf, checkSettings, fieldDefaults, hasCarry, hasSettings, seatsKey, settingFields, settingsProblems } from "../../party-kit/src/core/settings.js";
 import { copyState, deadlineOf, gameProblems, inputOutcome, isTurnBased, loadState, saveState, stateKey } from "../../party-kit/src/core/turns.js";
 import { viewerFor } from "../../party-kit/src/core/views.js";
-import { IDLE_SHUTDOWN_MS, NAME_MAX, SEAT_COLOURS, STALE_ROOM_MS, cleanName, randomToken } from "../../party-kit/src/core/room-core.js";
+import { IDLE_SHUTDOWN_MS, MAX_ROOM_LIFE_MS, NAME_MAX, SEAT_COLOURS, STALE_ROOM_MS, cleanName, randomToken } from "../../party-kit/src/core/room-core.js";
 import { COUNT_MS, SETTLE_MS, TOSS_MS, leaders, pointsForPlace, spotLights, standingsFromRows, tally, whyNot } from "../shared/vote.js";
 import { BUMP_BEHIND, BUMP_REACH, CHARGE_HOLD_MS, CHARGE_MIN_MS, COOLDOWN_SLACK_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, bumpTarget, chargeBounce, chargeDash, chargePower, chargeThrow, cooldownLeft, isDown, isSafe, knockLanding, knocked, mayBump, mayCharge } from "../shared/bump.js";
 import { BOO_LATE_MS, FADE_MS, SCARE_LANDING, SPOOK_FAR, SPOOK_LANDING, SPOOK_REACH, bigScared, fadeLeft, isFaded, mayFade, maySpook, scared, spooked } from "../shared/ghost.js";
@@ -66,8 +66,8 @@ export const MAX_PLAYERS = 4;
 export const TABLE_MAX_PLAYERS = 8;
 /** Each seat's first colour: the kit's four, then the next four of the picker's presets. */
 export const seatColour = (seat) => SEAT_COLOURS[seat] ?? COLOUR_PRESETS[seat]?.hex ?? SEAT_COLOURS[seat % SEAT_COLOURS.length];
-/** A room is closed this long after it was made, whatever is going on: a party, not a tenancy. */
-export const MAX_ROOM_LIFE_MS = 4 * 60 * 60_000;
+/** A room is closed this long after it was made, whatever is going on: a party, not a tenancy. The kit's own room keeps the same limit. */
+export { MAX_ROOM_LIFE_MS };
 /** When the hosting allowance is spent, open rooms are told and close this much later. */
 export const BUDGET_CLOSE_MS = 3 * 60_000;
 /**

@@ -37,8 +37,8 @@ const a = await call("POST", "/rooms", { nickname: "Ann" });
 check(a.status === 201 && /^\d{4}$/.test(a.pin) && a.seat === 0 && a.role === "player", "start a party: a 4-digit code and the first seat (" + a.pin + ")");
 const preview = await call("GET", "/join/" + a.pin);
 check(preview.ok && preview.preview.players.join() === "Ann" && preview.preview.game === "party", "look the code up: the party and who is in it");
-const qr = await fetch(api + "/qr.svg?text=" + encodeURIComponent(base + "/lobby/?join=" + a.pin));
-check(qr.ok && (await qr.text()).includes("<svg"), "the join link as a QR code");
+const qr = await fetch(api + "/qr.svg?text=" + encodeURIComponent(base + "/lobby/?join=" + a.code));
+check(qr.ok && (await qr.text()).includes("<svg"), "the join link, with the party's code, as a QR code");
 const b = await call("POST", "/join/" + a.pin, { nickname: "Bo" });
 const cy = await call("POST", "/join/" + a.pin, { nickname: "Cy" });
 const d = await call("POST", "/join/" + a.pin, { nickname: "Di" });
@@ -266,26 +266,23 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   await F.opened;
   const helloF = await F.wait((m) => m.t === "hello", 4000, 0);
   check(helloF.you.seat === 3 && helloF.you.role === "player", "with its hello a socket takes its seat");
-  // The old form, as a page loaded before the deploy still sends it: taken, for now, as a socket
-  // that said hello with that token at once. Fay's old tab is seated beside her new one.
-  const old = connect(f, { oldForm: true });
-  const oldHello = await old.wait((m) => m.t === "hello", 4000, 0).catch(() => null);
-  check(oldHello?.you?.seat === 3 && F.ws.readyState === 1, "the old form, ?token= in the address, is taken as its hello: the old page is seated in Fay's seat, and her other socket stays");
-  // What an old page said first: its keep-alive. (The local runtime does not finish closing a
-  // socket that never spoke, so without it Node would not hear the close below.)
-  old.ws.send("ping");
-  await sleep(200);
-  // With a token that names nobody: closed, and told nothing, as a wrong hello is. (The room closes
-  // that socket before it has said anything, and the local runtime does not finish closing such a
-  // socket: a browser gives up waiting after two seconds and reports the close, Node does not. So
-  // that close is read here from the socket's state; its code is checked in the unit tests.)
-  const oldWrong = connect({ code: a.code, token: "not-a-token", seat: 3 }, { oldForm: true });
-  await sleep(800);
-  check(oldWrong.ws.readyState >= 2 && oldWrong.seen.length === 0, "the old form with a token that names nobody is closed, having heard nothing");
-  // Fay leaves on her new socket: the old one is closed too (#34: every socket of a person).
+  // The old form, the token in the address as a page loaded before November 2026 sent it: closed at
+  // once as a wrong token, with Fay's real token or one that names nobody, and told nothing. (The
+  // room closes that socket before it has said anything, and the local runtime does not finish
+  // closing such a socket: a browser gives up waiting after two seconds and reports the close, Node
+  // does not. So that close is read here from the socket's state; its code, 4003, is checked in the
+  // unit tests.) Fay's own socket is untouched.
+  for (const session of [f, { code: a.code, token: "not-a-token", seat: 3 }]) {
+    const old = connect(session, { oldForm: true });
+    await sleep(800);
+    check(old.ws.readyState >= 2 && old.seen.length === 0 && F.ws.readyState === 1, `the old form, ?token= in the address, is closed having heard nothing (${session === f ? "Fay's real token" : "a token that names nobody"}), and Fay's socket stays`);
+  }
+  // Fay's second tab, the current way: when she leaves on her first, it is closed too (#34: every socket of a person).
+  const tab = connect(f);
+  await tab.wait((m) => m.t === "hello", 4000, 0);
   F.send({ t: "leave" });
-  const oldShut = await within(old.closed, 3000);
-  check(oldShut?.code === 4003 && oldShut.reason === "left", "leaving closes the old page's socket of that seat too (4003 left): " + JSON.stringify(oldShut));
+  const tabShut = await within(tab.closed, 3000);
+  check(tabShut?.code === 4003 && tabShut.reason === "left", "leaving closes her other socket of that seat too (4003 left): " + JSON.stringify(tabShut));
   const gone = await A.wait((m) => m.t === "room" && m.room.members[3] === null, 4000, mark).catch(() => null);
   check(!!gone, "and everyone sees the seat free again");
   // More sockets from one address that say nothing than it may keep waiting: its oldest are let go.

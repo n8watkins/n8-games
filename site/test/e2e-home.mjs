@@ -490,6 +490,17 @@ try {
   check(still.moving.length === 0 && still.hidden === 0 && still.moved === 0 && still.room, `with reduced motion the parts fade in (nothing moves, everything is in view in the end) and the clips still play: ${JSON.stringify(still)}`);
   await calm.context().close();
 
+  // ---------------------------------------------------------------- Save-Data
+  // A visitor who asked the browser to save data sees each clip's poster and no video plays.
+  const saver = await open("save-data", PHONE);
+  await saver.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true }));
+  await home(saver);
+  await saver.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
+  await saver.waitForTimeout(1200);
+  const saved = await saver.evaluate(() => [...document.querySelectorAll(".room-view video, .demo video")].map((v) => ({ paused: v.paused, poster: !!v.poster, loaded: v.readyState > 0 })));
+  check(saved.length === 4 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
+  await saver.context().close();
+
   // ---------------------------------------------------------------- with the scripts blocked
   const noScript = await open("no scripts", PHONE, { javaScriptEnabled: false });
   await noScript.goto(base + "/");

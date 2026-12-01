@@ -41,7 +41,7 @@ export function partyApi(base) {
    * The seat's token is never in the address: it is the socket's first message, sent the moment
    * the socket opens, as the page's client does. `hello: false` opens the socket and says nothing
    * (the room does not know whose it is), and `oldForm: true` puts the token in the address the
-   * way pages did before (taken as that hello, for now). `from` is the address the socket comes
+   * way pages did before November 2026 (the room closes such a socket at once). `from` is the address the socket comes
    * from, as Cloudflare would put it on the request (the local runtime passes it through).
    */
   function connect(session, { keepAlive = true, hello = true, oldForm = false, from = null } = {}) {

@@ -6,7 +6,7 @@
 /* Abril Fatface is Cork & Bell's own copy, already on the site. Caveat and Nunito are here. */
 @font-face {
   font-family: "Abril Fatface";
-  src: url("/cork-and-bell/game/fonts/AbrilFatface-Regular.ttf") format("truetype");
+  src: url("/cork-and-bell/game/fonts/AbrilFatface-Regular.woff2") format("woff2");
   font-display: swap;
 }
 @font-face {

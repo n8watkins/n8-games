@@ -657,10 +657,9 @@ try {
   const named = [...pageSockets.map((s) => s.url), ...pageAddresses].filter((address) => /[?&]token=/.test(address) || tokens.some((token) => address.includes(token)));
   check(tokens.length >= 3 && named.length === 0, `and none of the ${pageSockets.length + pageAddresses.length} addresses the pages asked for names a token (${tokens.length} seats)` + (named.length ? ": " + named[0].replace(/token=[^&]+/, "token=...") : ""));
 
-  // A page loaded before the token left the address still opens its socket the old way. From a
-  // real page: the room takes it, for now, as that socket's hello (hello-logic.js,
-  // HONOUR_TOKEN_IN_ADDRESS), so the old page keeps its seat; with a token that names nobody it is
-  // closed as a seat that is gone (4003), having heard nothing of the room.
+  // A page loaded before the token left the address opened its socket the old way. From a real
+  // page: the room closes it at once as a seat that is gone (4003), with a seat's real token or one
+  // that names nobody, having heard nothing of the room (hello-logic.js, CLOSE_BAD_TOKEN).
   {
     const made = await call("POST", "/rooms", { nickname: "Old" });
     const stale = await open("a page from before", { width: 480, height: 320 });
@@ -679,10 +678,10 @@ try {
           ws.close();
         }, 3000);
       });
-    const kept = await stale.evaluate(oldSocket, [made.code, made.token]);
-    check(kept.code === null && kept.heard[0]?.startsWith('{"t":"hello"'), `a page that still puts the token in the address keeps its seat: its first frame is the hello (${kept.heard.length} frames, ${kept.reason})`);
+    const real = await stale.evaluate(oldSocket, [made.code, made.token]);
+    check(real.code === 4003 && real.reason === "bad_token" && !real.heard.some((f) => f.startsWith("{")), `a page that still puts a seat's real token in the address is refused as a seat that is gone, having heard nothing of the room: ${JSON.stringify(real)}`);
     const wrong = await stale.evaluate(oldSocket, [made.code, "not-a-token"]);
-    check(wrong.code === 4003 && wrong.reason === "bad_token" && !wrong.heard.some((f) => f.startsWith("{")), `and with a token that names nobody it is refused as a seat that is gone, having heard nothing of the room: ${JSON.stringify(wrong)}`);
+    check(wrong.code === 4003 && wrong.reason === "bad_token" && !wrong.heard.some((f) => f.startsWith("{")), `and with a token that names nobody it is refused the same way: ${JSON.stringify(wrong)}`);
     await shut("a page from before");
   }
   check(errors.length === 0, "no page reported an error" + (errors.length ? ": " + errors.slice(0, 4).join(" | ") : ""));
