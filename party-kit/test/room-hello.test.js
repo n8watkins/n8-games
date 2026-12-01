@@ -1,7 +1,7 @@
 // The socket handshake on the kit's own room class (room.js): a socket opens with no token in
 // its address, has no seat and hears nothing until its first message names its seat's token, and
-// is closed by anything else. The old form, with the token in the address, is taken as that hello
-// for now. Sockets that never say whose they are are shared out by the address they came from.
+// is closed by anything else. The old form, with the token in the address, is closed at once as a
+// wrong token. Sockets that never say whose they are are shared out by the address they came from.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropFakeRuntime, fakeCtx, fakeEnv, settle, useFakeRuntime } from "../../lobby/test/fake-room.js";
 
@@ -187,67 +187,23 @@ describe("a hello that names no seat", () => {
   });
 });
 
-describe("the old form, the token in the address, from a page loaded before the deploy", () => {
-  it("is taken as a socket that opened and said hello with that token at once: seated, and told the room", async () => {
-    const r = await openRoom();
-    const ann = await r.connect(r.ann.token);
-    const old = await r.open(`?token=${r.bo.token}`);
-    await settle();
-    expect(old.closed).toBeNull();
-    expect(old.messages()[0]).toMatchObject({ t: "hello", you: { role: "player", seat: 1 } });
-    expect(old.attachment).toMatchObject({ token: r.bo.token, role: "player", seat: 1 });
-    expect(r.ctx.room.unknown.has(old)).toBe(false);
-    expect(ann.messages().at(-1).room.seats[1]).toMatchObject({ name: "Bo", connected: true });
-    // It plays as that seat from here on.
-    r.say(old, { t: "ready", v: true });
-    expect(r.ctx.room.core.seats[1].ready).toBe(true);
-  });
-
-  it("in the middle of a round, it gets its own seat's view of it, as a hello would", async () => {
-    const r = await openRoom();
-    const ann = await r.connect(r.ann.token);
-    const bo = await r.connect(r.bo.token);
-    r.say(ann, { t: "ready", v: true });
-    r.say(bo, { t: "ready", v: true });
-    r.say(ann, { t: "start" });
-    await settle();
-    r.ctx.room.webSocketClose(bo, 1006, "");
-    const old = await r.open(`?token=${r.bo.token}`);
-    await settle();
-    const [hello, snap] = old.messages();
-    expect(hello).toMatchObject({ t: "hello", you: { seat: 1 } });
-    expect(snap).toMatchObject({ t: "snap", full: true });
-    expect(snap.s.others).toEqual([r.ctx.room.core.state.secrets[0]]);
-  });
-
-  it("with a token that names nobody, or a seat given up, gets what a wrong hello gets: closed, with nothing said", async () => {
+describe("the old form, the token in the address, from a page loaded before November 2026", () => {
+  it.each([
+    ["a seat's real token", (r) => `?token=${r.bo.token}`],
+    ["a token that names nobody", () => "?token=not-a-token"],
+    ["an empty token", () => "?token="],
+  ])("with %s is closed at once as a wrong token (4003), with nothing said and nothing changed", async (_, query) => {
     const r = await openRoom();
     const ann = await r.connect(r.ann.token);
     const before = ann.frames.length;
-    for (const query of ["?token=not-a-token", "?token="]) {
-      const old = await r.open(query);
-      await settle();
-      expect(old.closed).toEqual({ code: CLOSE_BAD_TOKEN, reason: "bad_token" });
-      expect(old.frames).toEqual([]);
-    }
+    const old = await r.open(query(r));
+    await settle();
+    expect(old.closed).toEqual({ code: CLOSE_BAD_TOKEN, reason: "bad_token" });
+    expect(old.frames).toEqual([]);
+    expect(r.ctx.room.sockets.has(old)).toBe(false);
+    expect(r.ctx.room.core.seats[1].connected).toBe(false);
     expect(ann.frames.length).toBe(before);
     expect(r.ctx.room.core.seats.filter(Boolean)).toHaveLength(2);
-
-    const bo = await r.connect(r.bo.token);
-    r.say(bo, { t: "leave" });
-    await settle();
-    const gone = await r.open(`?token=${r.bo.token}`);
-    expect(gone.closed).toEqual({ code: CLOSE_BAD_TOKEN, reason: "bad_token" });
-    expect(gone.frames).toEqual([]);
-  });
-
-  it("a hello after it on the same socket changes nothing: it is already that seat", async () => {
-    const r = await openRoom();
-    const old = await r.open(`?token=${r.bo.token}`);
-    r.hello(old, r.ann.token);
-    await settle();
-    expect(r.ctx.room.sockets.get(old)).toMatchObject({ seat: 1, token: r.bo.token });
-    expect(r.ctx.room.core.seats[0].connected).toBe(false);
   });
 
   it("is never one of the sockets waiting to say whose they are, so it pushes none of them out", async () => {

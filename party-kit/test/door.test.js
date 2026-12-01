@@ -120,7 +120,7 @@ describe("opening a room's socket", () => {
     expect(fetched).toHaveLength(1);
   });
 
-  it("the old form, with the token in the address, is the room's to take: the door only limits it", async () => {
+  it("the old form, with the token in the address, is the room's to refuse: the door only limits it", async () => {
     const { env, hits, fetched } = door();
     await handlePartyApi(socket("/api/party/rooms/BCDFGH/ws?token=abc"), env);
     expect(hits).toHaveLength(1);

@@ -179,7 +179,7 @@ function site(vars = {}) {
   const env = {
     PARTY_RATE_LIMIT: "off",
     ...vars,
-    PARTY_PINS: { getByName: () => ({ resolve: async (pin) => (pin === "1234" ? "BCDFGH" : null) }) },
+    PARTY_PINS: { getByName: () => ({ resolve: async (pin) => ({ code: pin === "1234" ? "BCDFGH" : null }) }) },
     PARTY_ROOMS: {
       getByName: (code) => ({
         create: async (args) => {

@@ -111,14 +111,18 @@ async function kitLobby(b) {
   const guest = await b.newPage();
   const turnstileLoads = [];
   guest.on("request", (r) => r.url().startsWith("https://challenges.cloudflare.com") && turnstileLoads.push(r.url()));
-  await guest.goto(passBase + "/cork-and-bell/?quality=low&join=" + pin, { waitUntil: "domcontentloaded", timeout: 90000 });
+  // The friend opens the host's join link, which carries the room's code (joinUrl), not the PIN.
+  const link = await host.evaluate(() => window.__cab.party.joinUrl());
+  const code = new URL(link).searchParams.get("join");
+  say(/^[A-Z0-9]{6}$/.test(code) && code !== pin, `the host's join link carries the room's code, not its PIN (${link.replace(/^https?:\/\/[^/]+/, "")})`);
+  await guest.goto(passBase + "/cork-and-bell/?quality=low&join=" + code, { waitUntil: "domcontentloaded", timeout: 90000 });
   await guest.waitForFunction(() => window.__cab, null, { timeout: 90000 });
   if (!(await guest.locator(".pk-door").isVisible())) await guest.locator("#battle").click({ timeout: 90000 });
+  say((await guest.locator(".pk-pin-input").inputValue()) === code, "the link fills the code in for them");
   await guest.locator(".pk-door input.pk-input").first().fill("Guest");
-  await guest.locator(".pk-pin-input").fill(pin);
   await guest.getByRole("button", { name: "Join with PIN" }).click();
   await guest.waitForFunction(() => window.__cab.party.session?.seat >= 0, null, { timeout: 30000 });
-  say(turnstileLoads.length === 0, `a friend joins by PIN in one step, and Turnstile never loads on their page (${turnstileLoads.length} requests)`);
+  say(turnstileLoads.length === 0, `a friend joins by the link in one step, and Turnstile never loads on their page (${turnstileLoads.length} requests)`);
   await host.close();
   await guest.close();
 }
@@ -162,9 +166,9 @@ async function partyRoom(b) {
   await inRoom(host.page);
   say(host.seen.turnstile.length === before.turnstile && host.seen.creates.length === before.creates && (await session(host.page))?.code === made.code, "a reload of the host's phone is the same party, with no check and no new room");
 
-  // Joining by code: a phone, and the big screen.
+  // Joining by code: a phone from the join link (the party's code), and the big screen from a typed PIN.
   const guest = await device(PHONE);
-  await guest.page.goto(`${passBase}/lobby/?join=${made.pin}`);
+  await guest.page.goto(`${passBase}/lobby/?join=${made.code}`);
   await guest.page.fill("input[name=nickname]", "Guest");
   await guest.page.tap("button[type=submit]");
   await inRoom(guest.page);

@@ -157,25 +157,19 @@ How a room takes new code decides what its devices see:
 What a device that is in a room sees across it:
 
 - **Its socket stays open** when its room takes the new code quietly. Nothing changes on that device until its page opens a new socket.
-- **When its socket is cut** (the room was reset at the deadline, or the signal went), its page opens a new one by itself, as after any drop. A page loaded after the deploy says hello with its token. A page loaded before it still puts the token in the address (`?token=`), and the room takes that, for now, as that socket's hello (`HONOUR_TOKEN_IN_ADDRESS` in `party-kit/src/worker/hello-logic.js`). Either way the phone is back in its own seat, and a turn-based game goes on.
+- **When its socket is cut** (the room was reset at the deadline, or the signal went), its page opens a new one by itself, as after any drop. A page loaded after the deploy says hello with its token. A page loaded before it still put the token in the address (`?token=`), and until the rooms of that time had all ended the room took that as that socket's hello. Either way the phone is back in its own seat, and a turn-based game goes on.
 - **A reload** loads the new page, which says hello with the saved session and has its seat back.
 - **Making or joining a room from a page that was open before the deploy** is refused with "This page is out of date. Reload it to play." until the page is reloaded, so an old page can only ever carry a token it was given before the deploy.
 - **A room that is in the middle of a ticking round** keeps the old code until the round is over or the deadline comes. A page loaded during that time (a reload, or someone joining) speaks the new way to a room that does not know it yet, is refused as a seat that is gone, and lands on the front page with **Rejoin**. Deploying when nobody is mid-round (step 8) avoids it.
 
 What cannot be fixed: a page loaded before the deploy keeps sending its token in the socket's address at every reconnect until it is reloaded, and each of those addresses is written to the logs.
 Those tokens are the ones its first connect already wrote there, they are good only while their room is open (four hours at most), and no old page can be given a new one.
-Refusing them would protect nothing and cost those phones their seats, which is why the room takes them for now.
+Refusing them would have protected nothing and cost those phones their seats, which is why the room took them until every room open at that deploy had ended.
+Since December 2026 a socket with `?token=` in its address is closed at once with 4003 (`CLOSE_BAD_TOKEN` in `party-kit/src/worker/hello-logic.js`), so an old tab stops instead of retrying.
 
 What cannot be undone: the logs from before that deploy hold the tokens of the sockets opened until then, in each request's address, for as long as Workers Logs keep them (seven days on the paid plan).
 A token is only good while its room is open (a party lasts four hours at most, and closes sooner when it is empty or untouched), so every token in those logs is dead within hours of the deploy.
 Nothing needs deleting.
-
-## To remove after
-
-- **`HONOUR_TOKEN_IN_ADDRESS`** (`party-kit/src/worker/hello-logic.js`, added 2026-11-15): in the first release deployed more than four hours after the one that ships it, delete the constant and the seating of the old form it guards in both rooms (`fetch` in `party-kit/src/worker/room.js` and `lobby/server/lobby-room.js`).
-  Keep a one-line branch in its place that closes a `?token=` socket at once with 4003 (`CLOSE_BAD_TOKEN`).
-  Without it such a socket becomes an ordinary one that never says hello: it is closed 4009 at the next sweep, 4009 tells an old tab to try again for ever, and in a room that no longer exists nothing sweeps it at all.
-  Change the old-form checks in the tests and end-to-end scripts to expect that 4003 (search for `oldForm` and `?token=`).
 
 ## What open pages do after a deploy
 

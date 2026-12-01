@@ -304,13 +304,13 @@ describe("the public folder", { timeout: 30_000 }, () => {
       // Script, frame and the script's calls home, from that one origin; nothing else is widened.
       expect(csp(rule), path).toBe(
         csp(rules[0])
-          .replace(/(script-src [^;]*) (https:\/\/static\.cloudflareinsights\.com)/, `$1 ${TURNSTILE} $2`)
-          .replace("connect-src 'self' https://cloudflareinsights.com", `connect-src 'self' ${TURNSTILE} https://cloudflareinsights.com`)
+          .replace(/(script-src [^;]*);/, `$1 ${TURNSTILE};`)
+          .replace("connect-src 'self';", `connect-src 'self' ${TURNSTILE};`)
           .replace("frame-src 'self';", `frame-src 'self' ${TURNSTILE};`),
       );
     }
     // The kit's default, for a game's own site whose pages all make rooms: every page, one policy.
-    expect(headersFile([])).toContain(`script-src 'self' ${TURNSTILE} `);
+    expect(headersFile([])).toContain(`script-src 'self' ${TURNSTILE};`);
     expect(headersFile([])).toContain(`frame-src ${TURNSTILE};`);
     expect(headersFile([])).not.toContain("! Content-Security-Policy");
     // A site may list none, and then nothing loads from there anywhere; frames fall back to none.
@@ -365,9 +365,12 @@ describe("the public folder", { timeout: 30_000 }, () => {
     }
   });
 
-  it("lets the zone's Cloudflare Web Analytics beacon load and report, and nothing else from outside", () => {
+  it("lets no analytics beacon load or report: no page loads one", () => {
     const headers = readFileSync(join(OUT, "_headers"), "utf8");
-    expect(headers).toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
-    expect(headers).toMatch(/connect-src 'self' https:\/\/cloudflareinsights\.com;/);
+    expect(headers).not.toContain("cloudflareinsights");
+    // Outside the bot check's pages, scripts and calls stay on the site itself.
+    const [siteWide] = headers.split("\n\n");
+    expect(siteWide).toMatch(/script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')*;/);
+    expect(siteWide).toMatch(/connect-src 'self';/);
   });
 });
