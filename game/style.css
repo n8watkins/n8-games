@@ -298,8 +298,10 @@ body.hosted #controls {
   width: 46px;
   height: 26px;
   border-radius: 999px;
-  background: rgba(28, 20, 16, 0.28);
-  transition: background 0.15s;
+  /* Off: a plain grey slot with the knob at the left. On: the stall's red, knob at the right. */
+  background: #9a9088;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: background-color 0.2s ease;
 }
 #sound-switch .track i {
   position: absolute;
@@ -310,7 +312,7 @@ body.hosted #controls {
   border-radius: 50%;
   background: #fff6e2;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform 0.15s;
+  transition: transform 0.2s ease;
 }
 #sound-switch[aria-checked="true"] .track {
   background: var(--red);
@@ -320,7 +322,19 @@ body.hosted #controls {
 }
 #sound-switch .state {
   font-size: 14px;
-  opacity: 0.8;
+  opacity: 0.75;
+}
+#sound-switch[aria-checked="true"] .state {
+  color: var(--red);
+  font-weight: 700;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  #sound-switch .track,
+  #sound-switch .track i,
+  #sound .caret {
+    transition: none;
+  }
 }
 #sound-panel .volume {
   display: grid;
