@@ -10,7 +10,6 @@
 //               half the size, with less road ahead; side by side, each is 960 by 1080, the car large, the road long)
 //   3 players   a 2 by 2 grid; the fourth cell holds the whole table and the places
 //   4 players   a 2 by 2 grid; the whole table small in the middle (each pane has its own place)
-import { ChaseRig } from "./view.js";
 import { TableMap, Places, MAP_ASPECT } from "./map.js";
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -21,13 +20,14 @@ export class Split {
    * @param {object} dom  {panes, mapbox, map, standings}: the page's elements
    * @param {object[]} cars  the race's cars (the room's word): the players among them get a pane each, in grid order
    * @param {object} say  {ORD, itemSvg, itemName, lapText, dot}: the page's words and pictures
-   * @param {{rigs?: boolean}} opts  rigs: false where there is no 3D (the flat table alone)
+   * @param {{rigs?: ((seat: number) => object) | null}} opts  rigs: makes a pane's chase camera (view.js's ChaseRig,
+   *   which this file does not import, so the flat table works where three.js did not load); null where there is no 3D
    */
-  constructor(dom, cars, say, { rigs = true } = {}) {
+  constructor(dom, cars, say, { rigs = null } = {}) {
     this.dom = dom; this.say = say;
     this.seats = cars.filter((c) => !c.house).map((c) => c.i);
     this.n = this.seats.length;
-    this.rigs = rigs ? this.seats.map((i) => new ChaseRig(i)) : [];
+    this.rigs = rigs ? this.seats.map((i) => rigs(i)) : [];
     this.rects = this.seats.map(() => ({ x: 0, y: 0, w: 1, h: 1 }));
     this.map = new TableMap(dom.map);
     this.places = new Places(dom.standings);

@@ -3,7 +3,7 @@
 // raced to the end by the phones themselves (each phone's page drives its own car with the house's driver, through
 // the same path as a thumb: ?derby-auto=1), and handed back to the room's Tonight board.
 //
-//   node games/tin-derby/test/e2e-room.mjs [--base=http://localhost:8791] [--only=short,solo,two,four,panes,trouble,stalls,noscreen,screens,look,lag,tvlag,tvperf]
+//   node games/tin-derby/test/e2e-room.mjs [--base=http://localhost:8791] [--only=short,solo,two,four,panes,trouble,stalls,noscreen,nolib,screens,look,lag,tvlag,tvperf]
 //     [--out=/tmp/claude-tin-derby-room/stills]   where the stills are saved (that folder by default)
 //
 // The races (`npm run test:tin-derby` is the gate's: short; `npm run test:tin-derby:full` is the rest but tvperf, the
@@ -24,6 +24,7 @@
 //             until it comes up), one whose connection stalls for 5 s without closing (the house's within about a
 //             second, then its own again), and a keyboard player who switches tabs holding an arrow
 //   noscreen  no big screen: a phone with no 3D, and one whose picture is lost, show the plain card and the house drives their cars
+//   nolib     no big screen: a phone whose 3D library (vendor/three.min.js) is blocked shows the same plain card, with no page error
 //   screens   a phone with no 3D drives by the big screen; the screen reloads (nothing lost), leaves for good (the house
 //             takes the car after 10 s, the phone says so), and another screen joins (the phone takes its car back)
 //   look      the big screen at 1920 x 1080 (its default view and the host's button), an upright phone, a small one
@@ -48,7 +49,7 @@ import { rules } from "../shared/rules.js";
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.find((a) => a.startsWith("--" + k + "=")) ?? "--" + k + "=" + d).split("=").slice(1).join("=");
 const base = opt("base", "http://localhost:8791");
-const only = new Set(opt("only", "solo,two,four,panes,trouble,stalls,noscreen,screens,look,lag,tvlag").split(","));
+const only = new Set(opt("only", "solo,two,four,panes,trouble,stalls,noscreen,nolib,screens,look,lag,tvlag").split(","));
 // Where the stills go: outside every folder the local build watches (lobby/test/predeploy-writes.test.js).
 const stills = opt("out", "/tmp/claude-tin-derby-room/stills");
 if (stills) mkdirSync(resolve(stills), { recursive: true });
@@ -1096,6 +1097,29 @@ try {
     } finally {
       await closeAll();
       await flat.close().catch(() => {});
+    }
+  }
+
+  // ---------------------------------------------------------------- the 3D library does not load: the same plain card, and no error
+  if (only.has("nolib")) {
+    console.log("---- nolib: two phones and no big screen; one cannot load vendor/three.min.js (blocked), so it shows the plain card and the page throws nothing");
+    try {
+      const ada = await open("Ada", { width: 844, height: 390 }, { hasTouch: true, isMobile: true });
+      await ada.goto(base + "/lobby/?start&look=flat&derby-auto=1&derby-short=1");
+      await ada.fill("input[name=nickname]", "Ada");
+      await ada.click("text=Start the party");
+      await ada.waitForSelector("svg.scene text");
+      const pin = await ada.evaluate(() => [...document.querySelectorAll("svg.scene text")].map((t) => t.textContent).find((t) => /^\d{4}$/.test(t)));
+      const nolib = await phone("NoLib", pin, "", { auto: false, before: (p) => p.route(/\/vendor\/three\.min\.js(\?.*)?$/, (route) => route.abort()) });
+      const code = await codeOf(pin);
+      await vote(code, [ada, nolib]);
+      const nf = await (await nolib.waitForSelector(FRAME, { timeout: 60000 })).contentFrame();
+      await nf.waitForFunction(() => window.__derby?.noPicture, null, { timeout: 60000 });
+      const said = await nf.evaluate(() => ({ text: document.getElementById("nopic").innerText.replace(/\s+/g, " ").trim(), sound: !!document.getElementById("bsound").offsetParent, canvas: !!document.getElementById("gl").offsetParent }));
+      check(said.text === "This phone can't show the race. The house is driving your car." && !said.sound && !said.canvas, `nolib: with the 3D library blocked, the phone shows the same plain card as with no 3D, with no dead button and no picture (${JSON.stringify(said)})`);
+      await shot(nolib, "no-3d-library", "the phone whose 3D library did not load (844 x 390): the plain card, the house drives its car");
+    } finally {
+      await closeAll();
     }
   }
 
