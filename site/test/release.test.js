@@ -223,10 +223,12 @@ describe("the games' versions", () => {
   });
 
   it("gives a game pinned from git the ref it is pinned at", () => {
-    const spec = pkg.devDependencies["cork-and-bell"];
-    expect(versions["cork-and-bell"].ref).toBe(spec.split("#")[1]);
-    // Tin Derby is a folder of this repository (a workspace package), so it has no ref.
-    expect(versions["tin-derby"].ref).toBeUndefined();
+    // Every hosted game is a folder of this repository today (a workspace package), so none has a ref.
+    for (const id of ["cork-and-bell", "tin-derby"]) expect(versions[id].ref, id).toBeUndefined();
+    // A game from its own repository would be pinned at a commit, and the record names it.
+    const ref = "32a420b8c1538a82e175f8f318389050c38ad387";
+    const pinned = { ...pkg, devDependencies: { ...pkg.devDependencies, "cork-and-bell": `github:n8watkins/cork-and-bell#${ref}` } };
+    expect(gameVersions([...GAMES, ...TURN_GAMES], pinned)["cork-and-bell"].ref).toBe(ref);
   });
 
   it("takes a game kept in games/ as a package by its own package.json", () => {

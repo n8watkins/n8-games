@@ -153,7 +153,8 @@ describe("a Table game that is a package of this repository (games/<id>)", () =>
   it("still copies a packaged game's public files from its package", () => {
     const entries = gameEntries(GAMES[0]);
     expect(entries.length).toBeGreaterThan(0);
-    for (const { from } of entries) expect(from).toContain(`${sep}node_modules${sep}cork-and-bell${sep}`);
+    // Cork & Bell is a workspace: its package is its own folder, games/cork-and-bell.
+    for (const { from } of entries) expect(from).toContain(`${sep}games${sep}cork-and-bell${sep}`);
   });
 
   it("has every Table game's view served from a file that exists", () => {

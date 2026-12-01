@@ -112,7 +112,7 @@ describe("the hub's public surface", () => {
 
 describe("the games' workspaces", () => {
   it("are found", () => {
-    expect(GAME_IDS).toEqual(["hot-potato", "paper-masks", "tin-derby", "who-am-i"]);
+    expect(GAME_IDS).toEqual(["cork-and-bell", "hot-potato", "paper-masks", "tin-derby", "who-am-i"]);
   });
 
   it("have no node_modules of their own (nor has the lobby's)", () => {
