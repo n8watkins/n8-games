@@ -5,7 +5,6 @@
 // moment of the touch; nothing comes to rest in a light it was not in), what a page draws in both
 // looks, and on the real Durable Object class that each reaches every page.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { game as coinFlip, manifest as coinFlipManifest } from "../games/coin-flip.js";
 import { LobbyCore } from "../server/lobby-core.js";
 import { BumpDraw } from "../public/bump-draw.js";
 import { bumpPose, startFright, startKnock } from "../public/look3d/pieces.js";
@@ -20,10 +19,10 @@ import { MOVED, TOUCH_GRACE_MS } from "../shared/moves.js";
 import { Pilot } from "../shared/pilot.js";
 import { STILT_MS } from "../shared/robot.js";
 import { HARDEN_MS, HOLD_MS } from "../shared/slime.js";
-import { boxFromManifest } from "../shared/vote.js";
-import { POSITION_SLACK, ROOM, lightAt, posAt, walkSpeed } from "../shared/world.js";
+import { ROOM, lightAt, posAt, walkSpeed } from "../shared/world.js";
 import { WALL } from "../wall.js";
 import { dropFakeRuntime, openRoom, settle, useFakeRuntime, walkTo } from "./fake-room.js";
+import { be, party, place } from "./party-core.js";
 import { turnGame } from "./turn-game.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -36,26 +35,6 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 const { createLobbyRoom } = await import("../server/lobby-room.js");
-
-const coinWall = () => ({ boxes: [boxFromManifest(coinFlipManifest, { test: true })], games: new Map([["coin-flip", coinFlip]]) });
-
-function party(names, wall = coinWall()) {
-  const core = new LobbyCore({ ...wall, seed: 7, code: "BCDFGH", now: 1000 });
-  for (const name of names) core.connect(core.join(name, 1000).token, 1000);
-  return core;
-}
-
-function place(core, seat, x, now, face = 1) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-  core.move(seat, { x, d: face, r: m.rev }, now);
-  core.move(seat, { x, d: 0, r: m.rev }, now);
-}
-
-function be(core, seat, character, now = 1000) {
-  core.members[seat].character = character;
-  core.members[seat].lookAt = now - LOOK_COOLDOWN_MS * 10;
-}
 
 const walk = (core, seat, x, d, now) => core.move(seat, { x, d, r: core.members[seat].rev }, now);
 const lights = (core) => [core.landingWall(), core.litPlaces()];

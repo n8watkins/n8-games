@@ -4,7 +4,6 @@
 // page, is refused to the sender only in the same style as a choice of piece, and costs a socket
 // its rate limit when spammed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { game as coinFlip, manifest as coinFlipManifest } from "../games/coin-flip.js";
 import { LobbyCore } from "../server/lobby-core.js";
 import { BumpDraw } from "../public/bump-draw.js";
 import { resumeKnock } from "../public/look3d/pieces.js";
@@ -12,9 +11,11 @@ import { COOLDOWN_SLACK_MS, IMMUNE_MS, IMPACT_MS, KNOCK_DISTANCE, STUN_MS, knock
 import { CHARACTERS, LOOK_COOLDOWN_MS, moveOf } from "../shared/characters.js";
 import { BOO_LATE_MS, FADE_COOLDOWN_MS, FADE_MS, SCARE, SCARE_MS, SPOOK, SPOOK_AGAIN_MS, SPOOK_DISTANCE, SPOOK_FAR, SPOOK_LANDING, SPOOK_MOST, SPOOK_MS, SPOOK_REACH, SPOOK_SLACK, fadeFraction, fadeLeft, frightPose, frightResumed, frightState, isFaded, mayFade, maySpook } from "../shared/ghost.js";
 import { MODE_COOLDOWN_MS } from "../shared/mode.js";
-import { COUNT_MS, boxFromManifest } from "../shared/vote.js";
+import { COUNT_MS } from "../shared/vote.js";
 import { POSITION_SLACK, ROOM, boxCentre, lightAt, lightHalf } from "../shared/world.js";
 import { dropFakeRuntime, openRoom, settle, useFakeRuntime, walkTo } from "./fake-room.js";
+// Each place here also lets the room look at once at where everyone stands.
+import { party, placeEvaluated as place } from "./party-core.js";
 import { turnGame } from "./turn-game.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -28,24 +29,7 @@ vi.mock("cloudflare:workers", () => ({
 
 const { createLobbyRoom } = await import("../server/lobby-room.js");
 
-const wall = () => ({ boxes: [boxFromManifest(coinFlipManifest, { test: true })], games: new Map([["coin-flip", coinFlip]]) });
-
-/** A room of seated, connected players at 1000 ms. */
-function party(...names) {
-  const core = new LobbyCore({ ...wall(), seed: 7, code: "BCDFGH", now: 1000 });
-  for (const name of names) core.connect(core.join(name, 1000).token, 1000);
-  return core;
-}
-
-/** Puts a seat's piece at x, standing, facing `face`, in steps the room believes. */
-function place(core, seat, x, now, face = 1) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-  core.move(seat, { x, d: face, r: m.rev }, now);
-  core.move(seat, { x, d: 0, r: m.rev }, now);
-  core.evaluate(now);
-}
-
+/** Makes a seat the ghost, its look just changed at `now`. */
 function ghost(core, seat, now = 1000) {
   core.members[seat].character = "ghost";
   core.members[seat].lookAt = now;
@@ -193,7 +177,7 @@ describe("the ghost's rules, as numbers", () => {
 
 describe("the room's judgement", () => {
   it("fades a ghost for 2.5 s, refuses it again until 8 s after it began, and tells a page arriving in the middle", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0);
     expect(core.fade(0, 2000)).toEqual({ ok: true, relay: { t: "fade", s: 0, for: FADE_MS } });
     expect(core.view(2500).members[0]).toMatchObject({ faded: FADE_MS - 500, fadeCool: FADE_COOLDOWN_MS - 500 });
@@ -206,7 +190,7 @@ describe("the room's judgement", () => {
   });
 
   it("takes a faded ghost's vote away: the light does not count it, and the count waits for it to turn solid", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0);
     const mid = boxCentre(0, 1);
     place(core, 0, mid - 40, 2000);
@@ -225,7 +209,7 @@ describe("the room's judgement", () => {
   });
 
   it("never fades during a count, a coin toss, a game starting, the settings or at the Table", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0);
     core.count = { endsAt: 99_999 };
     expect(core.fade(0, 2000)).toMatchObject({ ok: false, why: "Not during the count." });
@@ -247,7 +231,7 @@ describe("the room's judgement", () => {
   });
 
   it("does not let a ghost kick", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0);
     place(core, 0, 400, 2000);
     place(core, 1, 460, 2000);
@@ -256,7 +240,7 @@ describe("the room's judgement", () => {
   });
 
   it("scares a pawn that kicks a faded ghost: the kick passes through, and the pawn runs a kick's distance the other way", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 1);
     place(core, 0, 600, 2000, 1);
     place(core, 1, 660, 2000);
@@ -276,7 +260,7 @@ describe("the room's judgement", () => {
   });
 
   it("spooks a piece a faded ghost drifts through, the way it was going, once a fade and not again for a while", () => {
-    const core = party("Ann", "Bo", "Cy");
+    const core = party(["Ann", "Bo", "Cy"]);
     ghost(core, 0);
     const mid = boxCentre(0, 1);
     place(core, 1, mid, 2000);
@@ -306,7 +290,7 @@ describe("the room's judgement", () => {
   });
 
   it("never lets a ghost spook another ghost, and never during a game", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0);
     ghost(core, 1);
     place(core, 0, 400, 2000);
@@ -319,7 +303,7 @@ describe("the room's judgement", () => {
   });
 
   it("makes a ghost that changes character mid-fade solid at once", () => {
-    const core = party("Ann");
+    const core = party(["Ann"]);
     ghost(core, 0, -10_000);
     core.fade(0, 2000);
     expect(core.faded(core.members[0], 2100)).toBe(true);
@@ -332,7 +316,7 @@ describe("the room's judgement", () => {
   });
 
   it("does not boo at the Table, and a switch of waiting room ends a fade", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 1, -10_000);
     place(core, 0, 600, 2000);
     place(core, 1, 620, 2000);
@@ -350,7 +334,7 @@ describe("the room's judgement", () => {
   });
 
   it("says which refused boos and fades no real page sends (they cost the socket), and which are honest ones a moment late", () => {
-    const core = party("Ann", "Bo", "Cy");
+    const core = party(["Ann", "Bo", "Cy"]);
     ghost(core, 0, -10_000);
     place(core, 0, 600, 2000);
     place(core, 1, 620, 2000);
@@ -385,7 +369,7 @@ describe("the room's judgement", () => {
   });
 
   it("says which refused fades no real page asks for: far too soon, or not a ghost", () => {
-    const core = party("Ann", "Bo");
+    const core = party(["Ann", "Bo"]);
     ghost(core, 0, -10_000);
     expect(core.fade(0, 2000).ok).toBe(true);
     // Far too soon costs; a moment too soon (the clocks) does not.
@@ -403,7 +387,7 @@ describe("the room's judgement", () => {
   });
 
   it("tells a page that arrives in the middle that a piece was scared or spooked, not knocked, and which pieces cannot be spooked yet", () => {
-    const core = party("Ann", "Bo", "Cy");
+    const core = party(["Ann", "Bo", "Cy"]);
     ghost(core, 1);
     place(core, 0, 600, 2000, 1);
     place(core, 1, 660, 2000);

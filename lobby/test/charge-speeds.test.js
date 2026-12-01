@@ -5,7 +5,6 @@
 // a hand-written client cannot cheat any of it. And the leftovers from #69's last review: a held
 // touch is judged as it was, a stale stop settles its touches, a refused touch is looked at again.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { game as coinFlip, manifest as coinFlipManifest } from "../games/coin-flip.js";
 import { LobbyCore } from "../server/lobby-core.js";
 import { BumpDraw } from "../public/bump-draw.js";
 import { bumpPose, startFright, startKnock } from "../public/look3d/pieces.js";
@@ -14,7 +13,6 @@ import {
   BUMP_COOLDOWN_MS, BUMP_REACH, CHARGE_DASH, CHARGE_DASH_MIN, CHARGE_DOWN_MS, CHARGE_FULL_MS, CHARGE_HOLD_MS, CHARGE_MIN_MS, COOLDOWN_SLACK_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, KNOCK_DISTANCE, STUN_MS, WINDUP_MS,
   attackPose, chargeBounce, chargeDash, chargePose, chargePower, chargeThrow, knockLanding, knockPose, knockState,
 } from "../shared/bump.js";
-import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { ROOMS } from "../shared/rooms.js";
 import { WALL } from "../wall.js";
 import { BIG_SCARE_MS, FADE_MS, SCARE_MS, SPOOK_REACH } from "../shared/ghost.js";
@@ -22,11 +20,11 @@ import { MOVED, TOUCH_GRACE_MS, slideLanding } from "../shared/moves.js";
 import { Pilot } from "../shared/pilot.js";
 import { HOOK_AIM_MS, HOOK_HOLD, HOOK_LATE_MS, PULL_MS } from "../shared/robot.js";
 import { SHOVE_AHEAD, SHOVE_REACH, SHOVE_STEP } from "../shared/slime.js";
-import { boxFromManifest } from "../shared/vote.js";
 import {
-  FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, POSITION_SLACK, ROOM, SPEED_SHARE, WALK_SPEED, jumpHeight, jumpTopOf, posAt, velAt, walkChanges, walkSpeed,
+  FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, ROOM, SPEED_SHARE, WALK_SPEED, jumpHeight, jumpTopOf, posAt, velAt, walkChanges, walkSpeed,
 } from "../shared/world.js";
 import { dropFakeRuntime, openRoom, settle, useFakeRuntime, walkTo } from "./fake-room.js";
+import { be, coinWall, party, place } from "./party-core.js";
 import { turnGame } from "./turn-game.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -39,28 +37,6 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 const { createLobbyRoom } = await import("../server/lobby-room.js");
-
-const coinWall = () => ({ boxes: [boxFromManifest(coinFlipManifest, { test: true })], games: new Map([["coin-flip", coinFlip]]) });
-
-/** A room of seated, connected players at 1000 ms, on `wall` (one box by default). */
-function party(names, wall = coinWall()) {
-  const core = new LobbyCore({ ...wall, seed: 7, code: "BCDFGH", now: 1000 });
-  for (const name of names) core.connect(core.join(name, 1000).token, 1000);
-  return core;
-}
-
-/** Puts a seat's piece at x, standing, facing `face`, in steps the room believes. */
-function place(core, seat, x, now, face = 1) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-  core.move(seat, { x, d: face, r: m.rev }, now);
-  core.move(seat, { x, d: 0, r: m.rev }, now);
-}
-
-function be(core, seat, character, now = 1000) {
-  core.members[seat].character = character;
-  core.members[seat].lookAt = now - LOOK_COOLDOWN_MS * 10;
-}
 
 const walk = (core, seat, x, d, now, v) => core.move(seat, { x, d, r: core.members[seat].rev, ...(v === undefined ? {} : { v }) }, now);
 

@@ -2,29 +2,14 @@
 // inside the page's send gap still reaches the room, with the real Pilot (lobby/shared/pilot.js)
 // talking to the room's core (lobby/server/lobby-core.js).
 import { describe, expect, it } from "vitest";
-import { LobbyCore } from "../server/lobby-core.js";
-import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { facingOf, keepFacing } from "../public/move-state.js";
 import { Pilot } from "../shared/pilot.js";
-import { POSITION_SLACK } from "../shared/world.js";
 import { WALL } from "../wall.js";
+// Here a piece is only walked to its place, in steps the room believes, without a last stop and turn.
+import { be, party as partyOn, walkNear as place } from "./party-core.js";
 
 /** Pat (seat 0) and Sam (seat 1), seated and connected at 1000 ms. */
-function party() {
-  const core = new LobbyCore({ ...WALL, seed: 7, code: "BCDFGH", now: 1000 });
-  for (const n of ["Pat", "Sam"]) core.connect(core.join(n, 1000).token, 1000);
-  return core;
-}
-
-/** Puts a seat's piece at x, standing, in steps the room believes. */
-function place(core, seat, x, now) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-}
-
-function be(core, seat, character) {
-  Object.assign(core.members[seat], { character, lookAt: 1000 - LOOK_COOLDOWN_MS * 10 });
-}
+const party = () => partyOn(["Pat", "Sam"], WALL);
 
 /** Seat 0's page: the real Pilot, its messages handed to the room on the test's clock. */
 function page(core) {

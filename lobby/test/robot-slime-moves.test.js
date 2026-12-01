@@ -19,13 +19,15 @@ import {
 } from "../shared/robot.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS, HOLD_MS, SHOVE_AGAIN_MS, SHOVE_MS, SHOVE_REACH, SHOVE_STEP, SLIME_COOLDOWN_MS, shovePose, slimeLook } from "../shared/slime.js";
 import { COUNT_MS, boxFromManifest } from "../shared/vote.js";
-import { POSITION_SLACK, ROOM, boxCentre, lightAt, lightHalf, posAt, walkSpeed } from "../shared/world.js";
+import { ROOM, boxCentre, lightAt, lightHalf, posAt, walkSpeed } from "../shared/world.js";
 
 /** How fast a slime and a ghost walk (shared/world.js, walkSpeed: 80% and 95% of WALK_SPEED), units a second. */
 const SLIME_SPEED = walkSpeed("slime");
 const GHOST_SPEED = walkSpeed("ghost");
 import { TEST_WALL, WALL } from "../wall.js";
 import { dropFakeRuntime, fakeCtx, fakeEnv, openRoom, settle, useFakeRuntime, walkTo } from "./fake-room.js";
+// Each place here also lets the room look at once at where everyone stands.
+import { be, party, placeEvaluated as place } from "./party-core.js";
 import { turnGame } from "./turn-game.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -38,29 +40,6 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 const { createLobbyRoom } = await import("../server/lobby-room.js");
-
-const coinWall = () => ({ boxes: [boxFromManifest(coinFlipManifest, { test: true })], games: new Map([["coin-flip", coinFlip]]) });
-
-/** A room of seated, connected players at 1000 ms, on `wall` (one box by default). */
-function party(names, wall = coinWall()) {
-  const core = new LobbyCore({ ...wall, seed: 7, code: "BCDFGH", now: 1000 });
-  for (const name of names) core.connect(core.join(name, 1000).token, 1000);
-  return core;
-}
-
-/** Puts a seat's piece at x, standing, facing `face`, in steps the room believes. */
-function place(core, seat, x, now, face = 1) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-  core.move(seat, { x, d: face, r: m.rev }, now);
-  core.move(seat, { x, d: 0, r: m.rev }, now);
-  core.evaluate(now);
-}
-
-function be(core, seat, character, now = 1000) {
-  core.members[seat].character = character;
-  core.members[seat].lookAt = now - LOOK_COOLDOWN_MS * 10;
-}
 
 /** Wakes the room at each moment from `from` to `to`, as its alarm would, and gathers what the hooks did. */
 function run(core, from, to) {
