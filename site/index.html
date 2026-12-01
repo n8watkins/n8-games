@@ -41,17 +41,21 @@
          goes to /start/, which makes the party and then asks where it plays: the Floor or the
          Table (site/start/). -->
 
-    <!-- The GitHub mark and the "How it's made" wrench, drawn once and used on every card. -->
+    <!-- The GitHub mark, the "How it's made" wrench and the phone and computer of each card's top
+         row, drawn once and used on every card. -->
     <svg class="sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M10.5 18h3" /></g></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12h13M13 6l6 6-6 6" /></symbol>
+      <symbol id="computer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="20" height="13.5" rx="2.5" /><path d="M8 21h8M12 17v4" /></g></symbol>
       <symbol id="tool" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></symbol>
       <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></symbol>
     </svg>
 
-    <!-- The ground: a gradient that shifts from deep blue toward plum, then teal, as the page goes
-         down (the tints fade in by section, home.js), three soft glows wandering, the dots
-         drifting, a few bubbles. -->
+    <!-- The ground: a gradient that deepens from blue toward plum, one way, as the page goes down
+         (the tint fades in a little more with each section, home.js), three soft glows wandering,
+         the dots drifting, a few bubbles. -->
     <div class="sky" aria-hidden="true">
-      <i class="tint tint-plum"></i><i class="tint tint-teal"></i>
+      <i class="tint tint-plum"></i>
       <i class="glow glow-a"></i><i class="glow glow-b"></i><i class="glow glow-c"></i>
       <i class="dots"></i>
       <i class="bub b1"></i>
@@ -108,9 +112,11 @@
         </figure>
       </section>
 
-      <!-- The games that play alone, right now. Cork & Bell and Tin Derby are party games on the
-           Floor with a solo mode, so they also start a party; Hot Potato is one phone passed
-           round, neither Floor nor Table, so it has no party. -->
+      <!-- The games that play alone, right now. Cork & Bell and Tin Derby are party games with a
+           solo mode, so they also start a party; Hot Potato is one device passed round, so it has
+           no party. Each card's top row says what it plays on and for how many: the devices are
+           each game's manifest (`devices`; Hot Potato's README: "One phone or one desktop
+           browser"), the players the room's (site/test/home.test.js checks both). -->
       <section class="solo" data-zone="1" aria-labelledby="soloTitle">
         <h2 id="soloTitle" class="sticker" data-reveal="stamp">Games to play solo</h2>
         <p class="pick-line" data-reveal>Play one right now, on your own. Or bring friends, each on their own phone.</p>
@@ -118,11 +124,9 @@
           <li class="game" data-game="cork-and-bell" data-perch="fl-cork.svg" data-reveal>
             <div class="demo"><video src="/clips/cork-and-bell.mp4" poster="/clips/cork-and-bell.webp" muted loop playsinline preload="none" aria-label="Cork &amp; Bell: a fairground shooting gallery with teapots, stars and numbered targets."></video></div>
             <div class="game-text">
-              <span class="chip chip-floor">On the Floor</span>
+              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></div>
               <h3>Cork &amp; Bell</h3>
               <p>A 1930s fairground shooting gallery. Pop the targets, ring the bell.</p>
-              <span class="meta">1 to 4 players</span>
-              <p class="floor-line">With friends, on the Floor: walk a little piece round a room, play live, and stand in a game's light to vote for the next one.</p>
               <div class="game-foot">
                 <div class="game-btns">
                   <a class="btn btn-play btn-small" href="/cork-and-bell/">Play solo</a>
@@ -138,11 +142,9 @@
           <li class="game" data-game="tin-derby" data-perch="fl-key.webp" data-reveal>
             <div class="demo"><video src="/clips/tin-derby.mp4" poster="/clips/tin-derby.webp" muted loop playsinline preload="none" aria-label="Tin Derby: a red wind-up tin car with a big key races a teal one across a checked tablecloth."></video></div>
             <div class="game-text">
-              <span class="chip chip-floor">On the Floor</span>
+              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></div>
               <h3>Tin Derby</h3>
               <p>Wind-up tin cars race laps round a breakfast table. Alone, you race the house cars.</p>
-              <span class="meta">1 to 4 players</span>
-              <p class="floor-line">With friends, on the Floor: walk a little piece round a room, play live, and stand in a game's light to vote for the next one.</p>
               <div class="game-foot">
                 <div class="game-btns">
                   <a class="btn btn-play btn-small" href="/tin-derby/">Play solo</a>
@@ -158,11 +160,10 @@
           <li class="game game-potato" data-game="hot-potato" data-perch="fl-potato.svg" data-reveal>
             <div class="demo"><video src="/clips/hot-potato.mp4" poster="/clips/hot-potato.webp" muted loop playsinline preload="none" aria-label="Hot Potato: a deadpan cartoon potato strapped into a lab machine."></video></div>
             <div class="game-text">
-              <span class="chip">One phone</span>
+              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 8 players</span><span class="chip">One device</span></div>
               <h3>Hot Potato</h3>
               <p>Say a word out loud and pass the phone on, before the potato bursts. Alone, you play for your best score.</p>
-              <span class="meta">1 to 8 players</span>
-              <p class="friends">With friends: pass the one phone round. No party needed.</p>
+              <p class="friends">With friends: pass the one device round. No party needed.</p>
               <div class="game-foot">
                 <div class="game-btns">
                   <a class="btn btn-play btn-small" href="/one-device/hot-potato/?players=1">Play solo</a>
@@ -182,18 +183,18 @@
         <!-- The heading, its line and the way to a party, on one level (one column on a phone). -->
         <div class="friends-head">
           <div class="friends-say">
-            <h2 id="friendsTitle" class="sticker sticker-alt" data-reveal="stamp">With friends</h2>
+            <h2 id="friendsTitle" class="sticker" data-reveal="stamp">With friends</h2>
             <p class="pick-line" data-reveal>These need a party. Start one, pick the Table, and everyone plays on their own phone.</p>
           </div>
-          <a class="btn btn-go btn-start friends-start" href="/start/" data-reveal>Start a party</a>
+          <a class="btn btn-go btn-start friends-start" href="/start/" data-reveal>Start a party<svg class="go-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow" /></svg></a>
         </div>
         <ul class="friend-list">
           <li class="friend-game" data-game="who-am-i" data-perch="fl-card.webp" data-reveal>
             <div class="thumb"><img src="/clips/who-am-i.webp" alt="Who Am I?: two phones at the Table, each with a secret name to guess." width="740" height="730" loading="lazy" /></div>
             <div class="friend-text">
+              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg></span><span class="meta">2 players</span></div>
               <h3>Who Am I?</h3>
               <p>You each have a secret name. Ask questions to guess yours.</p>
-              <span class="meta">At the Table · 2 players, a phone each</span>
               <div class="game-links">
                 <a class="how" href="https://n8builds.dev/builds/n8games/who-am-i" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a>
                 <a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/who-am-i" target="_blank" rel="noopener" aria-label="Who Am I?'s code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
@@ -203,9 +204,9 @@
           <li class="friend-game" data-game="paper-masks" data-perch="fl-mask-fox.webp" data-reveal>
             <div class="thumb"><img src="/clips/paper-masks.webp" alt="Paper Masks: a masked card at the Table." width="432" height="828" loading="lazy" /></div>
             <div class="friend-text">
+              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">3 to 8 players</span></div>
               <h3>Paper Masks</h3>
               <p>Everyone answers in secret. Guess who wrote what.</p>
-              <span class="meta">At the Table · 3 to 8 players, a phone each</span>
               <div class="game-links">
                 <a class="how" href="https://n8builds.dev/builds/n8games/paper-masks" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a>
                 <a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/paper-masks" target="_blank" rel="noopener" aria-label="Paper Masks' code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
@@ -216,7 +217,7 @@
       </section>
 
       <section class="credits" data-zone="3" aria-labelledby="creditsTitle">
-        <h2 id="creditsTitle" class="sticker sticker-alt" data-reveal="stamp">Credits</h2>
+        <h2 id="creditsTitle" class="sticker" data-reveal="stamp">Credits</h2>
         <div class="credit-cards">
           <div class="credit" data-reveal>
             <h3>
@@ -238,14 +239,25 @@
           </div>
           <div class="credit" data-reveal>
             <h3>Open source</h3>
-            <p>Every game here is open source, MIT licensed, all in one repository. Each one's build story and its code:</p>
-            <!-- One row a game: its name, its build page, its code. The last row is the whole thing. -->
+            <p>All of n8games is open source, MIT licensed, in one repository: the rooms, the party kit that runs them, and every game.</p>
+            <!-- One row a part: its name, its build page where it has one, its code. The rooms and
+                 the kit first, then the games, then the whole thing. -->
+            <p class="source-h">How it runs</p>
+            <ul class="source-list">
+              <li><span class="source-name">The Floor<small>The party room you walk round</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/lobby" target="_blank" rel="noopener" aria-label="The Floor's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+              <li><span class="source-name">The Table<small>The room for turn-based games</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/party" target="_blank" rel="noopener" aria-label="The Table's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+              <li><span class="source-name">The party kit<small>Codes, seats and the server</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/party-kit" target="_blank" rel="noopener" aria-label="The party kit's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+              <li><span class="source-name">This site<small>The front page and Start a party</small></span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/site" target="_blank" rel="noopener" aria-label="This site's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+            </ul>
+            <p class="source-h">The games</p>
             <ul class="source-list">
               <li><span>Cork &amp; Bell</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/cork-and-bell" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/cork-and-bell" target="_blank" rel="noopener" aria-label="Cork &amp; Bell's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Tin Derby</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/tin-derby" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/tin-derby" target="_blank" rel="noopener" aria-label="Tin Derby's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Hot Potato</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/hot-potato" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/hot-potato" target="_blank" rel="noopener" aria-label="Hot Potato's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Who Am I?</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/who-am-i" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/who-am-i" target="_blank" rel="noopener" aria-label="Who Am I?'s code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span>Paper Masks</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/paper-masks" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games/tree/main/games/paper-masks" target="_blank" rel="noopener" aria-label="Paper Masks' code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+            </ul>
+            <ul class="source-list source-whole">
               <li class="source-all"><span>All of n8games</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How n8games is made</span></a><a class="gh" href="https://github.com/n8watkins/n8-party-games" target="_blank" rel="noopener" aria-label="n8-party-games, the code for all of it, on GitHub" title="n8-party-games on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
             </ul>
           </div>

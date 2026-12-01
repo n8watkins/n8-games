@@ -234,22 +234,25 @@ a {
   }
 }
 
-/* ---------- Stickers, chips, buttons ---------- */
+/* ---------- Stickers, chips, buttons ----------
+   Every section's heading is one sticker, in the red of the n8games plate, so the page reads as
+   one thing from the name down; yellow is kept for the way into a party (Start a party). */
 .sticker {
   display: inline-block;
   margin: 8px 0 22px;
   padding: 0.12em 0.45em 0;
   border-radius: 20px;
-  background: var(--sticker);
-  color: var(--on-sticker);
+  background: var(--title-plate);
+  color: var(--on-title-plate);
   border: 3px solid var(--ink);
   box-shadow: 0 6px 0 var(--ink);
   font: 800 clamp(30px, 8vw, 44px) / 1.08 var(--display);
   rotate: -2deg;
 }
-.sticker-alt {
-  background: var(--apricot);
-  rotate: 2deg;
+/* The start page keeps its yellow "Where to play?" for now: this change is the front page's. */
+.where .sticker {
+  background: var(--sticker);
+  color: var(--on-sticker);
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .sticker {
@@ -484,8 +487,9 @@ a {
   position: absolute;
   display: block;
 }
-/* The tints: plum, then teal, fading in as the page goes down (home.js sets data-zone on the
-   root from the section most in view: 0 the hero, 1 solo, 2 with friends, 3 credits). */
+/* The tint: plum, a little more with each section as the page goes down, one way only, so the
+   page deepens from the hero's blue to the credits' plum (home.js sets data-zone on the root
+   from the section most in view: 0 the hero, 1 solo, 2 with friends, 3 credits). */
 .tint {
   inset: 0;
   opacity: 0;
@@ -494,20 +498,14 @@ a {
 .tint-plum {
   background: linear-gradient(172deg, #120f38 0%, #22104a 55%, #34124e 100%);
 }
-.tint-teal {
-  background: linear-gradient(172deg, #0b1838 0%, #0a2a42 55%, #0c3a46 100%);
-}
 [data-zone="1"] .tint-plum {
-  opacity: 0.7;
+  opacity: 0.3;
 }
-[data-zone="2"] .tint-teal {
-  opacity: 0.75;
-}
-[data-zone="3"] .tint-plum {
+[data-zone="2"] .tint-plum {
   opacity: 0.55;
 }
-[data-zone="3"] .tint-teal {
-  opacity: 0.45;
+[data-zone="3"] .tint-plum {
+  opacity: 0.8;
 }
 .glow {
   width: 90vmax;
@@ -744,8 +742,7 @@ a {
     box-shadow: 0 0 0 7px rgba(255, 90, 74, 0);
   }
 }
-.chip-live,
-.chip-floor {
+.chip-live {
   background: var(--chip);
   color: var(--ink);
 }
@@ -1050,9 +1047,29 @@ a {
   }
 }
 
+/* ---------- The seams between sections ----------
+   Under the hero, and before each section after it, a seam: a line across the page with three
+   dots in its middle, the hero's "or" line in a quieter voice, so each section is a step down the
+   page. */
+.solo::before,
+.friends-only::before,
+.credits::before {
+  content: "";
+  display: block;
+  height: 12px;
+  margin-bottom: 44px;
+  --dot: radial-gradient(circle, var(--sticker) 0 4px, transparent 4.5px);
+  background:
+    var(--dot) calc(50% - 22px) center / 12px 12px no-repeat,
+    var(--dot) center / 12px 12px no-repeat,
+    var(--dot) calc(50% + 22px) center / 12px 12px no-repeat,
+    linear-gradient(var(--line), var(--line)) left center / calc(50% - 46px) 3px no-repeat,
+    linear-gradient(var(--line), var(--line)) right center / calc(50% - 46px) 3px no-repeat;
+}
+
 /* ---------- Games to play solo ---------- */
 .solo {
-  margin-top: 48px;
+  margin-top: 44px;
 }
 /* Room above the cards for each card's prop, which perches on the corner of its picture. */
 .solo .pick-line,
@@ -1072,11 +1089,35 @@ a {
 .solo-games .game-text {
   padding: 14px 16px 14px;
 }
-.solo-games .chip {
-  margin-bottom: 2px;
+/* Each card's top row: what it plays on (a phone, a computer, or both) and how many play. */
+.fit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  align-self: stretch;
+  margin-bottom: 4px;
 }
-.game .friends,
-.game .floor-line {
+.devices {
+  display: inline-flex;
+  gap: 4px;
+}
+.dev {
+  box-sizing: content-box;
+  width: 18px;
+  height: 18px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(255, 243, 224, 0.12);
+  color: var(--title-accent);
+}
+.fit .meta {
+  font-size: 14px;
+}
+.fit .chip {
+  margin-left: auto;
+}
+.game .friends {
   margin-top: 4px;
   color: var(--ink);
   font-weight: 700;
@@ -1280,9 +1321,29 @@ a {
 .friends-only .friends-say .pick-line {
   margin-bottom: 0;
 }
+/* Start a party, beside the heading: the one yellow thing in the section, with an arrow, so it
+   reads as the way on and not as another label. */
 .friends-start {
   align-self: center;
+  gap: 10px;
   margin-top: 0;
+}
+.go-arrow {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -3px;
+  transition: translate 0.3s var(--spring);
+}
+@media (hover: hover) and (pointer: fine) {
+  .friends-start:hover .go-arrow {
+    translate: 4px 0;
+  }
+}
+@media (max-width: 639px) {
+  .friends-start {
+    justify-self: stretch;
+  }
 }
 @media (min-width: 640px) {
   .friends-head {
@@ -1419,7 +1480,7 @@ a {
   gap: 0 14px;
   padding: 2px 0;
   border-bottom: 1px solid var(--line);
-  color: var(--ink-soft);
+  color: var(--ink);
   font-size: 15.5px;
 }
 .source-list li:last-child {
@@ -1428,6 +1489,32 @@ a {
 .source-list .source-all {
   color: var(--ink);
   font-weight: 800;
+}
+/* The rooms and the kit say in a few words what each is. */
+.source-name {
+  display: flex;
+  flex-direction: column;
+  padding-block: 4px;
+  color: var(--ink);
+}
+.source-name small {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.credit .source-h {
+  margin-top: 16px;
+  color: var(--title-accent);
+  font: 800 12px/1.3 var(--text);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.credit .source-h + .source-list {
+  margin-top: 4px;
+}
+.source-whole {
+  margin-top: 8px;
+  border-top: 2px solid var(--line);
 }
 @media (min-width: 760px) {
   .credit-cards {
