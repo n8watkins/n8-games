@@ -49,7 +49,7 @@ An upright phone still plays, with its own framing and a hint to turn it.
 | `?view=wide`, `mech`, `far`, `front`, `gun`, `board` | Other cameras (`board` looks at the high scores). |
 | `?state=end&score=5120` | The end card with that score, as a practice card. |
 | `?view=four` | Four stalls side by side with a bot in each: the battle as a shared screen shows it, with no room needed. |
-| `?join=4821` | The lobby with a PIN filled in (this is what the QR code opens). |
+| `?join=4821` | The lobby with a PIN filled in (this is what the QR code opens). On a site with a party room, that party's join instead. |
 | `?quality=low` or `high` | Lens and shadow quality (phones start on low). |
 | `?grid=row` | With four stalls on a shared screen: one row of four upright stalls instead of two rows of two. |
 
@@ -70,9 +70,22 @@ So the board proves the run follows the game's rules: the lever, the tray, the c
 It does not prove a person played it.
 A script can play the game's own code, on any seed it likes, as well as a page can.
 
-Sound is off until you turn it on: **Sound is off** on the start board, the **Sound: off** switch at the top right during a round, or the M key.
+Sound is off until you turn it on: **Sound is off** on the start board, the M key, or the **Sound** button at the top right, which opens a panel with an on and off switch and the volume.
+The device remembers both (`game/sound-prefs.js`, in the browser's storage); sound left on starts again at the first touch or key, since a browser plays nothing before one.
 
 A battle: press **Battle with friends**, then **Make a room** (you play on this device) or **Use this screen as the shared screen** (a laptop or television shows every stall; players join on their phones with the PIN or the QR code).
+
+### On a site with a party room
+
+The party site ([n8watkins/n8-party-games](https://github.com/n8watkins/n8-party-games)) hosts this same page at the same address, and says in its `/api/party/config` where its party is (`party: {home, start, join}`).
+There the page plays with friends through the party instead of rooms of its own (`game/site.js`):
+
+- the start board, the button beside a round and the end card read **Play with friends**, and ask first (**Leave Cork & Bell to start a party?**), since the page and any round on it are left behind; yes starts a party, where Cork & Bell hangs on the wall to vote for, and a link joins one with a code;
+- `?join=<code>` on the game's address goes to the party's join;
+- **Leave**, before the title, goes back to the site's front page, and asks first in the middle of a round.
+
+Here, on the game's own site, the config names no party, so none of that shows: the game keeps its own battle rooms, host or join with a PIN.
+Its test runs (`?auto=1` with `host`, `join` or `screen`) make the game's own rooms on either site.
 
 ## The rules of the medium
 
@@ -130,6 +143,8 @@ Decided before any code, and kept everywhere.
 | `game/view/` | The picture: the lens (`render.js`), the stall (`stall.js`), hand-painted textures (`paint.js`). |
 | `game/scores.js` | The high scores: the server's board, this device's own best, and what the chalk board shows. |
 | `game/audio.js` | Every sound, made in WebAudio. Silent until you enable it. |
+| `game/sound-prefs.js` | The sound as this device last left it: on or off, and the volume. |
+| `game/site.js` | The site's party room, from its config: where Leave and Play with friends go on a site that has one. |
 | `game/baked/` | The Cycles bake: `set.glb`, albedo, two light maps, and the environment the moving things reflect. |
 | `game/vendor/` | three.js r186, local. |
 | `tools/blender/build_set.py` | Builds the static set by script and bakes it (`tools/blender/run.sh build_set.py 4096 64`). |

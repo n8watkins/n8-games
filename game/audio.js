@@ -1,8 +1,18 @@
 // Every sound is made here, in code. Nothing plays until the player enables sound.
+import { gainFor } from "./sound-prefs.js";
+
 export class Sound {
   constructor() {
     this.ctx = null;
     this.on = false;
+    /** 0 to 1, the player's volume (sound-prefs.js); the master gain follows it. */
+    this.volume = 1;
+  }
+
+  /** Sets the volume, 0 to 1, at once if sound is already running. */
+  setVolume(volume) {
+    this.volume = volume;
+    if (this.master) this.master.gain.setTargetAtTime(gainFor(volume), this.ctx.currentTime, 0.02);
   }
 
   /** Must be called from a click. */
@@ -15,7 +25,7 @@ export class Sound {
       this.out.threshold.value = -14;
       this.out.ratio.value = 5;
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.9;
+      this.master.gain.value = gainFor(this.volume);
       this.out.connect(this.master).connect(this.ctx.destination);
       // A short wooden room: a few fast echoes off the back board and the canvas.
       this.room = this.ctx.createGain();

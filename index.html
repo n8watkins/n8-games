@@ -17,22 +17,45 @@
 
     <div id="hud">
       <header id="title">
-        <h1>Cork &amp; Bell</h1>
+        <div class="title-row">
+          <!-- On a site with a party room (game/site.js): back to its front page. -->
+          <a id="leave" href="/" hidden title="Back to the party games">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>Leave</span>
+          </a>
+          <h1>Cork &amp; Bell</h1>
+        </div>
         <p id="hint">Point at a target and click to fire.</p>
         <!-- The round's two challenges, ticked off as they are done. -->
         <ul id="tasks" hidden aria-label="Challenges"></ul>
       </header>
 
-      <!-- While a round is on: the sound switch and the way to a battle, top right. -->
+      <!-- Top right: the sound (on or off, and how loud) and, while a round is on, the way to a battle. -->
       <div id="controls" hidden>
-        <button id="sound" class="sound" type="button" aria-pressed="false">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor" />
-            <path class="waves" d="M15.5 8.6a5 5 0 0 1 0 6.8M18.2 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            <path class="mute" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
-          <span>Sound: off</span>
-        </button>
+        <div id="sound-box">
+          <button id="sound" class="sound" type="button" aria-pressed="false" aria-expanded="false" aria-controls="sound-panel">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor" />
+              <path class="waves" d="M15.5 8.6a5 5 0 0 1 0 6.8M18.2 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              <path class="mute" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span>Sound: off</span>
+            <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <!-- The sound panel: on or off, and the volume. Both are kept on this device (game/sound-prefs.js). -->
+          <div id="sound-panel" role="group" aria-label="Sound" hidden>
+            <button id="sound-switch" type="button" role="switch" aria-checked="false">
+              <span class="label">Sound</span>
+              <span class="track" aria-hidden="true"><i></i></span>
+              <span class="state">Off</span>
+            </button>
+            <label class="volume">
+              <span class="label">Volume</span>
+              <input id="volume" type="range" min="0" max="100" step="5" value="100" aria-valuetext="100%" />
+              <output id="volume-say" for="volume">100%</output>
+            </label>
+          </div>
+        </div>
         <button id="battle-top" type="button">Battle with friends</button>
       </div>
 
@@ -51,7 +74,7 @@
           </button>
           <button id="battle" type="button">
             <b>Battle with friends</b>
-            <small>2 to 4 players. Host, or join with a PIN.</small>
+            <small id="battle-say">2 to 4 players. Host, or join with a PIN.</small>
           </button>
           <button id="start-sound" class="sound" type="button" aria-pressed="false">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -103,6 +126,20 @@
           <button id="card-battle" type="button" class="quiet">Battle with friends</button>
         </div>
       </section>
+
+      <!-- A question before leaving the stall: to start a party, or in the middle of a round. -->
+      <div id="confirm" hidden>
+        <div class="veil"></div>
+        <section role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+          <h2 id="confirm-title"></h2>
+          <p id="confirm-text"></p>
+          <div class="card-actions">
+            <button id="confirm-yes" type="button"></button>
+            <button id="confirm-no" type="button" class="quiet"></button>
+          </div>
+          <p id="confirm-extra" hidden><a id="confirm-link" href="/"></a></p>
+        </section>
+      </div>
     </div>
 
     <div id="loading">Lighting the lamps</div>

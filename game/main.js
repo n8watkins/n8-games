@@ -28,6 +28,8 @@ import { Sound, buzz } from "./audio.js";
 import { HostedParty, findHost } from "./hosted.js";
 import { Scores } from "./scores.js";
 import { LocalSession, NetSession } from "./session.js";
+import { joinLink, partyWays } from "./site.js";
+import { loadSound, saveSound } from "./sound-prefs.js";
 import { ATTACK_NAMES, COUNT_IN, game } from "./shared/battle.js";
 import { COUNTER, TRAY } from "./shared/layout.js";
 import { RUN_VERSION } from "./shared/run.js";
@@ -81,8 +83,21 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 const quality = P.quality ?? (coarse || Math.min(innerWidth, innerHeight) < 500 ? "low" : "high");
 
 const sound = new Sound();
+/** On or off, and how loud: as this device last left them (sound-prefs.js). */
+const soundPrefs = loadSound();
+sound.volume = soundPrefs.volume;
 const lens = new Lens($("stage"), { quality });
 const party = host ? new HostedParty(host) : new PartyClient({ lag: P.lag });
+/**
+ * The site's party room, when it has one (site.js): {home, start, join}, or null. The party site
+ * says so in its config; the game's own site does not, and keeps the game's own battle rooms.
+ * Asked for at once, beside the loading of the stall, so it is known by the time anything shows.
+ * A page inside a party room has neither: the room has its own door.
+ */
+const siteReady = host
+  ? Promise.resolve(null)
+  : Promise.race([party.config().then(partyWays, () => null), new Promise((resolve) => setTimeout(() => resolve(null), 5000))]);
+let ways = null;
 /** Set when the host takes the page away: the frame loop stops and nothing more is drawn. */
 let disposed = false;
 if (host) {
@@ -461,7 +476,17 @@ stage.addEventListener("pointerup", (e) => {
 });
 stage.addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("keydown", (e) => {
-  // A field or a button has the key: typing a name, or Enter on "Play alone".
+  // A question is up: Escape is "no", and the game takes no key meanwhile.
+  if (!$("confirm").hidden) {
+    if (e.key === "Escape") answerConfirm(false);
+    return;
+  }
+  if (e.key === "Escape" && !$("sound-panel").hidden) {
+    showSoundPanel(false);
+    $("sound").focus();
+    return;
+  }
+  // A field or a button has the key: typing a name, the volume, or Enter on "Play alone".
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) return;
   const aiming = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter"].includes(e.key);
   if (aiming && e.key !== "Enter") e.preventDefault();
@@ -477,23 +502,102 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => keys.delete(e.key));
 
-/** Both sound switches (the start board's and the one beside a round) always say the same thing. */
+// ------------------------------------------------------------------ the sound
+
+/**
+ * Every sound control says the same thing: the button top right (which opens the sound panel),
+ * the panel's switch and volume, and the start board's switch. What they show is the player's
+ * choice, kept on this device; a browser starts the sound itself only at the first touch.
+ */
 function showSound() {
-  const on = sound.on;
-  for (const id of ["sound", "start-sound"]) $(id).setAttribute("aria-pressed", String(on));
+  const on = soundPrefs.on;
+  const level = Math.round(soundPrefs.volume * 100);
+  const heard = on && level > 0;
+  $("sound").dataset.on = String(heard);
   $("sound").querySelector("span").textContent = on ? "Sound: on" : "Sound: off";
+  $("start-sound").dataset.on = String(heard);
+  $("start-sound").setAttribute("aria-pressed", String(on));
   $("start-sound").querySelector("b").textContent = on ? "Sound is on" : "Sound is off";
   $("start-sound").querySelector("small").textContent = (on ? "Turn it off" : "Turn it on") + (coarse ? "." : " (or press M).");
+  const sw = $("sound-switch");
+  sw.setAttribute("aria-checked", String(on));
+  sw.querySelector(".state").textContent = on ? "On" : "Off";
+  const volume = $("volume");
+  if (Number(volume.value) !== level) volume.value = String(level);
+  volume.setAttribute("aria-valuetext", `${level}%`);
+  $("volume-say").textContent = `${level}%`;
+}
+
+/** Turns the sound on or off, from a click or a key (a browser starts sound only from one), and keeps the choice. */
+function setSound(on, { bell = true } = {}) {
+  soundPrefs.on = on;
+  if (!on) sound.disable();
+  else if (sound.enable() && bell) sound.openingBell(1);
+  saveSound(soundPrefs);
+  showSound();
 }
 
 function toggleSound() {
-  if (sound.on) sound.disable();
-  else if (sound.enable()) sound.openingBell(1);
-  showSound();
-  $("sound").blur(); // so the space bar goes back to the gun, not to this switch
+  setSound(!soundPrefs.on);
+  // So the space bar goes back to the gun, not to this switch.
+  if (document.activeElement === $("start-sound")) $("start-sound").blur();
 }
-$("sound").addEventListener("click", toggleSound);
+
+function showSoundPanel(open) {
+  $("sound-panel").hidden = !open;
+  $("sound").setAttribute("aria-expanded", String(open));
+  showPointer();
+}
+
+$("sound").addEventListener("click", () => {
+  showSoundPanel($("sound-panel").hidden);
+  if ($("sound-panel").hidden) $("sound").blur();
+});
+$("sound-switch").addEventListener("click", toggleSound);
 $("start-sound").addEventListener("click", toggleSound);
+$("volume").addEventListener("input", (e) => {
+  soundPrefs.volume = Number(e.target.value) / 100;
+  sound.setVolume(soundPrefs.volume);
+  // Turning it up means wanting to hear it.
+  if (!soundPrefs.on && soundPrefs.volume > 0) setSound(true, { bell: false });
+  else {
+    saveSound(soundPrefs);
+    showSound();
+  }
+});
+// Let go of the slider: one tick at the new level, so it can be heard.
+$("volume").addEventListener("change", () => sound.countTick(false));
+
+// A touch or a click anywhere else puts the panel away. One on the stall itself does only that:
+// it fires no cork, and a finger lifting there fires none either.
+let swallowUp = false;
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if ($("sound-panel").hidden || $("sound-box").contains(e.target)) return;
+    showSoundPanel(false);
+    if (e.target === stage) {
+      e.stopPropagation();
+      swallowUp = true;
+    }
+  },
+  true,
+);
+document.addEventListener(
+  "pointerup",
+  (e) => {
+    if (!swallowUp) return;
+    swallowUp = false;
+    if (e.target === stage) e.stopPropagation();
+  },
+  true,
+);
+
+// Sound left on last time starts at the first touch, click or key: a browser plays nothing
+// before one. (Also brings it back after a phone has suspended it, for a call.)
+for (const type of ["pointerdown", "pointerup", "keydown"]) {
+  addEventListener(type, () => soundPrefs.on && sound.ctx?.state !== "running" && sound.enable(), true);
+}
 showSound();
 
 function playAgain() {
@@ -518,7 +622,7 @@ $("start-note").textContent = coarse ? "Or touch any target to take the gun." : 
 
 /** The arrow shows wherever there is something to press: the start board, the end card, the lobby. */
 function showPointer() {
-  document.body.classList.toggle("pointer", !$("start").hidden || !$("card").hidden || !lobby.root.hidden);
+  document.body.classList.toggle("pointer", !$("start").hidden || !$("card").hidden || !lobby.root.hidden || !$("confirm").hidden || !$("sound-panel").hidden);
   // Under the lobby or the end card the rest of the HUD steps back, so nothing shows through or pokes out.
   document.body.classList.toggle("lobby", !lobby.root.hidden);
   document.body.classList.toggle("carded", !$("card").hidden);
@@ -537,9 +641,94 @@ const lobby = host
       // The lobby toy and character slots are left empty on purpose: see party-kit/README.md.
     });
 const openLobby = () => lobby.open({ pin: P.join ?? "" });
-$("battle").addEventListener("click", openLobby);
-$("battle-top").addEventListener("click", openLobby);
-$("card-battle").addEventListener("click", openLobby);
+
+// ------------------------------------------------------------------ the site's party, and leaving
+
+/** A solo round is on: leaving now ends it. */
+const roundOn = () => mode === "solo" && !!session && !session.over && endShownAt === null;
+
+/** What the confirm question resolves with, while it is up. */
+let answerConfirm = () => {};
+
+/**
+ * Asks before leaving the stall: {title, text, yes, no, link?: {text, href}}. Resolves true for
+ * yes, false for no (also Escape, or a touch beside the question). The link is a second way out
+ * that needs no further question.
+ */
+function ask({ title, text, yes, no, link = null }) {
+  answerConfirm(false);
+  showSoundPanel(false);
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-yes").textContent = yes;
+  $("confirm-no").textContent = no;
+  $("confirm-extra").hidden = !link;
+  if (link) {
+    $("confirm-link").textContent = link.text;
+    $("confirm-link").href = link.href;
+  }
+  $("confirm").hidden = false;
+  showPointer();
+  $("confirm-yes").focus({ preventScroll: true });
+  return new Promise((resolve) => {
+    answerConfirm = (yes) => {
+      answerConfirm = () => {};
+      $("confirm").hidden = true;
+      document.activeElement?.blur?.(); // the space bar goes back to the gun
+      showPointer();
+      resolve(yes);
+    };
+  });
+}
+$("confirm-yes").addEventListener("click", () => answerConfirm(true));
+$("confirm-no").addEventListener("click", () => answerConfirm(false));
+$("confirm").querySelector(".veil").addEventListener("click", () => answerConfirm(false));
+
+/**
+ * "Battle with friends". On a site with a party room it is a party: after a question (this page,
+ * and a round on it, is left behind), the party's way in, where the game hangs on the wall to vote
+ * for. A code to join goes there too, never to a room of the game's own. Without one (the game's
+ * own site) it is the game's own waiting room: host, or join with a PIN.
+ */
+async function withFriends() {
+  idleSince = performance.now();
+  if (!ways) return openLobby();
+  const inRound = roundOn();
+  const yes = await ask({
+    title: "Leave Cork & Bell to start a party?",
+    text: (inRound ? "Your round here ends. " : "") + "You get a four-digit code, and friends join on their own phones. Cork & Bell hangs on the party's wall: vote for it to battle.",
+    yes: "Start a party",
+    no: inRound ? "Keep playing" : "Stay here",
+    link: { text: "Have a code? Join a party", href: joinLink(ways) },
+  });
+  idleSince = performance.now();
+  if (yes) location.assign(ways.start);
+}
+$("battle").addEventListener("click", withFriends);
+$("battle-top").addEventListener("click", withFriends);
+$("card-battle").addEventListener("click", withFriends);
+
+// "Leave": the site's front page. In the middle of a round it asks first.
+$("leave").addEventListener("click", async (e) => {
+  if (!ways || !roundOn() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const yes = await ask({ title: "Leave this round?", text: "Your score so far is not kept.", yes: "Leave", no: "Keep playing" });
+  idleSince = performance.now();
+  if (yes) location.assign(ways.home);
+});
+
+/** Shows what the site offers: on a site with a party room, the way out and friends by party. */
+function showSite() {
+  const onParty = !!ways;
+  $("leave").hidden = !onParty;
+  document.body.classList.toggle("party-site", onParty);
+  if (!onParty) return;
+  $("leave").href = ways.home;
+  $("battle").querySelector("b").textContent = "Play with friends";
+  $("battle-say").textContent = "Start a party. Friends join with a code on their phones.";
+  $("battle-top").textContent = "Play with friends";
+  $("card-battle").textContent = "Play with friends";
+}
 
 party.on("start", (msg) => startNet(msg));
 party.on("snapshot", (s, now, full) => {
@@ -803,10 +992,11 @@ function hud() {
   const start = mode === "attract" && !auto;
   document.body.dataset.screen = start ? "start" : mode;
   $("start").hidden = !start || !lobby.root.hidden;
-  $("controls").hidden = start;
+  // The sound is always top right; the way to friends only while a round is on (the start board and the end card have their own).
+  $("controls").hidden = false;
   // The end card says the score itself, and on a phone it needs the ticket's corner.
   $("tally").hidden = (!playing && !(mode === "attract" && auto)) || !$("card").hidden;
-  $("battle-top").hidden = mode === "battle";
+  $("battle-top").hidden = mode === "battle" || start || !$("card").hidden;
   showPointer();
   // The round's challenges, under the title. (Not on the start screen: there is nothing to do yet.)
   const tasks = $("tasks");
@@ -913,7 +1103,7 @@ function hudFrame(t) {
     if (wall > bannerUntil) $("banner").hidden = true;
   }
   const ret = $("reticle");
-  const show = pointer.seen && session.mySeat >= 0 && !auto && (mode === "solo" || mode === "battle") && endShownAt === null && lobby.root.hidden && (!pointer.touch || pointer.down);
+  const show = pointer.seen && session.mySeat >= 0 && !auto && (mode === "solo" || mode === "battle") && endShownAt === null && lobby.root.hidden && $("confirm").hidden && (!pointer.touch || pointer.down);
   ret.classList.toggle("on", show);
   if (show) {
     const lift = touchLift();
@@ -1127,6 +1317,10 @@ async function main() {
   lens.resize(innerWidth, innerHeight, devicePixelRatio || 1);
   await load();
   if (disposed) return; // the host took the page away while the lamps were being lit
+  ways = await siteReady;
+  showSite();
+  // A join link (?join=<code>) on a site with a party room is a code for the party.
+  if (ways && P.join && !P.auto) return location.replace(joinLink(ways, P.join));
   $("loading").classList.add("gone");
   if (host) return mainHosted();
   if (P.view === "four") startLocal("four");
@@ -1169,7 +1363,7 @@ async function main() {
       .config()
       .then((config) => (serverTests = config?.testGames === true))
       .catch(() => false)
-      .then((tests) => (tests ? autoBattle() : P.join && openLobby()));
+      .then((tests) => (tests ? autoBattle() : P.join && (ways ? location.replace(joinLink(ways, P.join)) : openLobby())));
   } else if (P.join) openLobby();
   else if (!P.auto && party.resume()) {
     // An earlier visit left a seat in a room: go back to it.
@@ -1220,6 +1414,9 @@ function begin() {
     moments,
     lobby,
     params: P,
+    /** The site's party room ({home, start, join}, site.js), or null: the game's own battle rooms. */
+    get site() { return ways; },
+    sound: { prefs: soundPrefs, get running() { return sound.ctx?.state === "running"; }, get gain() { return sound.master?.gain.value ?? null; } },
     fps() {
       const f = perf.frames ? 1000 / (perf.ms / perf.frames) : 0;
       const out = { fps: Math.round(f * 10) / 10, worstMs: Math.round(perf.worst), scale: lens.scale, size: [lens.width, lens.height], calls: lens.renderer.info.render.calls, triangles: lens.renderer.info.render.triangles };
