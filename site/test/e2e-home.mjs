@@ -3,8 +3,8 @@
 //
 //   node site/test/e2e-home.mjs [--base=http://localhost:8791] [--out=/tmp/claude-front-page/shots]
 //
-// Ann, on an upright phone, sees the hero first (the name, Join a party, or, Start a party, the
-// real room), then the games to play solo, the games that need friends, the credits, open source and the
+// Ann, on an upright phone, sees the hero first (the name, the real room, Join a party, or, Start
+// a party), then the games to play solo, the games that need friends, the credits, open source and the
 // n8builds footer. The hero comes in first, in reading order, and nothing below it starts before
 // it has finished; then the rest comes in one part at a time, in page order. She starts a party:
 // she sees its real code, picks the Floor and lands in the room with that code. Back on the front
@@ -233,7 +233,10 @@ try {
     const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
     return { join: top("#join"), start: top("#start"), room: top(".hero-room"), solo: top(".solo"), friends: top(".friends-only"), credits: top(".credits"), open: top(".open"), foot: top(".n8-foot") };
   });
-  check(order.join > 0 && order.join < order.start && order.start < order.room && order.room < order.solo && order.solo < order.friends && order.friends < order.credits && order.credits < order.open && order.open < order.foot, `the hero comes first (Join, Start, the real room), then the games to play solo, with friends, the credits, open source and the footer: ${JSON.stringify(order)}`);
+  check(order.room > 0 && order.room < order.join && order.join < order.start && order.start < order.solo && order.solo < order.friends && order.friends < order.credits && order.credits < order.open && order.open < order.foot, `the hero comes first (the real room, Join, Start), then the games to play solo, with friends, the credits, open source and the footer: ${JSON.stringify(order)}`);
+  // On an upright phone the room shows under the name, so it comes in before Join, the "or" and Start.
+  const beats = await ann.evaluate(() => ["#hero .hero-room", "#join", "#hero .or", "#start"].map((s) => Number(getComputedStyle(document.querySelector(s)).getPropertyValue("--d"))));
+  check(beats.every((d, i) => !i || d > beats[i - 1]), `and comes in in that order: the room, Join, or, Start (${beats.join(", ")} ms)`);
   check(await ann.evaluate(() => document.getElementById("join").getBoundingClientRect().top < innerHeight), "the code field is in the first screen of an upright phone");
   const lists = await ann.evaluate(() => ({
     solo: [...document.querySelectorAll(".solo .game")].map((g) => [g.querySelector("h3").textContent, ...[...g.querySelectorAll(".game-btns a")].map((a) => a.textContent)]),

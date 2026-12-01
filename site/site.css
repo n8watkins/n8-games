@@ -56,6 +56,8 @@
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --amp: 9px;
   --spin: 4deg;
+  /* The space before each section below the hero: space alone sets them apart. */
+  --section-gap: clamp(108px, 11vw, 128px);
   color-scheme: dark;
 }
 
@@ -604,13 +606,13 @@ a {
   }
 }
 
-/* ---------- The hero: the name, Join OR Start, and the real room ----------
-   A phone held upright: the name, then the two ways in, then the room.
+/* ---------- The hero: the name, the real room, and Join OR Start ----------
+   A phone held upright: the name and its line, then the room, then the two ways in.
    Wider (or a phone sideways): the name above the room on the left, the two ways in beside. */
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "name" "actions" "room";
+  grid-template-areas: "name" "room" "actions";
   gap: 22px;
   padding: max(28px, env(safe-area-inset-top, 0px)) 0 8px;
 }
@@ -703,11 +705,16 @@ a {
   rotate: -6deg;
 }
 
-/* The real room, looping on its own. */
+/* The real room, looping on its own. The clip is 640 by 414 and its top third is the dark wall
+   above the room; the frame crops it off the top (never the sides or the floor): to 2 by 1 on a
+   phone, which keeps every piece, name tag, hop and speech bubble of the loop in view (the
+   highest, Noodle's tag mid-hop, is about 40 source pixels below the crop), and a milder 16 by 9
+   on a wide screen. The poster is cropped the same way. "The real room" sits on the frame's top
+   edge like a sticker, half outside it, so it never covers a piece, a name tag or the "!" of a
+   piece knocked over, however much is cropped. */
 .room-view {
   position: relative;
-  aspect-ratio: 640 / 414;
-  overflow: hidden;
+  aspect-ratio: 2 / 1;
   border-radius: 22px;
   border: 3px solid var(--ink);
   box-shadow: 0 7px 0 var(--ink);
@@ -716,13 +723,55 @@ a {
 .room-view video {
   width: 100%;
   height: 100%;
+  border-radius: 19px;
   object-fit: cover;
+  object-position: 50% 100%;
+}
+@media (min-width: 760px) {
+  .room-view {
+    aspect-ratio: 16 / 9;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .room-view {
+    aspect-ratio: 2 / 1;
+  }
+}
+/* On an upright phone the room comes in right after the name and its line, then Join, the
+   "or" and Start: the same beats as the page's own order elsewhere (the d-* classes), moved to
+   follow what is seen. */
+.hero .hero-room {
+  --d: 280;
+}
+.hero .join {
+  --d: 420;
+}
+.hero .or {
+  --d: 540;
+}
+.hero .start {
+  --d: 680;
+}
+@media (min-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .hero .join {
+    --d: 280;
+  }
+  .hero .or {
+    --d: 420;
+  }
+  .hero .start {
+    --d: 540;
+  }
+  .hero .hero-room {
+    --d: 680;
+  }
 }
 .room-tag {
   position: absolute;
-  left: 10px;
-  top: 10px;
+  left: 14px;
+  top: -14px;
   gap: 6px;
+  rotate: -2deg;
 }
 .live-dot {
   width: 8px;
@@ -1049,31 +1098,16 @@ a {
   }
 }
 
-/* ---------- The seams between sections ----------
-   Under the hero, and before each section after it, a seam: a line across the page with three
-   dots in its middle, the hero's "or" line in a quieter voice, so each section is a step down the
-   page. */
-.solo::before,
-.friends-only::before,
-.credits::before,
-.open::before {
-  content: "";
-  display: block;
-  height: 12px;
-  margin-bottom: 44px;
-  --dot: radial-gradient(circle, var(--sticker) 0 4px, transparent 4.5px);
-  background:
-    var(--dot) calc(50% - 22px) center / 12px 12px no-repeat,
-    var(--dot) center / 12px 12px no-repeat,
-    var(--dot) calc(50% + 22px) center / 12px 12px no-repeat,
-    linear-gradient(var(--line), var(--line)) left center / calc(50% - 46px) 3px no-repeat,
-    linear-gradient(var(--line), var(--line)) right center / calc(50% - 46px) 3px no-repeat;
+/* ---------- Space between sections ----------
+   The sections below the hero are set apart by space alone, the same before each one: no lines. */
+.solo,
+.friends-only,
+.credits,
+.open {
+  margin-top: var(--section-gap);
 }
 
 /* ---------- Games to play solo ---------- */
-.solo {
-  margin-top: 44px;
-}
 /* Room above the cards for each card's prop, which perches on the corner of its picture. */
 .solo .pick-line,
 .friends-only .pick-line {
@@ -1092,7 +1126,13 @@ a {
 .solo-games .game-text {
   padding: 14px 16px 14px;
 }
-/* Each card's top row: what it plays on (a phone, a computer, or both) and how many play. */
+/* Each card's top row: what it plays on (a phone, a computer, or both) and how many play. A
+   paragraph, so the props keep off it as they keep off words (home.js). */
+.wrap p.fit {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.3;
+}
 .fit {
   display: flex;
   flex-wrap: wrap;
@@ -1251,9 +1291,6 @@ a {
 }
 
 /* ---------- With friends: a short list ---------- */
-.friends-only {
-  margin-top: 56px;
-}
 .friend-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1364,9 +1401,6 @@ a {
 }
 
 /* ---------- Credits ---------- */
-.credits {
-  margin-top: 52px;
-}
 .credit-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1471,9 +1505,6 @@ a {
 /* ---------- Open source ----------
    Two cards: n8games as a whole on top of its parts, and the games. Side by side on a wide
    screen, the same height, one under the other on a phone. */
-.open {
-  margin-top: 52px;
-}
 .open .pick-line {
   margin-bottom: 26px;
 }

@@ -205,9 +205,10 @@ describe("each game card's top row", () => {
   it("comes first, before the name: what it plays on, then how many play", () => {
     expect(cards).toHaveLength(5);
     for (const { id, text } of cards) {
-      const row = text.match(/<div class="fit">([\s\S]*?)<\/div>/)?.[1] ?? "";
+      // A paragraph, so the props keep off it (home.js keeps them off every p).
+      const row = text.match(/<p class="fit">([\s\S]*?)<\/p>/)?.[1] ?? "";
       expect(row, id).not.toBe("");
-      expect(text.indexOf('<div class="fit">'), id).toBeLessThan(text.indexOf("<h3>"));
+      expect(text.indexOf('<p class="fit">'), id).toBeLessThan(text.indexOf("<h3>"));
       expect(row.indexOf('class="devices"'), id).toBeLessThan(row.indexOf('class="meta"'));
       expect(row, id).not.toMatch(/Table|Floor/);
     }
@@ -238,9 +239,43 @@ describe("the sections", () => {
       ["creditsTitle", "sticker"],
       ["openTitle", "sticker"],
     ]);
-    // A seam before each section after the hero.
-    expect(css).toMatch(/\.solo::before,\s*\.friends-only::before,\s*\.credits::before,\s*\.open::before \{/);
     expect(css).not.toContain(".sticker-alt");
+  });
+
+  it("are set apart by space alone, the same before each: no lines between them", () => {
+    expect(css).toMatch(/\.solo,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
+    expect(css).toMatch(/--section-gap: clamp\(\d+px, \d+vw, \d+px\);/);
+    expect(css).not.toMatch(/\.(solo|friends-only|credits|open)::before/);
+    // No section sets a space of its own.
+    expect(css).not.toMatch(/\n\.(solo|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
+  });
+});
+
+describe("the hero on an upright phone", () => {
+  it("shows the name and its line, then the room, then Join, or, Start; two columns from 760 px and sideways", () => {
+    expect(css).toMatch(/\.hero \{[^}]*grid-template-areas: "name" "room" "actions";/);
+    expect(css).toMatch(/@media \(min-width: 760px\) \{\s*\.hero \{[^}]*grid-template-areas: "name actions" "room actions";/);
+    expect(css).toMatch(/@media \(max-height: 500px\) and \(orientation: landscape\) \{\s*\.hero \{[^}]*grid-template-areas: "name actions" "room actions";/);
+  });
+
+  it("brings the room in right after the line, then Join, the or and Start, a beat apart; elsewhere the page's own order", () => {
+    const beat = (block, sel) => Number(block.match(new RegExp(`\\.hero ${sel.replace(".", "\\.")} \\{\\s*--d: (\\d+);`))?.[1]);
+    const phone = css.slice(css.indexOf("On an upright phone the room comes in"));
+    const wide = phone.slice(phone.indexOf("@media (min-width: 760px), (max-height: 500px) and (orientation: landscape)"));
+    const line = Number(hero.match(/hero-line enter d-(\d+)/)[1]);
+    const upright = [".hero-room", ".join", ".or", ".start"].map((s) => beat(phone, s));
+    expect(upright[0]).toBeGreaterThan(line);
+    expect([...upright].sort((a, b) => a - b)).toEqual(upright);
+    // Two columns: the page's own order, as the classes in the markup give it.
+    const own = (cls) => Number(hero.match(new RegExp(`class="${cls}[^"]*\\bd-(\\d+)`))[1]);
+    expect([".join", ".or", ".start", ".hero-room"].map((s) => beat(wide, s))).toEqual([own("join"), own("or"), own("start"), own("hero-room")]);
+  });
+
+  it("crops the room's clip from the top, never the sides or the floor: 2 by 1 on a phone, 16 by 9 wide", () => {
+    expect(css).toMatch(/\.room-view \{[^}]*aspect-ratio: 2 \/ 1;/);
+    expect(css).toMatch(/\.room-view video \{[^}]*object-fit: cover;\s*object-position: 50% 100%;/);
+    expect(css).toMatch(/@media \(min-width: 760px\) \{\s*\.room-view \{\s*aspect-ratio: 16 \/ 9;/);
+    expect(css).toMatch(/@media \(max-height: 500px\) and \(orientation: landscape\) \{\s*\.room-view \{\s*aspect-ratio: 2 \/ 1;/);
   });
 });
 

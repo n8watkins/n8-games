@@ -71,7 +71,9 @@
     <main class="wrap">
       <!-- The hero: the name and its line, Join a party OR Start a party beside it, and the real
            room looping on its own (no Pause: it is the page's picture, not a player). It comes in
-           first, part by part in reading order (.enter; --d is its delay in ms), and nothing below
+           first, part by part in reading order (.enter; --d is its delay in ms; on an upright
+           phone, where the room shows right under the name, site.css moves its beat up to
+           match), and nothing below
            it starts coming in until it has finished (home.js). A party has one four-digit code
            whether it is on the Floor or at the Table (lobby/shared/mode.js), so one field joins
            either. -->
@@ -124,7 +126,7 @@
           <li class="game" data-game="cork-and-bell" data-perch="fl-cork.svg" data-reveal>
             <div class="demo"><video poster="/clips/cork-and-bell.webp" muted loop playsinline preload="none" aria-label="Cork &amp; Bell: a fairground shooting gallery with teapots, stars and numbered targets."><source src="/clips/cork-and-bell.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/cork-and-bell.mp4" type="video/mp4" /></video></div>
             <div class="game-text">
-              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></div>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></p>
               <h3>Cork &amp; Bell</h3>
               <p>A 1930s fairground shooting gallery. Pop the targets, ring the bell.</p>
               <div class="game-foot">
@@ -142,7 +144,7 @@
           <li class="game" data-game="tin-derby" data-perch="fl-key.webp" data-reveal>
             <div class="demo"><video poster="/clips/tin-derby.webp" muted loop playsinline preload="none" aria-label="Tin Derby: a red wind-up tin car with a big key races a teal one across a checked tablecloth."><source src="/clips/tin-derby.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/tin-derby.mp4" type="video/mp4" /></video></div>
             <div class="game-text">
-              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></div>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 4 players</span></p>
               <h3>Tin Derby</h3>
               <p>Wind-up tin cars race laps round a breakfast table. Alone, you race the house cars.</p>
               <div class="game-foot">
@@ -160,7 +162,7 @@
           <li class="game game-potato" data-game="hot-potato" data-perch="fl-potato.svg" data-reveal>
             <div class="demo"><video poster="/clips/hot-potato.webp" muted loop playsinline preload="none" aria-label="Hot Potato: a deadpan cartoon potato strapped into a lab machine."><source src="/clips/hot-potato.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/hot-potato.mp4" type="video/mp4" /></video></div>
             <div class="game-text">
-              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 8 players</span><span class="chip">One device</span></div>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 8 players</span><span class="chip">One device</span></p>
               <h3>Hot Potato</h3>
               <p>Say a word out loud and pass the device on, before the potato bursts. Alone, you play for your best score.</p>
               <p class="friends">With friends: pass the one device round. No party needed.</p>
@@ -192,7 +194,7 @@
           <li class="friend-game" data-game="who-am-i" data-perch="fl-card.webp" data-reveal>
             <div class="thumb"><img src="/clips/who-am-i.webp" alt="Who Am I?: two phones at the Table, each with a secret name to guess." width="740" height="730" loading="lazy" /></div>
             <div class="friend-text">
-              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg></span><span class="meta">2 players</span></div>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg></span><span class="meta">2 players</span></p>
               <h3>Who Am I?</h3>
               <p>You each have a secret name. Ask questions to guess yours.</p>
               <div class="game-links">
@@ -204,7 +206,7 @@
           <li class="friend-game" data-game="paper-masks" data-perch="fl-mask-fox.webp" data-reveal>
             <div class="thumb"><img src="/clips/paper-masks.webp" alt="Paper Masks: a masked card at the Table." width="432" height="828" loading="lazy" /></div>
             <div class="friend-text">
-              <div class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">3 to 8 players</span></div>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">3 to 8 players</span></p>
               <h3>Paper Masks</h3>
               <p>Everyone answers in secret. Guess who wrote what.</p>
               <div class="game-links">
