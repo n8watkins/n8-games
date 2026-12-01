@@ -41,28 +41,26 @@ The global rules file (branches, pull requests, no merging without the owner's w
   Run the gate through `gpu-run` and give it its three: `gpu-run --label gate --kind browser-test --tokens 3 --admit-timeout-runs -- npm run gate`.
   There `gpu-run` first waits for the card to settle (load, video memory, heat, recent driver events), and `--admit-timeout-runs` makes a busy card delay the gate, never fail it.
   Run bare (`TEST_GPU=1 npm run gate`, and `npm run deploy`, which runs the gate first), the gate gets no such check: it takes its tokens and starts whatever the card's state.
-  The cap of three only fully holds once every checkout that runs card tests has this helper: an older `lobby/test/browser.mjs` (another worktree, an older branch) counts four slots and takes them without the gate, so beside it one more browser can draw.
   Another repo's Playwright run on the card with N workers is N browsers: run it as `gpu-run --tokens N ...`.
   A plain `flock /tmp/test-gpu-1.lock <command>` holds one token, not the card: the other tokens still draw beside it.
   Work that needs the card to itself (a render, an image or language model) runs through the owner's `gpu-run --kind blender|image|model`, which holds every token, so no test draws beside it.
   `TEST_NO_GPU=1` keeps every test off the card, whatever else is set: the one switch when the card is busy or misbehaves.
 - Some browsers stay on software even with `TEST_GPU=1`: the still tools (`shoot*.mjs`, `weigh-baked.mjs`), whose pictures are for a person or compared with earlier ones; the browsers that stand for a device without hardware 3D (`e2e-feel`, `e2e-emotes`, the plain browser in `e2e-leave-rooms`), since a card gets the 3D look instead of the flat one; and `party-kit/test/e2e-turnstile.mjs`, which ships to game repos.
   GPU pixels differ from software ones and can change with a driver update, so any stored-image comparison must run on software.
-- `npm run gate` runs the full gate on any tree: unit tests, then `test:room`, `test:lobby`, `test:cork`, `test:hot-potato` and `test:hearing` against its own server, one after another.
-  The same script is the GitHub workflow `predeploy-gate`.
+- `npm run gate` runs the full gate on any tree: the unit tests, then every end-to-end step in `STEPS` in `.github/scripts/predeploy-steps.mjs`, each against a local Worker.
+  That list is the one place that says what the gate runs (16 steps on 2026-11-30); read it rather than a copy here.
+  The GitHub workflow `predeploy-gate` is not this gate as run here: it runs the same script one step after another in software, which no longer fits in its time limit (it last ran on 2026-11-25).
 - One gate runs at a time on this machine: a second one waits for the first and says so (a flock on `$TMPDIR/n8-party-games-predeploy.lock`), so two gates never pick the same port.
-- On this PC the fastest safe way is `TEST_GPU=1 npm run gate` (or `TEST_GPU=1 npm run deploy`): the unit tests run first, then the five steps run side by side, each against a local Worker of its own with empty storage, and the gate takes about as long as its slowest step, now `test:hot-potato`.
-  The steps start one after another, each once the CPU is under 70% busy (`GATE_BUSY_SHARE` in `.github/scripts/predeploy-steps.mjs`), or at once when none of them runs: on a quiet PC all start within half a minute; on one other sessions keep busy the gate waits instead of failing a timed step (2026-11-29: three runs in a row failed on three different steps at load 38 to 44).
-  Measured on 2026-11-16 with the five steps: 348 s side by side on the card (`test:hot-potato` 280 s, `test:cork` 218 s; 391 CPU seconds), against 858 s one after another in software.
-  Measured on 2026-11-15: 221 and 236 s side by side on the card, against 614 s one after another on the card and 637 s in software (2,172 CPU seconds in software, about 320 on the card).
-  Most of the gain is `test:cork` on a server of its own: it no longer waits minutes for the earlier steps' rooms to go quiet before it reads the room budget (415 s after the other steps, 212 to 226 s alone).
+- On this PC the fastest safe way is `TEST_GPU=1 npm run gate` (or `TEST_GPU=1 npm run deploy`): the unit tests run first, then the steps run side by side, each against a local Worker of its own with empty storage.
+  The steps start in the order of `STEPS`, longest first, each once the CPU is under 70% busy (`GATE_BUSY_SHARE`), or at once when none of them runs: on a quiet PC all start within a minute; on one other sessions keep busy the gate waits instead of failing a timed step (2026-11-29: three runs in a row failed on three different steps at load 38 to 44).
+  Measured on 2026-11-29 and 30 with the 16 steps: 766 to 945 s side by side on the card (13 to 16 minutes, from the card job's log); the longest steps are `test:moves` and `test:counters` (they check every move in both looks).
   Each step's output is printed whole when it ends, then a table of every step's time; the first failure stops the others and fails the gate.
   `PREDEPLOY_SEQUENTIAL=1` keeps the steps one after another on the card.
   Without `TEST_GPU` the gate is one after another, exactly as on GitHub's runners, because a software browser beside other work loads the whole PC.
 
 ## The CI policy
 
-1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`).
+1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it changes only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
 2. Merging runs nothing more.
 3. The full suite (`npm run gate`, or the `predeploy-gate` workflow) runs once before a deploy, on the combined result of everything merged.
 4. Merges and deploys both happen only on the owner's word.

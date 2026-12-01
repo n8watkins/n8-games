@@ -110,7 +110,6 @@ export const relayEmote = (seat, id) => ({ t: "e", s: seat, e: id });
 /** What the room tells a page whose emote it refused. */
 export const waitMessage = (wait) => ({ t: "wait", in: Math.round(wait) });
 
-export const isEmote = (id) => IDS.has(id);
 export const emoteById = (id) => EMOTES.find((e) => e.id === id) ?? null;
 
 // ---------------------------------------------------------------- where an emote's sound is heard

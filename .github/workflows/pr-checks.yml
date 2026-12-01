@@ -2,8 +2,18 @@
 # The full suite is the pre-deploy gate (predeploy-gate.yml), run by hand before a deploy.
 name: pr-checks
 
+# Not for a pull request that changes only what no unit test reads: Markdown, the committed stills
+# (lobby/shots/) and the old previews (preview/), except the sound credits list that
+# lobby/test/emote-rig.test.js checks. (No branch rule requires this check, so a skipped run blocks
+# nothing.) The patterns are read in order: a later one takes back what an earlier one left out.
 on:
   pull_request:
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!lobby/shots/**"
+      - "!preview/**"
+      - "preview/recordings/sources.json"
 
 concurrency:
   group: pr-checks-${{ github.ref }}

@@ -31,9 +31,6 @@ export const isCharacter = (id) => typeof id === "string" && CHARACTERS.some((c)
 /** `id` when it is a character, the default when it is not (an older save, a newer page's character this room does not know). */
 export const characterOr = (id) => (isCharacter(id) ? id : DEFAULT_CHARACTER);
 
-/** A character's name, for the words. */
-export const characterName = (id) => CHARACTERS.find((c) => c.id === id)?.name ?? "Pawn";
-
 /**
  * What a character's action button does: "kick", the ghost's "fade", the slime's "harden" or the
  * robot's "hook". Only the pawn kicks. An unknown character is read as the default.

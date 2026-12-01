@@ -112,7 +112,6 @@ export function shoved(now) {
   return { stunUntil: now + SHOVE_MS, immuneUntil: now + SHOVE_MS, shovedUntil: now + SHOVE_AGAIN_MS, fright: "shove" };
 }
 
-const smooth = (u) => u * u * (3 - 2 * u);
 const mix = (a, b, u) => a + (b - a) * u;
 
 // ---------------------------------------------------------------- how it looks, as numbers
@@ -148,9 +147,3 @@ export function shovePose(ms, from, to, safeFor, calm = false) {
 }
 
 export const SHOVE = { kind: "shove", ms: SHOVE_MS, pose: shovePose };
-
-/** How the slime's surface ripples while it is soft (0 to 1 soft), for the drawings: a slow wobble. */
-export const softWobble = (now, soft, calm) => (calm ? 0 : soft * Math.sin(now / 90) * 0.05);
-
-/** The flash a harden gives as it snaps (0 to 1), `ms` after the press. */
-export const hardenFlash = (ms) => (ms >= 0 && ms < 220 ? 1 - smooth(ms / 220) : 0);

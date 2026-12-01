@@ -21,7 +21,6 @@ export const NAME_MAX = 14;
 /** Shared screens one room keeps registered: every one is saved with the room, so they are capped. */
 export const MAX_SCREENS = 4;
 export const SEAT_COLOURS = ["#c8382c", "#2f6f8f", "#d9a02a", "#3f7a4a"]; // oxblood red, enamel blue, gilt yellow, bottle green
-export const SEAT_COLOUR_NAMES = ["Red", "Blue", "Gold", "Green"];
 const BOT_NAMES = ["Old Tom", "Mabel", "Fitch", "Dolly"];
 
 /** Trims and bounds a nickname; returns "" when nothing printable is left. */

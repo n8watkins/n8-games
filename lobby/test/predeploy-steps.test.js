@@ -10,7 +10,7 @@ const scripts = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).
 
 describe("the pre-deploy gate's steps", () => {
   it("include the room, the party room, Cork & Bell, Hot Potato, the Table's suites, Paper Masks, the front page's, Tin Derby's, the robot's and slime's moves, the characters' counters, Who Am I?'s, Cork & Bell's switches and a new build's", () => {
-    expect(STEPS.map(([, script]) => script)).toEqual(["test:room", "test:lobby", "test:cork", "test:hot-potato", "test:hearing", "test:mode", "test:two-rooms", "test:table", "test:paper-masks", "test:home", "test:tin-derby", "test:moves", "test:counters", "test:who-am-i", "test:cork:switches", "test:release"]);
+    expect(STEPS.map(([, script]) => script)).toEqual(["test:counters", "test:moves", "test:release", "test:who-am-i", "test:paper-masks", "test:cork", "test:hot-potato", "test:home", "test:tin-derby", "test:lobby", "test:hearing", "test:two-rooms", "test:cork:switches", "test:table", "test:mode", "test:room"]);
   });
 
   it("run Cork & Bell's test switches against a Worker of their own with the production settings, and every other step on the local ones", () => {

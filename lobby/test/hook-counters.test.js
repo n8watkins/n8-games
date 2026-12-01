@@ -22,9 +22,10 @@ import {
 } from "../shared/robot.js";
 import { HARDEN_MS } from "../shared/slime.js";
 import { boxFromManifest } from "../shared/vote.js";
-import { POSITION_SLACK, ROOM, lightAt, posAt, wallOf } from "../shared/world.js";
+import { ROOM, lightAt, posAt, wallOf } from "../shared/world.js";
 import { WALL } from "../wall.js";
 import { dropFakeRuntime, openRoom, settle, useFakeRuntime, walkTo } from "./fake-room.js";
+import { be, party, place } from "./party-core.js";
 import { turnGame } from "./turn-game.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -38,27 +39,7 @@ vi.mock("cloudflare:workers", () => ({
 
 const { createLobbyRoom } = await import("../server/lobby-room.js");
 
-const coinWall = () => ({ boxes: [boxFromManifest(coinFlipManifest, { test: true })], games: new Map([["coin-flip", coinFlip]]) });
-
-/** A room of seated, connected players at 1000 ms (one box: its light is off for these tests' places, right of the room). */
-function party(names) {
-  const core = new LobbyCore({ ...coinWall(), seed: 7, code: "BCDFGH", now: 1000 });
-  for (const name of names) core.connect(core.join(name, 1000).token, 1000);
-  return core;
-}
-
-/** Puts a seat's piece at x, standing, facing `face`, in steps the room believes. */
-function place(core, seat, x, now, face = 1) {
-  const m = core.members[seat];
-  while (Math.abs(x - m.x) > 1) core.move(seat, { x: Math.abs(x - m.x) > POSITION_SLACK ? m.x + Math.sign(x - m.x) * (POSITION_SLACK - 10) : x, d: 0, r: m.rev }, now);
-  core.move(seat, { x, d: face, r: m.rev }, now);
-  core.move(seat, { x, d: 0, r: m.rev }, now);
-}
-
-function be(core, seat, character, now = 1000) {
-  core.members[seat].character = character;
-  core.members[seat].lookAt = now - LOOK_COOLDOWN_MS * 10;
-}
+// party() puts its players on the one-box wall: its light is off for these tests' places, right of the room.
 
 /** Wakes the room every 5 ms from `from` to `to`, as its alarm would, and gathers what came of the hooks (and the moves it ended by itself). */
 function run(core, from, to) {
