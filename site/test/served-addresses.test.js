@@ -30,6 +30,8 @@ const PINNED = {
   "art/room-light.webp": "site/art/room-light.webp",
   "art/door-table.webp": "site/art/door-table.webp",
   ...Object.fromEntries(["cork-and-bell", "tin-derby", "who-am-i", "paper-masks", "hot-potato"].flatMap((id) => [`clips/${id}.mp4`, `clips/${id}.webp`].map((f) => [f, `site/${f}`]))),
+  // The three solo games' smaller clips (AV1 in webm), which the page offers before the mp4.
+  ...Object.fromEntries(["cork-and-bell", "tin-derby", "hot-potato"].map((id) => [`clips/${id}.webm`, `site/clips/${id}.webm`])),
   // Tin Derby (games/tin-derby): its page, the view the party room mounts, the rules and numbers the page runs.
   "tin-derby/page/index.html": "games/tin-derby/page/index.html",
   "tin-derby/page/party-view.js": "games/tin-derby/page/party-view.js",
@@ -70,7 +72,9 @@ const PINNED = {
 describe("the in-house games' addresses", () => {
   it.each(Object.entries(PINNED))("serves /%s from %s", (address, source) => {
     expect(built.has(address), address).toBe(true);
-    expect(readFileSync(join(OUT, address)).equals(readFileSync(join(ROOT, source))), address).toBe(true);
+    // A page is served with the <link rel="modulepreload"> lines the build adds to its head, and with nothing else changed.
+    const served = address.endsWith(".html") ? Buffer.from(readFileSync(join(OUT, address), "utf8").replace(/ *<link rel="modulepreload" href="[^"]*" \/>\n/g, "")) : readFileSync(join(OUT, address));
+    expect(served.equals(readFileSync(join(ROOT, source))), address).toBe(true);
   });
 
   it("serves every address a hosted game's manifest names: its Floor view, its Table view and its door", () => {

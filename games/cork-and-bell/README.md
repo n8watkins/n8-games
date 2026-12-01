@@ -188,6 +188,7 @@ The page opened on its own, at `/cork-and-bell/`, never takes this path: without
 ### Fonts
 
 Abril Fatface and Playfair Display SC, both under the SIL Open Font License (see `game/fonts/`).
+The page loads them as WOFF2, converted from the original TTFs without any change to the glyphs (the TTFs stay in `tools/fonts/`, which Blender reads).
 The page makes no request outside its own origin.
 
 ## Credit
