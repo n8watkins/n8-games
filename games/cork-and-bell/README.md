@@ -8,30 +8,29 @@ His prompt is not reproduced here.
 The battle mode and all the code in this repository were made for this project.
 [Credit](#credit) has more about Nick and where to get Nick's prompt pack.
 
-This repository is the whole game: clone it, install, and play alone or in a battle.
-The rooms (PINs, seats, reconnecting, the waiting room) come from the party kit in [n8watkins/n8-party-games](https://github.com/n8watkins/n8-party-games), which npm fetches as a development dependency.
-That repository is also the party site, which hosts this game beside others through [`party.js`](party.js).
+This folder is the whole game, one of the games of [n8 Party Games](../../README.md) (an npm workspace, `games/cork-and-bell`).
+The rooms (PINs, seats, reconnecting, the waiting room) come from the party kit in this same repository ([`party-kit/`](../../party-kit)).
+The party site hosts this game beside the others through [`party.js`](party.js), at `/cork-and-bell/`, where it also plays on its own: alone, or in a battle.
+It used to be a repository of its own (n8watkins/cork-and-bell); its history came along into this folder.
 
 ## Run it
 
+From the repository's root:
+
 ```sh
-npm install
-npm run dev          # http://localhost:8791/cork-and-bell/
-npm run dev:lan      # the same, reachable from phones on the same network
-npm test             # the simulation, the battle rules and the deploy settings
-npm run playtest     # one full solo run with scripted input, with screenshots
-npm run playtest:battle   # four headless players at 150 ms, a drop and rejoin, a rematch
-npm run test:room    # the room over real sockets, no browser (add -- --full=1 to time a whole round)
+npm ci
+npm run dev                  # the party site; the game is at http://localhost:8791/cork-and-bell/
+npm run dev:lan              # the same, reachable from phones on the same network
+npm test -w cork-and-bell    # the simulation, the battle rules and the high score runs
+npm run playtest             # one full solo run with scripted input, with screenshots
+npm run playtest:battle      # four headless players at 150 ms, a drop and rejoin, a rematch
+npm run test:cork            # the game in the party room, in headless browsers
+npm run test:cork:switches   # the test switches and the high score board, against the production settings
 ```
 
-Everything is local.
-Nothing is deployed; [DEPLOY.md](DEPLOY.md) is the checklist for putting this one game online.
+`npm run test:engines -w cork-and-bell` plays 400 solo runs in Node, Chromium, Firefox and WebKit and compares them bit for bit.
 
-The party kit is a git dependency.
-npm 12 refuses those unless told otherwise, so [`.npmrc`](.npmrc) here sets `allow-git=root`: the one git dependency this package names itself is allowed, and no other.
-While the two repositories are private, `npm install` also needs a GitHub login that can read them.
-
-`wrangler dev` watches this repository and restarts the local server when a file in it changes.
+`wrangler dev` watches the repository and restarts the local server when a file in it changes.
 A restart puts every room back in its lobby, so do not edit files (or save screenshots into the repository) while a battle is being played or tested.
 The tools save their screenshots to the temp directory for that reason (`CAB_SHOTS` chooses another place).
 They talk to `http://localhost:8791/cork-and-bell/` unless `CAB_BASE`, `PORT` or `--base=` says otherwise, and their browsers are always muted.
@@ -49,7 +48,7 @@ An upright phone still plays, with its own framing and a hint to turn it.
 | `?view=wide`, `mech`, `far`, `front`, `gun`, `board` | Other cameras (`board` looks at the high scores). |
 | `?state=end&score=5120` | The end card with that score, as a practice card. |
 | `?view=four` | Four stalls side by side with a bot in each: the battle as a shared screen shows it, with no room needed. |
-| `?join=4821` | The lobby with a PIN filled in (this is what the QR code opens). On a site with a party room, that party's join instead. |
+| `?join=4821` | The party's join with that code. Where a site names no party, the game's own lobby with the PIN filled in. |
 | `?quality=low` or `high` | Lens and shadow quality (phones start on low). |
 | `?grid=row` | With four stalls on a shared screen: one row of four upright stalls instead of two rows of two. |
 
@@ -75,17 +74,16 @@ The device remembers both (`game/sound-prefs.js`, in the browser's storage); sou
 
 A battle: press **Battle with friends**, then **Make a room** (you play on this device) or **Use this screen as the shared screen** (a laptop or television shows every stall; players join on their phones with the PIN or the QR code).
 
-### On a site with a party room
+### Playing with friends
 
-The party site ([n8watkins/n8-party-games](https://github.com/n8watkins/n8-party-games)) hosts this same page at the same address, and says in its `/api/party/config` where its party is (`party: {home, start, join}`).
-There the page plays with friends through the party instead of rooms of its own (`game/site.js`):
+The party site says in its `/api/party/config` where its party is (`party: {home, start, join}`; the site's `worker.js`), and the page plays with friends through the party instead of rooms of its own (`game/site.js`):
 
 - the start board, the button beside a round and the end card read **Play with friends**, and ask first (**Leave Cork & Bell to start a party?**), since the page and any round on it are left behind; yes starts a party, where Cork & Bell hangs on the wall to vote for, and a link joins one with a code;
 - `?join=<code>` on the game's address goes to the party's join;
 - **Leave**, before the title, goes back to the site's front page, and asks first in the middle of a round.
 
-Here, on the game's own site, the config names no party, so none of that shows: the game keeps its own battle rooms, host or join with a PIN.
-Its test runs (`?auto=1` with `host`, `join` or `screen`) make the game's own rooms on either site.
+If the config cannot be read (or a site names no party), none of that shows and the page falls back to the game's own battle rooms: host, or join with a PIN.
+Its test runs (`?auto=1` with `host`, `join` or `screen`) make the game's own rooms either way.
 
 ## The rules of the medium
 
@@ -131,8 +129,6 @@ Decided before any code, and kept everywhere.
 | --- | --- |
 | `index.html` | The entry file. |
 | `party.js` | What a host needs: the server game definition, the manifest (name, path, players, public files) and `scoreRun` for the high score board. The party kit's GAME-CONTRACT.md is the contract. |
-| `worker.js`, `wrangler.jsonc` | The game's own site: its files and the party kit's room API, as one Cloudflare Worker (production at the top level, `local` for play and tests). |
-| `scripts/build-public.mjs` | Builds `dist/public`, the only folder served: the files `party.js` lists and the kit's browser files. |
 | `game/shared/layout.js` | The stall in metres: one source for the bake, the simulation and the picture. |
 | `game/shared/sim.js` | One stall, simulated in fixed steps from a seed. Runs in the room and in every browser. |
 | `game/shared/battle.js` | The battle as a party kit game: inputs, bots, attacks, blocks, snapshots. |
@@ -150,7 +146,8 @@ Decided before any code, and kept everywhere.
 | `tools/blender/build_set.py` | Builds the static set by script and bakes it (`tools/blender/run.sh build_set.py 4096 64`). |
 | `tools/*.mjs` | Screenshots, the two playtests, the real-GPU frame rate measurement, the golden run (`golden-run.mjs`) and the engine check (`engines.mjs`: 400 solo runs played and scored in Node, Chromium, Firefox and WebKit, compared bit for bit). |
 
-Rooms, PINs, the QR code, seats, reconnecting and the waiting room come from the party kit (`node_modules/n8-party-games/party-kit`, served at `/party-kit/client/`); this game adds no join flow of its own.
+The site serves the files `party.js` lists, beside the kit's browser files (the root's `scripts/build-public.mjs`).
+Rooms, PINs, the QR code, seats, reconnecting and the waiting room come from the party kit (`party-kit/` at the root, served at `/party-kit/client/`); this game adds no join flow of its own.
 The kit's README there has the room rules, the API and what hosting costs.
 
 ### Netcode

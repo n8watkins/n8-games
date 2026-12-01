@@ -12,9 +12,9 @@ import { GAMES, SCORE_BOARDS } from "./games.js";
 import { createLobbyRoom } from "./lobby/server/lobby-room.js";
 import { wallFor } from "./lobby/wall.js";
 
-// A game's own page (/cork-and-bell/) can still make rooms of its own, as it does on the game's own
-// site: here only its test runs do (?auto=1 with host, join or screen, where the test games are
-// on), since its page sends friends to a party (PARTY_WAYS). One room class runs one game's
+// A game's own page (/cork-and-bell/) can still make rooms of its own: only its test runs do
+// (?auto=1 with host, join or screen, where the test games are on), since its page sends friends
+// to a party (PARTY_WAYS). One room class runs one game's
 // rounds, so those rooms are the first game's.
 const first = GAMES[0];
 

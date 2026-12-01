@@ -123,10 +123,11 @@ The interface, part by part, is in `lobby/README.md`, "Characters".
 
 - `party-kit/`: the room kit (server core, client, tests, `GAME-CONTRACT.md`).
 - `lobby/`: the party room.
-- `games/`: every in-house game, one self-contained folder and npm workspace package each (`games/<id>`, with its own `package.json`, README and tests): Tin Derby (the Floor), Paper Masks and Who Am I? (the Table), Hot Potato (one passed-around device, no server; its hearing test in `games/hot-potato/lab/`).
+- `games/`: every in-house game, one self-contained folder and npm workspace package each (`games/<id>`, with its own `package.json`, README and tests): Cork & Bell and Tin Derby (the Floor), Paper Masks and Who Am I? (the Table), Hot Potato (one passed-around device, no server; its hearing test in `games/hot-potato/lab/`).
   A game reaches the hub only by package name, never by a `../` path: the kit by `n8-party-games/...` (the root `package.json`'s exports, the hub's public surface, which a unit test pins), and the party room and the in-house test helpers by `@n8games/lobby/...` (`lobby/package.json`, a private workspace that is never published).
   Each game declares what it imports in its own `package.json`, each tool with the root's range, so there is one root `node_modules` (`site/test/packages.test.js`); the served addresses (`/tin-derby/`, `/party/games/<id>.js`, `/one-device/hot-potato/`, `/lab/hot-potato/`) do not follow the folders and are pinned by `site/test/served-addresses.test.js`.
-- `games.js`: the hosted games: those in `games/`, and those from their own repositories pinned in `package.json` (Cork & Bell is a git commit; bump it deliberately).
+- `games.js`: the hosted games, each a package in `games/` (a game from its own repository would be a dependency pinned in `package.json`; none is today).
+  Cork & Bell's history from its old repository (n8watkins/cork-and-bell) came along with it: `git log games/cork-and-bell` shows the move's merge, and its second parent holds the older commits at the old repository's root paths.
 - `worker.js` and `wrangler.jsonc`: the Worker and its Durable Object migrations (`v1` to `v4`).
   A new migration changes what a rollback can do, so read "Rolling back" in `DEPLOY.md` first.
 - `.github/`: the workflows and the predeploy script.

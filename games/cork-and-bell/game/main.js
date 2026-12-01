@@ -89,8 +89,8 @@ sound.volume = soundPrefs.volume;
 const lens = new Lens($("stage"), { quality });
 const party = host ? new HostedParty(host) : new PartyClient({ lag: P.lag });
 /**
- * The site's party room, when it has one (site.js): {home, start, join}, or null. The party site
- * says so in its config; the game's own site does not, and keeps the game's own battle rooms.
+ * The site's party room (site.js): {home, start, join}, or null. The party site says so in its
+ * config; when that cannot be read in time, the page keeps the game's own battle rooms.
  * Asked for at once, beside the loading of the stall, so it is known by the time anything shows.
  * A page inside a party room has neither: the room has its own door.
  */
@@ -687,8 +687,8 @@ $("confirm").querySelector(".veil").addEventListener("click", () => answerConfir
 /**
  * "Battle with friends". On a site with a party room it is a party: after a question (this page,
  * and a round on it, is left behind), the party's way in, where the game hangs on the wall to vote
- * for. A code to join goes there too, never to a room of the game's own. Without one (the game's
- * own site) it is the game's own waiting room: host, or join with a PIN.
+ * for. A code to join goes there too, never to a room of the game's own. Without one (the config
+ * could not be read) it is the game's own waiting room: host, or join with a PIN.
  */
 async function withFriends() {
   idleSince = performance.now();

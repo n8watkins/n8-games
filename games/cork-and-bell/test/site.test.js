@@ -70,7 +70,7 @@ describe("the site's party room", () => {
     expect(partyWays({ ok: true, party: PARTY_SITE })).toEqual(PARTY_SITE);
   });
 
-  it("is none on the game's own site, whose config says nothing of a party", () => {
+  it("is none when the config says nothing of a party, or could not be read", () => {
     for (const config of [null, undefined, {}, { ok: true }, { ok: true, party: null }]) expect(partyWays(config)).toBeNull();
   });
 

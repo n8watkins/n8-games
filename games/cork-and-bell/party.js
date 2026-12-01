@@ -1,5 +1,5 @@
-// What Cork & Bell gives a site that hosts it: its own (worker.js here) or the party site
-// (n8watkins/n8-party-games). The contract is written down in the party kit: GAME-CONTRACT.md.
+// What Cork & Bell gives a site that hosts it: the party site (this repository's games.js and
+// worker.js). The contract is written down in the party kit: GAME-CONTRACT.md.
 //
 // Nothing here, or in anything it imports, names the kit: a host's bundle holds one copy of it.
 

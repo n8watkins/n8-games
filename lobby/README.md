@@ -318,7 +318,7 @@ The last frame holds a poster that is not a game (`shared/vote.js`, `posterBox` 
 
 ## Cork & Bell in the room
 
-Cork & Bell is its own repository and package (`games.js`), and it is the first real game played inside the room.
+Cork & Bell is a package of its own in `games/cork-and-bell` (`games.js`), and it is the first real game played inside the room.
 
 - **The wall.** Its sign reads "1-4 players": a battle is two to four stalls, and one player plays alone (`players.solo` in its manifest), so its light is on for any party.
 - **The start.** When it wins the count or the toss, the room calls its `game.create` with the party's seats, names and colours, and ticks it at its own thirty times a second. There is no waiting room and no ready step.
