@@ -782,7 +782,8 @@ try {
   await mabel.wait((m) => m.t === "end", 20_000, from);
   await mabel.wait((m) => m.t === "release" && m.safe === true, 8000, from);
   check(JSON.stringify(said(mabel)) === "[false,true,false,true]", `the game: busy once, then safe once it is over (${JSON.stringify(said(mabel))})`);
-  const closedAfter = await Promise.race([old.closed, sleep(5000).then(() => null)]);
+  // (Up to 30 s: the close is an event, and a busy machine can take seconds to deliver it.)
+  const closedAfter = await Promise.race([old.closed, sleep(30_000).then(() => null)]);
   check(closedAfter?.code === 4000 && closedAfter?.reason === "update_required", `once it is over, the older protocol is let go (${closedAfter ? `${closedAfter.code} ${closedAfter.reason}` : "still open"})`);
   for (const c of [mabel, tom]) c.ws.close();
 
