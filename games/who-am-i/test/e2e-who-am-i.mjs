@@ -823,16 +823,31 @@ try {
       check(n?.who === `${w.name} is away` && n.left === "", `${w.name} hidden while waiting: ${p.name} reads "${n?.who}" with no time ("${n?.left}")`);
     }
     await show(w);
-    await wait(800);
-    check((await note(w)) === null, `${w.name}, shown again after waiting: nothing to tell (no time was used)`);
-    check((await note(g)) === null, `${w.name} is back: ${g.name}'s note is gone`);
-
     const counting = () => /back within \d:\d\d or the match ends/.test(document.querySelector(".stage .away-note:not([hidden]) .away-left")?.textContent ?? "");
     const quiet = () => document.querySelector(".stage .away-note:not([hidden])") === null;
-    /** Waits until the guesser's clock has wound all the way back up (shown as long as it ran) and every note is gone. */
-    const rested = async (ranMs) => {
-      await wait(ranMs + 1000);
-      for (const p of [g, w, tv]) await waitNote(p, quiet, `${p.name}'s away note is gone once ${g.name} is back`, BACK_NOTE_MS + 4000);
+    /** Whether a page shows no away note within `ms` (an event: a busy machine can take seconds to pass the word on). */
+    const quietWithin = (p, ms = 15_000) => p.page.waitForFunction(quiet, null, { timeout: ms }).then(() => true, () => false);
+    // (Waited for, not looked at after a fixed 0.8 s: on a busy machine Bo's word that he is back took longer to reach Ann's page.)
+    check((await quietWithin(w)) && (await note(w)) === null, `${w.name}, shown again after waiting: nothing to tell (no time was used)`);
+    check(await quietWithin(g), `${w.name} is back: ${g.name}'s note is gone`);
+
+    // The room's own word on the guesser's away clock, from its view (the local server's debug
+    // door): `awayIn` while it runs (ms left before the forfeit), `awaySpare` while it winds back
+    // up after (ms of the grace left). The timing below is judged on these, not on this machine's
+    // clock, which only brackets when each hide and show happened.
+    const code = await ann.page.evaluate(() => JSON.parse(sessionStorage.getItem("party-kit:session:/api/lobby")).code);
+    const gSeat = await g.page.evaluate(() => JSON.parse(sessionStorage.getItem("party-kit:session:/api/lobby")).seat);
+    const clockOf = async () => {
+      const member = (await (await fetch(`${base}/api/lobby/debug/${code}`)).json()).room?.view?.members?.[gSeat];
+      return { awayIn: member?.awayIn ?? null, awaySpare: member?.awaySpare ?? null };
+    };
+    /** Waits until the room has wound the guesser's clock all the way back up (it says nothing of it any more) and every note is gone. */
+    const rested = async () => {
+      for (const until = Date.now() + AWAY_MS + 30_000; Date.now() < until; await wait(200)) {
+        const c = await clockOf();
+        if (c.awayIn === null && c.awaySpare === null) break;
+      }
+      for (const p of [g, w, tv]) await waitNote(p, quiet, `${p.name}'s away note is gone once ${g.name} is back`, BACK_NOTE_MS + 15_000);
     };
 
     // A phone that cannot keep its screen awake (low-power mode: its wake lock is refused) is
@@ -853,7 +868,6 @@ try {
     // Its connection drops (the phone suspends it): now the clock runs, with a dropped phone's full grace.
     await g.context.setOffline(true);
     await g.page.evaluate(() => dispatchEvent(new Event("offline")));
-    const droppedAt = Date.now();
     await waitNote(w, counting, `${g.name}'s phone dropped on their turn: ${w.name}'s stage counts down`);
     check(secondsIn((await note(w))?.left) > AWAY_MS / 1000 || AWAY_MS >= 120_000, `a dropped phone's grace is never the test server's shorter one ("${(await note(w))?.left}")`);
     // Back: the connection returns, the page is shown, and it holds its lock again.
@@ -863,72 +877,117 @@ try {
     });
     await show(g);
     await waitNote(w, quiet, `${g.name} is back after the drop: ${w.name}'s countdown is gone`, 15000);
-    await rested(Date.now() - droppedAt);
+    await rested();
 
-    // The stills: the guesser hides on their own turn and everyone counts down. Taken in a hide of
-    // their own, so nothing slow sits in the timed part below.
-    const stillsAt = Date.now();
-    await hide(g);
-    await waitNote(w, counting, `${g.name} hidden on their turn: ${w.name}'s stage counts down`);
-    await still(w, "away-countdown-390x844", `${g.name} hid the page on their own turn: ${w.name}'s phone counts down to the forfeit.`);
-    await still(tv, "away-countdown-screen-1280x720", `${g.name} hid the page on their own turn: the big screen counts down too.`);
+    // The stills: the guesser hides on their own turn and everyone counts down. Taken a few at a
+    // time, each in a hide of its own with the grace wound all the way back up between them, so
+    // nothing slow sits in the timed part below and no screenshot can use up the grace. (In one
+    // hide they had to be taken within 18 s by this machine's clock.)
+    const awayFor = async (what, act) => {
+      await hide(g);
+      await waitNote(w, counting, `${g.name} hidden on their turn: ${w.name}'s stage counts down (${what})`);
+      await act();
+      const { awayIn } = await clockOf();
+      check(awayIn > 0 && (await note(w))?.left, `${what}: taken while the room still counts the grace down (${awayIn} ms of ${AWAY_MS} left)`);
+      await show(g);
+    };
+    await awayFor("the stills at 390x844 and 1280x720", async () => {
+      await still(w, "away-countdown-390x844", `${g.name} hid the page on their own turn: ${w.name}'s phone counts down to the forfeit.`);
+      await still(tv, "away-countdown-screen-1280x720", `${g.name} hid the page on their own turn: the big screen counts down too.`);
+    });
+    await rested();
     for (const [width, height] of [[320, 568], [844, 390]]) {
-      await w.page.setViewportSize({ width, height });
-      await wait(350);
-      const n = await note(w);
-      check(!!n?.inside, `the away note fits a ${width}x${height} phone with no sideways scroll`);
-      await still(w, `away-countdown-${width}x${height}`, `The away note on a ${width}x${height} phone.`);
+      await awayFor(`the still at ${width}x${height}`, async () => {
+        await w.page.setViewportSize({ width, height });
+        await wait(350);
+        const n = await note(w);
+        check(!!n?.inside, `the away note fits a ${width}x${height} phone with no sideways scroll`);
+        await still(w, `away-countdown-${width}x${height}`, `The away note on a ${width}x${height} phone.`);
+        await w.page.setViewportSize({ width: 390, height: 844 });
+      });
+      await rested();
     }
-    await w.page.setViewportSize({ width: 390, height: 844 });
-    await tv.page.setViewportSize({ width: 1920, height: 1080 });
-    await wait(350);
-    check(!!(await note(tv))?.inside, "the away note fits a 1920x1080 big screen");
-    await still(tv, "away-countdown-screen-1920x1080", "The away note on a 1920x1080 big screen.");
-    await tv.page.setViewportSize({ width: 1280, height: 720 });
-    const stillsTook = Date.now() - stillsAt;
-    check(stillsTook < AWAY_MS - 2000 && (await note(w))?.left, `the stills were taken inside the grace (${stillsTook} ms of ${AWAY_MS})`);
-    await show(g);
+    await awayFor("the still at 1920x1080", async () => {
+      await tv.page.setViewportSize({ width: 1920, height: 1080 });
+      await wait(350);
+      check(!!(await note(tv))?.inside, "the away note fits a 1920x1080 big screen");
+      await still(tv, "away-countdown-screen-1920x1080", "The away note on a 1920x1080 big screen.");
+      await tv.page.setViewportSize({ width: 1280, height: 720 });
+    });
     await waitNote(g, () => document.querySelector(".stage .away-note.back:not([hidden])") !== null, `${g.name}, back after the stills: the stage says how much is left`);
     await still(g, "away-back-390x844", `${g.name} came back: how much of the grace is left, and that it comes back while the page is shown.`);
-    await rested(stillsTook);
+    await rested();
 
     // Timed, with nothing slow in it: the guesser hides on their own turn, everyone counts down
-    // from the whole grace, and at 60% of it they come back and are told how much is left.
+    // from the whole grace, and at 60% of it they come back and are told how much is left. This
+    // machine's clock only brackets when the room had each hide and show: from before the page
+    // was hidden to when another page showed the countdown, and from before it was shown to when
+    // it showed it was back. What the pages say is checked against those brackets and the room's
+    // own word.
     const hidAt = Date.now();
     await hide(g);
     await waitNote(w, counting, `${g.name} hidden on their turn again: ${w.name}'s stage counts down`);
+    const countingAt = Date.now();
     const first = await note(w);
     const graceS = Math.ceil(AWAY_MS / 1000);
-    check(first?.who === `${g.name} is away` && secondsIn(first.left) >= graceS - 4 && secondsIn(first.left) <= graceS, `${w.name} reads "${first?.who}" / "${first?.left}" (from ${graceS} s)`);
+    // From the whole grace, less at most the time since the page was hidden (and a second of rounding).
+    const sinceHide = Math.ceil((Date.now() - hidAt) / 1000);
+    check(first?.who === `${g.name} is away` && secondsIn(first.left) <= graceS && secondsIn(first.left) >= graceS - sinceHide - 1, `${w.name} reads "${first?.who}" / "${first?.left}" (from ${graceS} s, ${sinceHide} s after the hide)`);
     const firstTv = await note(tv);
     check(firstTv?.who === `${g.name} is away` && /back within/.test(firstTv.left), `the big screen reads "${firstTv?.who}" / "${firstTv?.left}"`);
-    await wait(2000);
+    // Waited for, not looked at after a fixed 2 s.
+    const ticked = await w.page
+      .waitForFunction((was) => {
+        const m = /(\d+):(\d\d)/.exec(document.querySelector(".stage .away-note:not([hidden]) .away-left")?.textContent ?? "");
+        return !!m && Number(m[1]) * 60 + Number(m[2]) <= was - 1;
+      }, secondsIn(first?.left), { timeout: 10_000 })
+      .then(() => true, () => false);
     const later = await note(w);
-    check(secondsIn(later?.left) <= secondsIn(first.left) - 1, `the countdown runs on ${w.name}'s phone (${first.left} -> ${later?.left})`);
-    const backAt = hidAt + AWAY_MS * 0.6;
-    check(Date.now() < backAt, `the timed part reached its wait before 60% of the grace (${Date.now() - hidAt} ms of ${AWAY_MS})`);
-    await wait(Math.max(0, backAt - Date.now()));
+    check(ticked, `the countdown runs on ${w.name}'s phone (${first?.left} -> ${later?.left})`);
+    // Back at 60% of the grace, or at once where a busy machine got here later than that.
+    await wait(Math.max(0, hidAt + AWAY_MS * 0.6 - Date.now()));
+    const { awayIn: leftAtShow } = await clockOf();
+    check(leftAtShow > 2000, `the timed part comes back while the room still counts the grace down (${leftAtShow} ms of ${AWAY_MS} left)`);
     const shownAt = Date.now();
     await show(g);
     await waitNote(g, () => document.querySelector(".stage .away-note.back:not([hidden])") !== null, `${g.name}, back: the stage says how close it was`);
+    const backAt = Date.now();
     const back = await note(g);
     const spare = secondsIn(/with (\d+:\d\d) to spare/.exec(back?.who ?? "")?.[1]);
-    const expected = (AWAY_MS - (shownAt - hidAt)) / 1000;
-    check(back?.kind === "back" && spare !== null && Math.abs(spare - expected) <= 2 && back.left.includes(`for ${clockText(spare * 1000)} more, you forfeit`), `${g.name} reads "${back?.who}" / "${back?.left}" (about ${Math.round(expected)} s to spare)`);
-    await wait(1000);
-    check((await note(w)) === null, `${g.name} is back: ${w.name}'s countdown is gone`);
-    await wait(BACK_NOTE_MS);
-    check((await note(g)) === null, `${g.name}'s own note goes after a few seconds`);
+    // The room took (show - hide) of the grace: at least from the countdown being seen to the
+    // show, at most from before the hide to the back note being seen.
+    const [usedLeast, usedMost] = [shownAt - countingAt, backAt - hidAt];
+    const [spareLeast, spareMost] = [(AWAY_MS - usedMost) / 1000 - 1, (AWAY_MS - usedLeast) / 1000 + 1];
+    check(back?.kind === "back" && spare !== null && spare >= spareLeast && spare <= spareMost && back.left.includes(`for ${clockText(spare * 1000)} more, you forfeit`), `${g.name} reads "${back?.who}" / "${back?.left}" (${Math.ceil(spareLeast)} to ${Math.floor(spareMost)} s to spare by when it was hidden and shown)`);
+    check(await quietWithin(w), `${g.name} is back: ${w.name}'s countdown is gone`);
+    check(await quietWithin(g, BACK_NOTE_MS + 15_000), `${g.name}'s own note goes after a few seconds`);
 
     // Hidden again for good: the guesser forfeits when what is left of the grace runs out (it wound
-    // back up while the page was shown), and the other player wins.
+    // back up while the page was shown), and the other player wins. What was left is the room's
+    // own word as the hide reached it (`awayIn`), checked against what the brackets allow; the card
+    // then comes no sooner than that runs out, and not long after (how late a page shows it is the
+    // machine's doing).
     const hidAgainAt = Date.now();
-    const used = Math.max(0, shownAt - hidAt - (hidAgainAt - shownAt));
-    const endsAt = hidAgainAt + AWAY_MS - used;
     await hide(g);
+    let leftAgain = null;
+    let readFrom = hidAgainAt;
+    let readTo = hidAgainAt;
+    for (const until = Date.now() + 15_000; leftAgain === null && Date.now() < until; ) {
+      readFrom = Date.now();
+      leftAgain = (await clockOf()).awayIn;
+      readTo = Date.now();
+      if (leftAgain === null) await wait(50);
+    }
+    // Wound back up for as long as the page was shown: at least from the back note to this hide,
+    // at most from before the show to the room's word on this hide.
+    const [rewoundLeast, rewoundMost] = [hidAgainAt - backAt, readTo - shownAt];
+    const [stillUsedLeast, stillUsedMost] = [Math.max(0, usedLeast - rewoundMost), Math.max(0, usedMost - rewoundLeast)];
+    const [leftLeast, leftMost] = [AWAY_MS - stillUsedMost - (readTo - hidAgainAt) - 1000, AWAY_MS - stillUsedLeast + 1000];
+    check(leftAgain !== null && leftAgain >= leftLeast && leftAgain <= leftMost, `hidden again, the room gives ${g.name} what was left of the grace once it wound back up (${leftAgain} ms; by when it was hidden and shown, ${Math.round(leftLeast)} to ${Math.round(leftMost)})`);
     await waitNote(w, () => document.querySelector(".card:not([hidden]) .card-early") !== null, `${g.name} hidden for the whole grace: ${w.name} gets the card`, AWAY_MS + 30000);
     const cardAt = Date.now();
-    check(cardAt >= endsAt - 2000 && cardAt <= endsAt + 5000, `the forfeit came when the grace ran out (${((cardAt - hidAgainAt) / 1000).toFixed(1)} s after hiding again; expected about ${((endsAt - hidAgainAt) / 1000).toFixed(1)} s)`);
+    const [dueFrom, dueTo] = [readFrom + (leftAgain ?? 0), readTo + (leftAgain ?? 0)];
+    check(leftAgain !== null && cardAt >= dueFrom - 1000 && cardAt <= dueTo + 15_000, `the forfeit came when the grace ran out (${((cardAt - hidAgainAt) / 1000).toFixed(1)} s after hiding again; the room had ${((leftAgain ?? 0) / 1000).toFixed(1)} s left as the hide reached it)`);
     const early = await w.page.locator(".card-early").textContent().catch(() => "");
     check(early === `${g.name} did not come back, so ${w.name} wins.`, `the card says "${early}"`);
     const title = await w.page.locator(".card-head h3").textContent().catch(() => "");
