@@ -31,6 +31,18 @@ const IDEAS = 5; // the ideas poster, last: not a game
 const light = (i, off = 0) => Math.round(boxCentre(i, N) + off);
 const dark = (i) => Math.round(boxCentre(i, N) + lightHalf(N) + 20);
 const voteOf = (m) => (m.t === "vote" ? m.vote : m.room?.vote);
+/**
+ * Waits until `test()` (sync or async) holds, for `ms` at most, looking every 50 ms; resolves with
+ * its last value. What the room does is waited for, not looked at after a fixed sleep: on a busy
+ * machine a word or a close can take seconds to arrive.
+ */
+async function until(test, ms) {
+  let ok = await test();
+  for (const end = Date.now() + ms; !ok && Date.now() < end; ok = await test()) await sleep(50);
+  return ok;
+}
+/** How long the run waits for a close or a word the room always sends. */
+const ROOM_WAIT_MS = 15_000;
 
 // ---------------------------------------------------------------- joining
 const a = await call("POST", "/rooms", { nickname: "Ann" });
@@ -90,7 +102,8 @@ check(
 );
 check(lights["cork-and-bell"] === null && lights["coin-flip"] === null && lights["tin-derby"] === null && lights.flood === "Coming soon" && lights["fox-trouble"] === "Coming soon" && lights.ideas === "", "three lights are on (Cork & Bell, Coin Flip, Tin Derby); the coming-soon ones say so, and the ideas poster has no light at all");
 A.send("ping");
-await sleep(300);
+// (Waited for, up to 10 s: a fixed 0.3 s judged a busy machine's late answer.)
+await until(() => A.raw.includes("pong"), 10_000);
 check(A.raw.includes("pong"), "the keep-alive is answered");
 
 // ---------------------------------------------------------------- moving and voting
@@ -250,16 +263,19 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   await quiet.opened;
   // The room goes on in front of it: Ann walks, and everyone else hears of it.
   A.goto(A.x + 30);
-  await B.wait((m) => m.t === "m" && m.s === 0, 4000, 0);
+  await B.wait((m) => m.t === "m" && m.s === 0, ROOM_WAIT_MS, 0);
   await sleep(400);
-  const during = await inner();
+  const during = (await until(async () => {
+    const room = await inner();
+    return room.unknown === 1 ? room : null;
+  }, ROOM_WAIT_MS)) ?? (await inner());
   check(quiet.seen.length === 0 && quiet.raw.length === 0 && quiet.ws.readyState === 1, "a socket that has not said hello hears nothing of the room");
   check(during.unknown === 1 && during.view.members[3]?.name === "Fay" && during.view.members[3].connected === false, "it is nobody: Fay's seat is still not connected, and the room counts one socket it does not know");
   quiet.ws.send(JSON.stringify({ t: "m", x: 500, d: 0, r: 0 }));
-  const shut = await within(quiet.closed, 3000);
+  const shut = await within(quiet.closed, ROOM_WAIT_MS);
   check(shut?.code === 4001 && quiet.seen.length === 0, "anything but a hello as its first message closes it (4001), having heard nothing: " + JSON.stringify(shut));
   const wrong = connect({ code: a.code, token: "not-a-token", seat: 3 });
-  const wrongShut = await within(wrong.closed, 3000);
+  const wrongShut = await within(wrong.closed, ROOM_WAIT_MS);
   check(wrongShut?.code === 4003 && wrongShut.reason === "bad_token" && wrong.seen.length === 0, "a hello with a wrong token is refused (4003), having heard nothing");
   // Fay's page, as it should be: a hello, and she is in.
   const F = connect(f);
@@ -274,25 +290,27 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   // unit tests.) Fay's own socket is untouched.
   for (const session of [f, { code: a.code, token: "not-a-token", seat: 3 }]) {
     const old = connect(session, { oldForm: true });
-    await sleep(800);
+    await until(() => old.ws.readyState >= 2, ROOM_WAIT_MS);
     check(old.ws.readyState >= 2 && old.seen.length === 0 && F.ws.readyState === 1, `the old form, ?token= in the address, is closed having heard nothing (${session === f ? "Fay's real token" : "a token that names nobody"}), and Fay's socket stays`);
   }
   // Fay's second tab, the current way: when she leaves on her first, it is closed too (#34: every socket of a person).
   const tab = connect(f);
   await tab.wait((m) => m.t === "hello", 4000, 0);
   F.send({ t: "leave" });
-  const tabShut = await within(tab.closed, 3000);
+  const tabShut = await within(tab.closed, ROOM_WAIT_MS);
   check(tabShut?.code === 4003 && tabShut.reason === "left", "leaving closes her other socket of that seat too (4003 left): " + JSON.stringify(tabShut));
   const gone = await A.wait((m) => m.t === "room" && m.room.members[3] === null, 4000, mark).catch(() => null);
   check(!!gone, "and everyone sees the seat free again");
   // More sockets from one address that say nothing than it may keep waiting: its oldest are let go.
   const idle = Array.from({ length: 12 }, () => connect(a, { hello: false, from: "198.51.100.9" }));
   await Promise.all(idle.map((c) => c.opened));
-  await sleep(500);
+  // Until the room has let the oldest go (up to 15 s), then a moment for anything more.
+  await until(async () => (await inner()).unknown === 6 && idle.filter((c) => c.ws.readyState === 1).length === 6, ROOM_WAIT_MS);
+  await sleep(300);
   const kept = (await inner()).unknown;
   check(kept === 6 && idle.filter((c) => c.ws.readyState === 1).length === 6 && idle.every((c) => c.seen.length === 0), `twelve sockets from one address that say nothing: the room keeps ${kept} (six at most) and tells none of them anything`);
   for (const c of idle) c.ws.close();
-  await sleep(300);
+  await until(async () => (await inner()).unknown === 0, ROOM_WAIT_MS);
   check((await inner()).unknown === 0 && A.ws.readyState === 1, "closed, they are forgotten, and nobody in the room was disturbed");
   // Someone who knows the code opens 300 silent sockets from 40 addresses of their own while Bo's
   // hello is on its way, more than the room lets wait at once: Bo's phone is still seated, and
@@ -301,6 +319,8 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   await phone.opened;
   const flood = Array.from({ length: 300 }, (_, i) => connect(a, { hello: false, from: `2001:db8:${(100 + (i % 40)).toString(16)}::1` }));
   await Promise.all(flood.map((c) => c.opened));
+  // Until the room has let all but the most it may keep go (up to 15 s), then a moment for anything more.
+  await until(async () => (await inner()).unknown === 128, ROOM_WAIT_MS);
   await sleep(250);
   const full = (await inner()).unknown;
   phone.ws.send(JSON.stringify({ t: "hello", token: b.token }));
@@ -309,7 +329,7 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   check(full === 128 && seated?.you?.seat === b.seat && flood.every((c) => c.seen.length === 0), `a phone whose hello lands after 300 silent sockets from 40 other addresses (${full} waiting, the most there may be) is still seated, and none of them heard anything`);
   phone.ws.close();
   for (const c of flood) c.ws.close();
-  await sleep(300);
+  await until(async () => (await inner()).unknown === 0, ROOM_WAIT_MS);
   check((await inner()).unknown === 0 && A.ws.readyState === 1 && B.ws.readyState === 1, "closed, they are forgotten, and Ann's and Bo's own sockets were not disturbed");
 }
 
@@ -320,6 +340,8 @@ A.send(JSON.stringify([1, 2, 3]));
 A.send("x".repeat(600));
 A.send({ t: "m", x: "left", d: 0 });
 A.send({ t: "m", x: 1e9, d: 0, r: A.rev });
+// The one move relayed and the fix waited for (up to 15 s), then a moment for anything more.
+await until(() => B.seen.slice(mark).some((m) => m.t === "m" && m.s === 0) && A.seen.some((m) => m.t === "fix"), ROOM_WAIT_MS);
 await sleep(400);
 const stray = B.seen.slice(mark).filter((m) => m.t === "m" && m.s === 0);
 check(stray.length === 1 && stray[0].x <= 1810 && A.ws.readyState === 1, "broken, oversized and nonsense messages are dropped; a wild position is pulled back into the room");
@@ -412,7 +434,13 @@ if (!books.ok) {
     console.log(`     waiting ${Math.ceil((68_000 - waited) / 1000)} seconds more for the room that was left at the start...`);
     await sleep(68_000 - waited);
   }
-  const gone = await debug(left.code).catch(() => null);
+  // Then until it is gone, up to 30 s more: its closing is the room's own alarm, which a busy
+  // machine fires late.
+  let gone = await debug(left.code).catch(() => null);
+  for (const end = Date.now() + 30_000; gone?.ok && gone.room !== null && Date.now() < end; ) {
+    await sleep(1000);
+    gone = await debug(left.code).catch(() => null);
+  }
   if (gone?.ok) {
     const back = await call("GET", "/join/" + left.pin);
     check(gone.room === null && !back.ok, "a room everyone left is closed a minute later, though it slept in between, and its code is given back");
