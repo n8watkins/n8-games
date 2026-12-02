@@ -223,6 +223,15 @@ const round = (page) => page.evaluate(() => {
   return g && { phase: g.phase, turns: g.turns, stage: g.stage, holder: g.holder, need: g.need, chain: g.chain.map((c) => c.said), burstOn: g.burstOn, fuse: g.fuse, fuseMax: g.fuseMax, lit: g.lit, paused: g.paused, misses: g.misses, last: g.last && { ok: g.last.ok, why: g.last.why, reason: g.last.reason } };
 });
 const waitPhase = (page, phase, timeout = 15000) => page.waitForFunction((p) => window.__hotPotato.round()?.phase === p, phase, { timeout });
+/** Marks in the page when it handles the next tap or click on `selector` (its own clock): window.__tappedAt. */
+const markTap = (page, selector) =>
+  page.evaluate((sel) => {
+    window.__tappedAt = null;
+    const mark = () => (window.__tappedAt ??= performance.now());
+    for (const type of ["pointerdown", "touchstart", "mousedown", "click"]) document.querySelector(sel).addEventListener(type, mark, { capture: true, once: true });
+  }, selector);
+/** Until the round's fuse has burnt below `below` (ms), or the turn is over (up to 15 s): a page's fuse burns on its own clock, which a fixed wait from here does not keep. */
+const fuseBelow = (page, below) => page.waitForFunction((f) => window.__hotPotato.round().fuse < f || window.__hotPotato.round().phase !== "listen", below, { timeout: 15000, polling: 20 }).catch(() => null);
 const waitReady = (page) => page.waitForSelector("#g-go:not([hidden]):not([disabled])", { timeout: 15000 });
 
 async function start(page, category, players) {
@@ -632,11 +641,16 @@ const ONLY = arg("only", "");
     await start(page, "cities", 2);
     await waitReady(page);
     await page.evaluate(() => window.__turns.push([[300, "interim", "Pa"], [300, "interim", "Paris"]]));
-    const t0 = Date.now();
+    // Timed on the page's own clock, from its handling of the tap to the verdict (by this
+    // process's clock, a busy machine's round trips to the page added seconds).
+    await markTap(page, "#g-go");
     await page.tap("#g-go");
-    await page.waitForFunction(() => window.__hotPotato.round().phase !== "listen", null, { timeout: 15000 });
+    const took = await page
+      .waitForFunction(() => window.__hotPotato.round().phase !== "listen" && window.__tappedAt !== null && { ms: Math.round(performance.now() - window.__tappedAt) }, null, { timeout: 15000, polling: 10 })
+      .then((h) => h.jsonValue())
+      .then((v) => v.ms);
     const r = await round(page);
-    check(r.chain.includes("Paris") && r.last.ok && Date.now() - t0 < 4000, `partial words only: "Paris" is judged and taken after ${Date.now() - t0} ms, not timed out (${JSON.stringify(r.last)})`);
+    check(r.chain.includes("Paris") && r.last.ok && took < 4000, `partial words only: "Paris" is judged and taken ${took} ms after the tap, by the page's clock, not timed out (${JSON.stringify(r.last)})`);
     // And a partial that is not a city is refused for what it is, not "too slow".
     await waitReady(page);
     await page.evaluate(() => window.__turns.push([[300, "interim", "table"]]));
@@ -769,6 +783,7 @@ for (const [kind, from, to] of [["phone turned", "390x844", "844x390"], ["phone 
   });
   const { bad } = await layoutFaults(page, true);
   await page.waitForTimeout(400);
+  await fuseBelow(page, a.fuse);
   const b = await round(page);
   check(b.phase === "listen" && b.turns === a.turns && b.lit && b.fuse < a.fuse && (await page.evaluate(() => window.__starts)) === starts, `${kind} (${from} to ${to}) mid-turn: still the same listening turn, the fuse still burning (${Math.round(a.fuse)} then ${Math.round(b.fuse)} ms), listening not restarted`);
   // (layoutFaults also checks that the drawing fills its new box.)
@@ -901,9 +916,14 @@ task("rest", "phone round", async () => {
   await waitReady(page);
   await page.tap("#g-go");
   await page.waitForFunction(() => window.__hotPotato.round().lit);
-  await page.waitForTimeout(1200);
+  // Until the fuse has burnt 900 ms on the page's own clock (a fixed 1.2 s from here found a busy
+  // page's fuse not yet that far).
+  const lit = await round(page);
+  await fuseBelow(page, lit.fuseMax - 900);
   const mid = await round(page);
   check(mid.fuse < mid.fuseMax - 900 && mid.phase === "listen", `the fuse burns while listening (${Math.round(mid.fuse)} of ${mid.fuseMax} ms)`);
+  // The stress within the stage, read now: it climbs while the fuse burns (judged below).
+  const stressNow = await page.evaluate(() => ({ s: window.__hotPotato.art.look().stress, css: Number(getComputedStyle(document.getElementById("game")).getPropertyValue("--stress")) }));
   await takeStill(page.locator(".game"), { path: `${SHOTS}/390-listening-stage-3.png` });
   // Stressed, the potato trembles inside its rig, but the screen, the layout, the text and the
   // potato's box never move.
@@ -930,10 +950,18 @@ task("rest", "phone round", async () => {
   check(poses.every((m) => m && Math.abs(+m[1] - 120) <= 5 && Math.abs(+m[2] - 196.8) <= 3 && Math.abs(+m[3]) <= 4 && +m[5] > 0.5 && +m[5] < 1.4 && +m[6] > 0.5 && +m[6] < 1.4) && new Set(motion.spud).size > 1, `the potato trembles in place, inside its rig (${motion.spud[0]})`);
   const listening = await page.evaluate(() => window.__hotPotato.art.look());
   check(FACES.strain.some((x) => x.id === listening.face), `listening at the strain stage it keeps a strain face (${listening.face})`);
-  // The stress within the stage climbs while the fuse burns, and the fuse warms with it.
-  const stressNow = await page.evaluate(() => ({ s: window.__hotPotato.art.look().stress, css: Number(getComputedStyle(document.getElementById("game")).getPropertyValue("--stress")) }));
-  await page.waitForTimeout(1500);
-  const stressLater = await page.evaluate(() => ({ s: window.__hotPotato.art.look().stress, css: Number(getComputedStyle(document.getElementById("game")).getPropertyValue("--stress")) }));
+  // The stress within the stage climbs while the fuse burns, and the fuse warms with it: read in
+  // the page once it has (or as the turn ends), not after a fixed 1.5 s from here.
+  const stressLater = await page
+    .waitForFunction(
+      (was) => {
+        const now = { s: window.__hotPotato.art.look().stress, css: Number(getComputedStyle(document.getElementById("game")).getPropertyValue("--stress")) };
+        return (now.s > was.s + 0.1 && now.css > was.css) || window.__hotPotato.round().phase !== "listen" ? now : false;
+      },
+      stressNow,
+      { timeout: 15000, polling: 20 },
+    )
+    .then((h) => h.jsonValue(), () => ({ s: NaN, css: NaN }));
   check(stressLater.s > stressNow.s + 0.1 && stressLater.css > stressNow.css, `a slow turn gets the potato more stressed, and the fuse and the life at risk show it (${stressNow.s.toFixed(2)} then ${stressLater.s.toFixed(2)}; --stress ${stressNow.css} then ${stressLater.css})`);
   await page.waitForFunction(() => window.__hotPotato.round().phase !== "listen", null, { timeout: 15000 });
   r = await round(page);
@@ -1035,7 +1063,9 @@ task("rest", "pause and hidden page", async () => {
   await page.waitForFunction(() => !window.__hotPotato.round().paused);
   await page.waitForFunction((n) => window.__starts > n, starts);
   check(true, "Escape again goes on, and listening starts again");
+  // Until the fuse has burnt on, on the page's own clock (a fixed 0.8 s from here found a busy page's fuse where it was).
   await page.waitForTimeout(800);
+  await fuseBelow(page, b.fuse);
   const c = await round(page);
   check(c.fuse < b.fuse, "the fuse burns again after going on");
   // The page hidden (another app, the phone locked): it pauses by itself.
@@ -1184,13 +1214,18 @@ for (const broken of ["silent", "abort-at-once", "start-then-abort"]) task("rest
   await start(page, "cities", 2);
   await waitReady(page);
   const t0 = Date.now();
+  // How long the page took to give way to typing, on its own clock from its handling of the tap
+  // (by this process's clock, a busy machine's round trips to the page added seconds).
+  await markTap(page, "#g-go");
   await page.tap("#g-go");
-  await page.waitForSelector("#g-typed:not([hidden])", { timeout: 8000 }).catch(() => {});
-  const waited = Date.now() - t0;
+  const waited = await page
+    .waitForFunction(() => !document.getElementById("g-typed").hidden && window.__tappedAt !== null && { ms: Math.round(performance.now() - window.__tappedAt) }, null, { timeout: 15000, polling: 10 })
+    .then((h) => h.jsonValue())
+    .then((v) => v.ms, () => null);
   const typedNow = await page.isVisible("#g-typed");
   const r = await round(page);
   const note = await page.textContent("#g-status");
-  check(typedNow && r.lit && r.phase === "listen" && waited < 6000, `${broken}: the turn goes to typing after ${waited} ms, with the fuse lit ("${note.trim()}")`);
+  check(typedNow && r.lit && r.phase === "listen" && waited < 6000, `${broken}: the turn goes to typing ${waited} ms after the tap, by the page's clock, with the fuse lit ("${note.trim()}")`);
   check(/microphone did not come on|Listening kept stopping/.test(note), `${broken}: and says why in plain words`);
   await page.waitForTimeout(12000 - (Date.now() - t0));
   const starts = await page.evaluate(() => window.__starts);
