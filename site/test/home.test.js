@@ -251,6 +251,13 @@ describe("the sections", () => {
   });
 });
 
+describe("the parts below the hero", () => {
+  it("all come in, in page order, even those a quick scroll jumped over: reaching a part calls every part before it", () => {
+    const block = homeJs.slice(homeJs.indexOf("const watch = new IntersectionObserver"));
+    expect(block).toMatch(/all\.slice\(0, all\.indexOf\(e\.target\) \+ 1\)/);
+  });
+});
+
 describe("the hero on an upright phone", () => {
   it("shows the name and its line, then the room, then Join, or, Start; two columns from 760 px and sideways", () => {
     expect(css).toMatch(/\.hero \{[^}]*grid-template-areas: "name" "room" "actions";/);
