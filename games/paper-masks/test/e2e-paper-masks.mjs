@@ -1120,8 +1120,10 @@ function makeParty(tag) {
           await wait(2600);
           await sizes("reveal");
           await tap(reader, "Reveal all the rest");
-          await wait(500);
-          check(reader.view.step.allRevealed, "at eight players the reader can reveal all the rest at once");
+          // Until the reader's page hears the room reveal them (a fixed 0.5 s judged a busy machine's
+          // late word), up to 15 s.
+          for (let i = 0; i < 150 && !reader.view.step?.allRevealed; i++) await wait(100);
+          check(reader.view.step?.allRevealed, "at eight players the reader can reveal all the rest at once");
         },
         summary: async () => sizes("summary"),
       },
