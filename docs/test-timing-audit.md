@@ -106,6 +106,7 @@ Match 4 times the away clock (a 20 s grace on the test server) on the runner's c
 | Line | What it asserts | Change |
 | --- | --- | --- |
 | 1123-1124 | `wait(500)`, then the reader's view says every answer is revealed | Event: wait for that view |
+| 477 | `allAt`: every page in the phase within 20 s, else the party stops (found by the run at load 30: eight pages missed the deal of match 3) | Longer timeout (60 s): it is an event |
 
 Not moved: `:603` checks that a page did not send a tap by itself in 1.2 s (only weaker on a busy machine); the other waits come before stills and audits.
 

@@ -474,7 +474,9 @@ function makeParty(tag) {
     return m;
   }
 
-  async function allAt(phase, list = [...live(), tv].filter(Boolean), timeout = 20000) {
+  // (Up to 60 s: every page reaching the phase is an event, and eight pages drawn in software on a
+  // busy machine took over 20 s to get the deal of match 3.)
+  async function allAt(phase, list = [...live(), tv].filter(Boolean), timeout = 60_000) {
     await Promise.all(list.map((p) => p.page.waitForFunction((ph) => document.querySelector(".pm")?.dataset.phase === ph, phase, { timeout })));
   }
 
