@@ -529,9 +529,12 @@ try {
   check(/after 1 game/.test(board), "the Tonight board says: " + board.replace(/\s+/g, " ").slice(0, 80));
 
   // ---------------------------------------------------------------- asleep again
-  // The rest after a game (six seconds), and the room's report to the budget, have passed.
+  // The rest after a game (six seconds), and the room's report to the budget, have passed: at
+  // least 8 s, then until the room says its timer has stopped (up to 30 s more: a busy machine
+  // fires the room's timers late, and a fixed 8 s found the rest's timer still set).
   await sleep(8000);
-  const quiet = await inner(start.room.code);
+  let quiet = await inner(start.room.code);
+  for (const until = Date.now() + 30_000; Date.now() < until && !(quiet.timer === false && quiet.alarmIn > 5 * 60_000); await sleep(250)) quiet = await inner(start.room.code);
   check(quiet.timer === false && quiet.view.phase === "lobby" && quiet.alarmIn > 5 * 60_000, `back in the lobby the room runs no timer, and its only wake-up is the slow "forgotten room" check, ${Math.round(quiet.alarmIn / 60_000)} minutes away`);
   const marks = watcher.seen.length;
   await sleep(8000);
