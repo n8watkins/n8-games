@@ -26,13 +26,13 @@
 import { mkdirSync } from "node:fs";
 import { GETUP_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
-import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
-import { HARDEN_MS } from "../shared/slime.js";
+import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, FADE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
+import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS } from "../shared/slime.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
 import { CURL_MS } from "../shared/counters.js";
 import { COUNTER_LAG_MS, HOOK_HOLD, HOOK_LATE_MS, PULL_MS, STILT_MS, TUG_HOLD_MS, TUG_MS, firstCatch, hookEndsAt, pullAt } from "../shared/robot.js";
 import { wallFor } from "../shared/rooms.js";
-import { FLOAT_MS, JUMP_HEIGHT, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
+import { FLOAT_MS, JUMP_HEIGHT, JUMP_MS, LOW_JUMP_HEIGHT, walkSpeed } from "../shared/world.js";
 import { launchBrowser } from "./browser.mjs";
 import { partyApi, sleep } from "./client.mjs";
 import { checks, opt, roomClock, roomViews, section } from "./e2e-checks.mjs";
@@ -45,6 +45,15 @@ if (shots) mkdirSync(shots, { recursive: true });
 const { api, call, connect } = partyApi(base);
 // The run fails if more than a quarter of its drawn checks went unseen, or one went unseen every time it ran.
 const { problems, check, seen, finish } = checks({ unseenShare: 0.25, neverSeenAfter: 1 });
+/**
+ * How long the run waits for a word the room always sends (a move's verdict, a relayed kick). Not
+ * a judgement of the room's speed: on a busy machine a message can take seconds to get through.
+ */
+const ROOM_WAIT_MS = 10_000;
+/** How many times a counter whose verdict depends on when the room had each message is set up again when the pings could not prove its timing. */
+const TRIES = 3;
+/** The latest after the room began a pull that a counter to it is surely in time (LobbyCore.cut and counterable: PULL_MS + COUNTER_LATE_MS + COUNTER_LAG_MS, less the late allowance). */
+const COUNTER_IN_TIME_MS = PULL_MS + COUNTER_LAG_MS;
 
 /** In each page: every frame its view draws, read in the same call as the frame (what it drew, on its own clock). */
 function pageHelpers() {
@@ -129,9 +138,11 @@ function pageHelpers() {
   };
   raf(patch);
   /** Every frame drawn for `ms` from now: [clock, ...drawnOf(seat)] for each seat in `seats`. */
+  // When each seat's watch ends (the page's clock), for the run's wait for its frames (drawnPast).
+  window.__watchUntil = {};
   window.watch = (seats, ms) => {
     const until = performance.now() + ms;
-    for (const s of seats) window.__paths[s] = [];
+    for (const s of seats) [window.__paths[s], window.__watchUntil[s]] = [[], until];
     const sample = (t) => {
       if (t > until) return void window.__afterDraw.delete(sample);
       for (const s of seats) {
@@ -210,12 +221,21 @@ try {
     async function be(c, character) {
       const from = ada.seen.length;
       c.send({ t: "look", c: character });
-      await ada.wait((m) => m.room?.members[c.seat]?.character === character, 4000, from).catch(() => null);
+      await ada.wait((m) => m.room?.members[c.seat]?.character === character, ROOM_WAIT_MS, from).catch(() => null);
     }
     // (Bo is a pawn already: everyone is until they choose.)
     await Promise.all([be(ada, "ghost"), be(cy, "slime")]);
     await sleep(LOOK_COOLDOWN_MS);
-    const after = (test, ms = 3000, from = ada.seen.length) => ada.wait(test, ms, from).catch(() => null);
+    // (At least ROOM_WAIT_MS, whatever a call asks for: every word waited for here is one the room
+    // sends, and a short wait would fail a busy machine for being slow, not the room for being wrong.)
+    const after = (test, ms = ROOM_WAIT_MS, from = ada.seen.length) => ada.wait(test, Math.max(ms, ROOM_WAIT_MS), from).catch(() => null);
+    /** What the room said since `from` (Ada's socket hears it all), short: for a check that fails to say why. */
+    const saidSince = (from) =>
+      ada.seen
+        .slice(from)
+        .filter((m) => m.t !== "m" && m.t !== "pong")
+        .map((m) => [m.t, m.s, m.o ?? m.k ?? m.why, m.to].filter((v) => v !== undefined).join(":"))
+        .join(" ");
     /** Until the seats are up, safe no more and their moves ready, by the room's word. */
     const rested = async (...seats) => {
       for (let i = 0; i < 80; i++) {
@@ -277,6 +297,21 @@ try {
       const span = path.length ? `; ${path.length} frames watched, ${Math.round(path[0].t - at)} to ${Math.round(path.at(-1).t - at)} ms` : "; no frame watched";
       return { ok: frames.length === 0 ? null : bad.length === 0, story: `${frames.length - bad.length} of ${frames.length} frames from ${fromMs} to ${toMs} ms after it heard it show it${bad.length ? ` (not at ${bad.map((f) => `${Math.round(f.t - at)}ms:${describe(f)}`).join(", ")})` : ""}${frames.length ? "" : span}` };
     }
+    /**
+     * Waits until every watching page has heard the message `test` picks (its last one) and drawn
+     * each of `seats` at least `toMs` after it, or its watch of that seat is over (30 s at most): a
+     * drawn check then has every frame it judges, however late a page heard the message or drew.
+     * (A fixed sleep before the check judged a page that heard late on frames it had not drawn yet.)
+     */
+    async function drawnPast(seats, test, toMs) {
+      for (const [, page] of pages) {
+        for (const until = Date.now() + 30_000; Date.now() < until; await sleep(100)) {
+          const at = (await heardOn(page, test)).at(-1)?.at;
+          const ends = await page.evaluate((seats) => seats.map((s) => ({ last: window.__paths[s]?.at(-1)?.t ?? null, over: !window.__paths[s] || performance.now() > (window.__watchUntil[s] ?? 0) })), seats);
+          if (ends.every((e) => e.over || (at !== undefined && e.last !== null && e.last >= at + toMs))) break;
+        }
+      }
+    }
     const still = async (name) => {
       if (!shots) return;
       await pat.screenshot({ path: `${shots}/${look}-phone-${name}.png` });
@@ -320,7 +355,7 @@ try {
     const dashTo = b ? Math.round(at[P].x + Math.min(dash, at[B].x - at[P].x - KICK_CONTACT)) : null;
     check(b && Math.abs(b.kx - dashTo) <= 2, `Pat dashed from ${at[P].x} to ${b?.kx}, as far as his charge carries him or up to Bo (the rule has ${dashTo}: a dash of ${Math.round(dash)}, Bo at ${at[B].x})`);
     check(b && Math.abs(b.x - kickedTo) <= 3 && b.x - at[B].x > 230, `and Bo is thrown from ${at[B].x} to ${b?.x}, further than a kick's 210 (the rule has ${kickedTo})`);
-    await sleep(1800);
+    await drawnPast([P, B], (m) => m.t === "b" && m.c !== undefined, Math.max(700, STUN_MS - GETUP_MS));
     for (const [name, page] of pages) {
       // Wound up from a moment after the room's word until the release: the glow on (it grows from a tap's length).
       const heardKc = (await heardOn(page, (m) => m.t === "kc")).at(-1)?.at ?? null;
@@ -347,71 +382,125 @@ try {
 
     // ================================================================ into a hardened slime
     section(`${look}: Pat's charged kick bounces off Cy's harden: thrown back further and down longer`);
-    await rested(P, B, C);
-    bo.goto(1500);
-    const x1 = await walkPat(420, 1);
-    cy.goto(x1 + 110);
-    await sleep(400);
-    at = await where();
-    await watchAll([P, C], 7000);
-    {
+    // The release bounces off only if it reaches the room while Cy is still hard (HARDEN_MS from
+    // when it had his harden). Judged on the room's clock (see roomClock): a ping on Cy's socket
+    // before his harden (the earliest the room can have had it), one after the kick (the latest it
+    // can have had the release). (On this machine's clock it was "under 700 ms between hearing the
+    // harden and letting go", which a busy machine's late key or late word broke.) When the pings
+    // cannot prove the release came in time, it is set up again (TRIES times), after which it is
+    // not seen, which fails the run.
+    let hard = null;
+    let bounceInTime = false;
+    let bounceSaid = "";
+    for (let attempt = 1; attempt <= TRIES && !(b?.bo === C || bounceInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the charged kick into the harden again: ${bounceSaid})`);
+        await sleep(1200);
+      }
+      await rested(P, B, C);
+      bo.goto(1500);
+      const x1 = await walkPat(420, 1);
+      cy.goto(x1 + 110);
+      await sleep(400);
+      at = await where();
+      await watchAll([P, C], 7000);
       const mark = ada.seen.length;
       await pat.keyboard.down("KeyX");
-      kc = await after((m) => m.t === "kc" && m.s === P, 3000, mark);
+      kc = await after((m) => m.t === "kc" && m.s === P, ROOM_WAIT_MS, mark);
       // A strong charge, so a long bounce (shared/bump.js, chargeBounce): Cy hardens late in it
       // and Pat lets go just after. The release is timed from the harden, not from the start of
       // the charge: a busy machine that stalls during the charge then cannot use up the harden.
       await sleep(Math.max(0, 620 - (Date.now() - (kc?.at ?? Date.now()))));
+      const hardFrom = roomClock(cy);
       cy.send({ t: "slime", k: "harden" });
-      const hard = await after((m) => m.t === "slime" && m.s === C, 2000, mark);
+      hard = await after((m) => m.t === "slime" && m.s === C, ROOM_WAIT_MS, mark);
       await sleep(120);
-      check(!!hard && Date.now() - hard.at < HARDEN_MS - 300, `Cy hardens while Pat charges (${hard ? Date.now() - hard.at : "?"} ms before the release)`);
       await pat.keyboard.up("KeyX");
-      b = await after((m) => m.t === "b" && m.s === P, 3000, mark);
+      b = await after((m) => m.t === "b" && m.s === P, ROOM_WAIT_MS, mark);
+      const [hardAt, kickBy] = await Promise.all([hardFrom, b ? roomClock(ada) : null]);
+      const clocked = hardAt !== null && kickBy !== null;
+      bounceInTime = !!hard && clocked && kickBy < hardAt + HARDEN_MS;
+      bounceSaid = `the kick bounces off: Pat is knocked back himself (${JSON.stringify(b && { bo: b.bo, c: b.c, ke: b.ke, x: b.x, kx: b.kx })}; ${clocked ? `the room had the release at most ${kickBy - hardAt} ms after the earliest it can have had Cy's harden, which lasts ${HARDEN_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
       // A picture of him thrown back, or lying where he landed (the frames are judged below, not the picture).
       await still("charge-bounced-off-a-hard-slime");
     }
+    check(!!hard, "Cy hardens while Pat charges");
     const bounce = b?.c === undefined ? null : chargeBounce(b.c);
     const bounced = bounce === null ? null : knockLanding(b.kx, -1, (await wallNow()).wall, (await wallNow()).lit, bounce.reach);
-    check(b?.bo === C && b.ke > 0 && Math.abs(b.ke - bounce.down) <= 6,`the kick bounces off: Pat is knocked back himself, and down ${b?.ke} ms longer (${JSON.stringify(b && { bo: b.bo, c: b.c, ke: b.ke, x: b.x, kx: b.kx })})`);
-    check(b && Math.abs(b.x - bounced) <= 3 && b.kx - b.x > 230, `thrown back from ${b?.kx} to ${b?.x}, further than a kick's bounce (the rule has ${bounced}); Cy stays at ${at[C].x}`);
-    await sleep(STUN_MS + (b?.ke ?? 0) + 300);
+    if (b?.bo === C || bounceInTime) {
+      check(b?.bo === C && b.ke > 0 && Math.abs(b.ke - bounce.down) <= 6, `${bounceSaid}; down ${b?.ke} ms longer (the rule has ${bounce?.down})`);
+      check(b && Math.abs(b.x - bounced) <= 3 && b.kx - b.x > 230, `thrown back from ${b?.kx} to ${b?.x}, further than a kick's bounce (the rule has ${bounced}); Cy stays at ${at[C].x}`);
+    } else seen(null, bounceSaid, "the room may have had the release after the harden was over");
+    if (b?.bo === C) await drawnPast([P], (m) => m.t === "b" && m.bo !== undefined, STUN_MS + (b?.ke ?? 0) - GETUP_MS);
     for (const [name, page] of pages) {
       // Still lying down, eyes shut, after a plain knock would have had him up.
       const lying = await drewDuring(page, P, (m) => m.t === "b" && m.bo !== undefined, STUN_MS + 20, STUN_MS + (b?.ke ?? 0) - GETUP_MS - 40, (f) => f.knock && f.dizzy, (f) => `${f.knock ? "knocked" : "up"}${f.dizzy ? " shut" : ""}`, { ownKick: true });
-      seen(b?.ke > 0 ? lying.ok : false, `${look}: ${name} draws Pat still down after a kick's knock would be over (${calm(name) ? "less motion; " : ""}${lying.story})`);
+      seen(b?.bo === C && b.ke > 0 ? lying.ok : bounceInTime ? false : null, `${look}: ${name} draws Pat still down after a kick's knock would be over (${calm(name) ? "less motion; " : ""}${lying.story})`);
     }
 
     // ================================================================ into a faded ghost
     section(`${look}: Pat's charged kick goes through Ada's fade: frozen longer than a scare`);
-    await rested(P, A);
-    cy.goto(1680);
-    const x2 = await walkPat(420, 1);
-    ada.goto(x2 + 110);
-    await sleep(400);
-    at = await where();
-    await watchAll([P, A], 7000);
-    {
+    // The release goes through Ada only if it reaches the room while she is faded (FADE_MS from when
+    // it had her fade), and how long the room keeps Pat down is its own word, read between pings:
+    // both judged on the room's clock (see roomClock). (On this machine's clock the time left was
+    // set against how long ago this process heard the kick, which a busy machine's late hearing
+    // made look short.) When the pings cannot prove the release came in time, it is set up again
+    // (TRIES times), after which it is not seen, which fails the run.
+    let scareInTime = false;
+    let scareSaid = "";
+    let kickFrom = null;
+    let kickBy = null;
+    for (let attempt = 1; attempt <= TRIES && !(b?.sc === A || scareInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the charged kick into the fade again: ${scareSaid})`);
+        await sleep(1200);
+      }
+      await rested(P, A);
+      cy.goto(1680);
+      const x2 = await walkPat(420, 1);
+      ada.goto(x2 + 110);
+      await sleep(400);
+      at = await where();
+      await watchAll([P, A], 7000);
       const mark = ada.seen.length;
       await pat.keyboard.down("KeyX");
-      kc = await after((m) => m.t === "kc" && m.s === P, 3000, mark);
+      kc = await after((m) => m.t === "kc" && m.s === P, ROOM_WAIT_MS, mark);
+      const fadeFrom = await roomClock(ada);
       ada.send({ t: "fade" });
-      await after((m) => m.t === "fade" && m.s === A, 2000, mark);
+      await after((m) => m.t === "fade" && m.s === A, ROOM_WAIT_MS, mark);
       await sleep(300);
+      kickFrom = await roomClock(ada);
       await pat.keyboard.up("KeyX");
-      b = await after((m) => m.t === "b" && m.s === P, 3000, mark);
+      b = await after((m) => m.t === "b" && m.s === P, ROOM_WAIT_MS, mark);
+      kickBy = b ? await roomClock(ada) : null;
+      const clocked = fadeFrom !== null && kickFrom !== null && kickBy !== null;
+      scareInTime = clocked && kickBy < fadeFrom + FADE_MS;
+      scareSaid = `the kick passes through Ada and Pat is scared off (${JSON.stringify(b && { sc: b.sc, c: b.c, x: b.x })}; ${clocked ? `the room had the release at most ${kickBy - fadeFrom} ms after the earliest it can have had her fade, which lasts ${FADE_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
     }
-    check(b?.sc === A && b.c > 0, `the kick passes through Ada and Pat is scared off (${JSON.stringify(b && { sc: b.sc, c: b.c, x: b.x })})`);
-    const downFor = (await where())[P].down;
-    check(downFor > BIG_SCARE_MS - (Date.now() - (b?.at ?? 0)) - 50 && downFor > SCARE_MS - (Date.now() - (b?.at ?? 0)), `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left, ${Date.now() - (b?.at ?? 0)} ms after)`);
+    if (b?.sc === A || scareInTime) check(b?.sc === A && b.c > 0, scareSaid);
+    else seen(null, scareSaid, "the room may have had the release after the fade was over");
+    if (b?.sc === A) {
+      // How long the room keeps him down in all: its time left, read between pings, plus the time
+      // since the kick (between the pings around the release). Told apart from a plain scare only
+      // when the pings are close enough together; otherwise not seen.
+      const viewFrom = await roomClock(ada);
+      const downFor = (await where())[P].down;
+      const viewBy = await roomClock(ada);
+      const known = downFor > 0 && viewFrom !== null && viewBy !== null && kickFrom !== null && kickBy !== null;
+      const [least, most] = known ? [downFor + viewFrom - kickBy, downFor + viewBy - kickFrom] : [null, null];
+      const told = known && most - least < BIG_SCARE_MS - SCARE_MS - 100;
+      const downSaid = `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left: ${known ? `${least} to ${most} ms in all on the room's clock` : "not clocked"}; a big scare ${BIG_SCARE_MS}, a scare ${SCARE_MS})`;
+      if (told) check(most >= BIG_SCARE_MS - 50 && least <= BIG_SCARE_MS + 50, downSaid);
+      else seen(null, downSaid, "the pings were too far apart to tell a big scare from a plain one");
+    }
     // A picture of him frozen with fright (a long freeze: well inside it).
     await still("charge-through-a-faded-ghost");
-    await sleep(3200);
+    if (b?.sc === A) await drawnPast([P], (m) => m.t === "b" && m.sc !== undefined, IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + BIG_SCARE_FREEZE_MS);
     for (const [name, page] of pages) {
       // Frozen, eyes wide, at where his dash ended, when a plain scare would already have him running.
       const from = IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + 60;
       const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`, { ownKick: true });
-      seen(b ? frozen.ok : false, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
+      seen(b?.sc === A ? frozen.ok : scareInTime ? false : null, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
     }
 
     // ================================================================ speeds
@@ -438,17 +527,21 @@ try {
     for (const c of [bo, cy]) c.send({ t: "m", x: at[c.seat].x, d: 0, r: c.rev });
     ada.send({ t: "m", x: at[A].x, d: 0, r: ada.rev, v: 1 });
     // (Heard by another socket: a move is relayed to everyone but its sender.)
-    const stopped = await bo.wait((m) => m.t === "m" && m.s === A && m.d === 0, 2000, boMark).catch(() => null);
+    const stopped = await bo.wait((m) => m.t === "m" && m.s === A && m.d === 0, ROOM_WAIT_MS, boMark).catch(() => null);
     await sleep(FLOAT_MS + 400);
     const rest = await where();
     for (const [c, name] of [[bo, "pawn"], [cy, "slime"]]) check(rest[c.seat].x === at[c.seat].x, `the ${name} stops where it is (${at[c.seat].x}, ${rest[c.seat].x})`);
     const drift = rest[A].x - at[A].x;
     check(stopped?.v === 1 && Math.abs(drift - (walkSpeed("ghost") * FLOAT_MS) / 2000) <= 4, `the ghost floats on ${drift} units as it stops (the rule: ${Math.round((walkSpeed("ghost") * FLOAT_MS) / 2000)})`);
-    await sleep(1800);
+    await drawnPast([A], (m) => m.t === "m" && m.d === 0 && m.v !== undefined, FLOAT_MS + 2200);
     for (const [name, page] of pages) {
       const heardGo = (await heardOn(page, (m) => m.t === "m" && m.d === 1)).at(-1)?.at ?? null;
+      // Until a moment before the page heard the first of them stop (on its own clock): the walk
+      // lasts until then on that page, however late it heard either word. (WALK after the go, by
+      // this machine's clock, ended before the stop on a page that heard the go late.)
+      const heardStop = heardGo === null ? null : ((await heardOn(page, (m) => m.t === "m" && m.d === 0)).find((m) => m.at > heardGo)?.at ?? heardGo + WALK);
       const speedOf = async (s) => {
-        const path = (await pathOf(page, s)).filter((f) => heardGo !== null && f.t > heardGo + 700 && f.t < heardGo + WALK - 100);
+        const path = (await pathOf(page, s)).filter((f) => heardGo !== null && f.t > heardGo + 700 && f.t < heardStop - 100);
         if (path.length < 2) return null;
         return ((path.at(-1).x - path[0].x) / (path.at(-1).t - path[0].t)) * 1000;
       };
@@ -468,8 +561,8 @@ try {
     await watchAll([B, C], 1200);
     mark = ada.seen.length;
     for (const c of [bo, cy]) c.send({ t: "m", x: rest[c.seat].x, d: 0, r: c.rev, j: 1 });
-    await after((m) => m.t === "m" && m.s === C && m.j, 2000, mark);
-    await sleep(1400);
+    await after((m) => m.t === "m" && m.s === C && m.j, ROOM_WAIT_MS, mark);
+    await drawnPast([B, C], (m) => m.t === "m" && m.j !== undefined, JUMP_MS + 100);
     for (const [name, page] of pages) {
       const rise = async (s) => {
         const path = await pathOf(page, s);
@@ -514,7 +607,7 @@ try {
     const answer = (c, test, msg, ms = 40) => {
       const from = c.seen.length;
       return c
-        .wait(test, 4000, from)
+        .wait(test, ROOM_WAIT_MS, from)
         .then(() => sleep(ms))
         .then(() => c.send(typeof msg === "function" ? msg() : msg))
         .catch(() => null);
@@ -522,53 +615,101 @@ try {
     /** Knocked over, as drawn: the knock under way and the body tipped well over. */
     const tipped = (f) => f.knock && Math.abs(f.tilt) > 25;
     const counterShot = (name) => still(`counter-${name}`);
-    /** What the room said since `from` (Ada's socket hears it all), short: for a check that fails to say why. */
-    const saidSince = (from) =>
-      ada.seen
-        .slice(from)
-        .filter((m) => m.t !== "m" && m.t !== "pong")
-        .map((m) => [m.t, m.s, m.o ?? m.k ?? m.why, m.to].filter((v) => v !== undefined).join(":"))
-        .join(" ");
     await be(ada, "robot");
     await sleep(LOOK_COOLDOWN_MS);
     const hx = Math.round(dark[0] + 40);
 
+    /**
+     * A counter to Ada's pull (ride, cannonball), tried until the room's clock can judge it (as the
+     * cut below is): `setUp()` places the pieces and returns where the one she hooks stands,
+     * `arm()` sets the answer going (a socket's or a page's, on hearing the pull) and returns
+     * {done}, `test` picks the counter's word from the room, `right` says whether it is the counter.
+     * The pull began no sooner than the room had Ada's hook (a ping before it) and her tip got there
+     * (`strike`); the room had the counter by a ping sent once this process heard it. It is surely
+     * in time within COUNTER_IN_TIME_MS of the pull; when that cannot be proven (a busy machine
+     * heard the pull or sent the answer late, and the room rightly took it for a plain move), it is
+     * set up again (TRIES times). Returns {word, inTime, when}.
+     */
+    async function counterToPull(name, setUp, arm, test, right) {
+      let word = null;
+      let inTime = false;
+      let when = "";
+      for (let attempt = 1; attempt <= TRIES; attempt++) {
+        if (attempt > 1) {
+          console.log(`     (${name} again: ${when})`);
+          await sleep(1200);
+        }
+        const targetX = await setUp();
+        const hook = { at: 0, x0: hx, dir: 1, past: [] };
+        const strike = firstCatch(hook, [{ seat: 0, at: () => targetX }], 0, hookEndsAt(hook))?.t ?? null;
+        mark = ada.seen.length;
+        const { done } = await arm();
+        const hookFrom = roomClock(ada);
+        ada.send({ t: "hook" });
+        await done;
+        word = await after(test, ROOM_WAIT_MS, mark);
+        const [from, by] = await Promise.all([hookFrom, word ? roomClock(ada) : null]);
+        const most = from !== null && by !== null && strike !== null ? Math.round(by - (from + strike)) : null;
+        inTime = most !== null && most <= COUNTER_IN_TIME_MS;
+        when = `${JSON.stringify(word && { to: word.to, ride: word.ride, ct: word.ct, x: word.x })}; the room had it at most ${most ?? "(not clocked)"} ms after the pull began, and takes a counter until at least ${COUNTER_IN_TIME_MS}; the room said ${saidSince(mark)}; try ${attempt}`;
+        if (right(word) || inTime) break;
+      }
+      return { word, inTime, when };
+    }
+
     section(`${look}: ride the hook: Bo, pulled, kicks before he arrives and knocks Ada (a robot) over`);
-    await rested(P, A, B);
-    // (Bo is a bare socket: his answer reaches the room in time however slow the pages are. A
-    // page's own kick in the air, Pilot.flying, is in test/hook-counters.test.js.)
-    await walkPat(150, 1);
-    await placeAll([cy, 150, 0], [bo, hx + 220, -1], [ada, hx, 1]);
-    await sleep(400);
-    await watchAll([A, B], 4000);
-    mark = ada.seen.length;
-    // Bo kicks 60 ms after he hears the room pull him: before he arrives.
-    const rideGo = answer(bo, (m) => m.t === "hk" && m.o === "pull" && m.to === B, { t: "b" }, 60);
-    ada.send({ t: "hook" });
-    await rideGo;
-    const rode = await after((m) => m.t === "b" && m.s === B, 3000, mark);
+    // (Bo is a bare socket. A page's own kick in the air, Pilot.flying, is in test/hook-counters.test.js.)
+    const rides = (w) => w?.ride === 1 && w.to === A;
+    const boRide = await counterToPull(
+      "the ride",
+      async () => {
+        await rested(P, A, B);
+        await walkPat(150, 1);
+        await placeAll([cy, 150, 0], [bo, hx + 220, -1], [ada, hx, 1]);
+        await sleep(400);
+        await watchAll([A, B], 4000);
+        return hx + 220;
+      },
+      // Bo kicks 60 ms after he hears the room pull him: before he arrives.
+      async () => ({ done: answer(bo, (m) => m.t === "hk" && m.o === "pull" && m.to === B, { t: "b" }, 60) }),
+      (m) => m.t === "b" && m.s === B,
+      rides,
+    );
+    const rode = rides(boRide.word) ? boRide.word : null;
     await counterShot("ride");
-    check(rode?.ride === 1 && rode.to === A, `the room tells everybody Bo rode the hook and kicked Ada over (${JSON.stringify(rode && { to: rode.to, ride: rode.ride, x: rode.x })})`);
-    await sleep(1500);
+    const rideSaid = `the room tells everybody Bo rode the hook and kicked Ada over (${boRide.when})`;
+    if (rode || boRide.inTime) check(!!rode, rideSaid);
+    else seen(null, rideSaid, "the room may have had Bo's kick after the pull and its allowance for a round trip");
+    if (rode) await drawnPast([A], (m) => m.t === "b" && m.ride !== undefined, STUN_MS - GETUP_MS);
     for (const [name, page] of pages) {
-      const down = await drewDuring(page, A, (m) => m.t === "b" && m.ride, IMPACT_MS + 150, STUN_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
-      seen(rode ? down.ok : false, `${look}: ${name} draws Ada knocked over by the flying kick (${calm(name) ? "less motion; " : ""}${down.story})`);
+      const down = rode ? await drewDuring(page, A, (m) => m.t === "b" && m.ride, IMPACT_MS + 150, STUN_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`) : { ok: boRide.inTime ? false : null, story: "the room said no ride" };
+      seen(down.ok, `${look}: ${name} draws Ada knocked over by the flying kick (${calm(name) ? "less motion; " : ""}${down.story})`);
     }
 
     section(`${look}: ride the hook from a real page: Pat, pulled, kicks with his own key and knocks Ada over`);
-    await rested(P, A, B);
     // Pat's page itself (Pilot.pulled, flying): it presses its move key 60 ms after it hears the
     // room pull him, through the page's own key handling, and the room hears the kick. (Bo
     // beyond him: Ada's hook meets Pat first.)
-    const pxRide = await walkPat(hx + 220, -1);
-    await placeAll([bo, hx + 520, 0], [cy, 150, 0], [ada, hx, 1]);
-    await sleep(400);
-    mark = ada.seen.length;
-    await pat.evaluate((p) => (window.__react = { on: { t: "hk", o: "pull", to: p }, after: 60 }), P);
-    ada.send({ t: "hook" });
-    const pulledPat = await after((m) => m.t === "hk" && m.s === A, 3000, mark);
-    const patRode = await after((m) => m.t === "b" && m.s === P, 3000, mark);
-    check(pulledPat?.o === "pull" && pulledPat.to === P && patRode?.ride === 1 && patRode.to === A, `Pat's own page rode the hook: the room heard his kick in the air and Ada went over (Pat at ${pxRide}; ${saidSince(mark)})`);
+    let pxRide = 0;
+    const patRide = await counterToPull(
+      "the ride from Pat's page",
+      async () => {
+        await rested(P, A, B);
+        pxRide = await walkPat(hx + 220, -1);
+        await placeAll([bo, hx + 520, 0], [cy, 150, 0], [ada, hx, 1]);
+        await sleep(400);
+        return pxRide;
+      },
+      async () => {
+        await pat.evaluate((p) => (window.__react = { on: { t: "hk", o: "pull", to: p }, after: 60 }), P);
+        return { done: null };
+      },
+      (m) => m.t === "b" && m.s === P,
+      rides,
+    );
+    const patRideSaid = `Pat's own page rode the hook: the room heard his kick in the air and Ada went over (Pat at ${pxRide}; ${patRide.when})`;
+    if (rides(patRide.word) || patRide.inTime) check(rides(patRide.word), patRideSaid);
+    else seen(null, patRideSaid, "the room may have had Pat's kick after the pull and its allowance for a round trip");
     await sleep(1500);
 
     section(`${look}: cut the line: Pat kicks Ada's chain while she pulls Bo, and Bo is freed where he is`);
@@ -620,30 +761,38 @@ try {
     else seen(null, cutSaid, "the room may have had Pat's kick after the pull and its allowance for a round trip");
     if (!cutRight) cut = null;
     if (cut) check(pulledTo !== null && Math.abs(cut.x - (px - 25)) < Math.abs(pulledTo - (px - 25)), `and Bo is set down at ${cut.x}, short of where the pull was taking him (${pulledTo})`);
-    await sleep(1200);
+    if (cut) await drawnPast([B], (m) => m.t === "b" && m.cut !== undefined, MOVED.freed.ms + 700);
     for (const [name, page] of pages) {
       const freed = cut ? await drewDuring(page, B, (m) => m.t === "b" && m.cut !== undefined, MOVED.freed.ms + 60, MOVED.freed.ms + 700, (f) => Math.abs(f.x - cut.x) <= 6) : { ok: false, story: "the page never heard it" };
       seen(cut ? freed.ok : cutInTime ? false : null, `${look}: ${name} draws Bo freed where the room set him down, ${cut?.x} (${calm(name) ? "less motion; " : ""}${freed.story})`);
     }
 
     section(`${look}: cannonball: Cy (a slime), pulled, hardens in the air and bowls Ada over`);
-    await rested(A, C);
-    await placeAll([bo, 150, 0]);
-    await walkPat(150, 1);
-    await placeAll([cy, hx + 220, -1], [ada, hx, 1]);
-    await sleep(400);
-    await watchAll([A, C], 3000);
-    mark = ada.seen.length;
-    const cannonGo = answer(cy, (m) => m.t === "hk" && m.o === "pull" && m.to === C, { t: "slime", k: "harden" });
-    ada.send({ t: "hook" });
-    await cannonGo;
-    const cannon = await after((m) => m.t === "slime" && m.s === C, 3000, mark);
+    const bowls = (w) => w?.ct === "cannon" && w.to === A;
+    const cannonTry = await counterToPull(
+      "the cannonball",
+      async () => {
+        await rested(A, C);
+        await placeAll([bo, 150, 0]);
+        await walkPat(150, 1);
+        await placeAll([cy, hx + 220, -1], [ada, hx, 1]);
+        await sleep(400);
+        await watchAll([A, C], 3000);
+        return hx + 220;
+      },
+      async () => ({ done: answer(cy, (m) => m.t === "hk" && m.o === "pull" && m.to === C, { t: "slime", k: "harden" }) }),
+      (m) => m.t === "slime" && m.s === C,
+      bowls,
+    );
+    const cannon = bowls(cannonTry.word) ? cannonTry.word : null;
     await counterShot("cannonball");
-    check(cannon?.ct === "cannon" && cannon.to === A, `the room tells everybody Cy bowled Ada over (${JSON.stringify(cannon && { k: cannon.k, ct: cannon.ct, to: cannon.to, x: cannon.x })})`);
-    await sleep(1500);
+    const cannonSaid = `the room tells everybody Cy bowled Ada over (${cannonTry.when})`;
+    if (cannon || cannonTry.inTime) check(!!cannon, cannonSaid);
+    else seen(null, cannonSaid, "the room may have had Cy's harden after the pull and its allowance for a round trip");
+    if (cannon) await drawnPast([A], (m) => m.t === "slime" && m.ct === "cannon", STUN_MS - IMPACT_MS - GETUP_MS);
     for (const [name, page] of pages) {
-      const down = await drewDuring(page, A, (m) => m.t === "slime" && m.ct === "cannon", 150, STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`);
-      seen(cannon ? down.ok : false, `${look}: ${name} draws Ada bowled over (${calm(name) ? "less motion; " : ""}${down.story})`);
+      const down = cannon ? await drewDuring(page, A, (m) => m.t === "slime" && m.ct === "cannon", 150, STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`) : { ok: cannonTry.inTime ? false : null, story: "the room said no cannonball" };
+      seen(down.ok, `${look}: ${name} draws Ada bowled over (${calm(name) ? "less motion; " : ""}${down.story})`);
     }
 
     section(`${look}: steal and tug of war: Cy (now a robot) and Ada both hook Bo`);
@@ -715,7 +864,7 @@ try {
     await counterShot("steal");
     if (stealRight || notLate) check(stealRight, stealSaid);
     else seen(null, stealSaid, "the room may have had Cy's hook too soon or too long after Ada's for a steal");
-    await sleep(1600);
+    if (stealRight) await drawnPast([B], (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 800);
     for (const [name, page] of pages) {
       // Drawn only when the room said it was a steal: a miss or a plain pull is no steal to draw.
       const taken = stealRight ? await drewDuring(page, B, (m) => m.t === "hk" && m.st !== undefined, PULL_MS + 80, PULL_MS + 800, (f) => Math.abs(f.x - stolen.x) <= 6) : { ok: false, story: "the room said no steal" };
@@ -762,7 +911,7 @@ try {
     await counterShot("tug-of-war");
     if (tugged || atOnce) check(tugged, tugSaid);
     else seen(null, tugSaid, "the room may have handled the two hooks too far apart for a tug of war");
-    await sleep(1200);
+    if (tug) await drawnPast([B], (m) => m.t === "hk" && m.o === "tug", TUG_HOLD_MS - 140);
     for (const [name, page] of pages) {
       const held = tug ? await drewDuring(page, B, (m) => m.t === "hk" && m.o === "tug", 120, TUG_HOLD_MS - 140, (f) => f.fright === "tug" && f.stretch > 1.15 && Math.abs(f.x - tug.x) <= 6, (f) => `${f.fright}:${f.stretch.toFixed(2)}@${Math.round(f.x)}`) : { ok: false, story: "the page never heard it" };
       seen(tug ? held.ok : atOnce ? false : null, `${look}: ${name} draws Bo stretched between the two chains where he stood (${calm(name) ? "less motion; " : ""}${held.story})`);
@@ -816,7 +965,7 @@ try {
     else seen(null, plantSaid, "the room may have had Ada's hook too long after Cy's legs for a plant");
     // The drawing is judged only on a plant the room said.
     if (!planted) plant = null;
-    await sleep(1200);
+    if (plant) await drawnPast([A, C], (m) => m.t === "hk" && m.o === "plant", PULL_MS + 600);
     for (const [name, page] of pages) {
       const dragged = plant ? await drewDuring(page, A, (m) => m.t === "hk" && m.o === "plant", PULL_MS + 60, PULL_MS + 600, (f) => Math.abs(f.x - plant.x) <= 6) : { ok: false, story: "the page never heard it" };
       seen(plant ? dragged.ok : inTime ? false : null, `${look}: ${name} draws Ada dragged to Cy, at ${plant?.x} (${calm(name) ? "less motion; " : ""}${dragged.story})`);
@@ -854,7 +1003,7 @@ try {
       mark = ada.seen.length;
       const boFrom = bo.seen.length;
       const fadeGo = bo
-        .wait((m) => m.t === "hk" && m.o === "pull" && m.to === B, 4000, bo.seen.length)
+        .wait((m) => m.t === "hk" && m.o === "pull" && m.to === B, ROOM_WAIT_MS, bo.seen.length)
         .then(() => sleep(60))
         .then(() => (bo.send({ t: "fade" }), roomClock(bo)))
         .catch(() => null);
@@ -879,7 +1028,7 @@ try {
     await counterShot("empty-hook");
     if (slipRight && !slipShort && !fadeInTime) seen(null, slipSaid, "the room handled the fade after the pull was over");
     else check(slipRight && slipShort, slipSaid);
-    await sleep(1500);
+    if (empty) await drawnPast([A, B], (m) => m.t === "fade" && m.ct === "empty", MOVED.freed.ms + 700);
     for (const [name, page] of pages) {
       const slipped = await drewDuring(page, B, (m) => m.t === "fade" && m.ct === "empty", MOVED.freed.ms + 60, MOVED.freed.ms + 700, (f) => Math.abs(f.x - empty.gx) <= 6);
       seen(empty ? slipped.ok : false, `${look}: ${name} draws Bo where he slipped the hook, ${empty?.gx} (${calm(name) ? "less motion; " : ""}${slipped.story})`);
@@ -890,60 +1039,110 @@ try {
     section(`${look}: ghosts that meet: Ada and Bo, both ghosts, faded, drift into each other and pop solid`);
     await be(ada, "ghost");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B);
-    await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 200, -1]);
-    await sleep(400);
-    mark = ada.seen.length;
-    ada.send({ t: "fade" });
-    bo.send({ t: "fade" });
-    await after((m) => m.t === "fade" && m.s === B, 3000, mark);
-    await watchAll([A, B], 3000);
-    // Both drift toward each other, and their phones say nothing more: the room sees them meet.
-    ada.send({ t: "m", x: hx, d: 1, r: ada.rev });
-    bo.send({ t: "m", x: hx + 200, d: -1, r: bo.rev });
-    const pop = await after((m) => m.t === "pop", 3000, mark);
-    for (const c of [ada, bo]) c.send({ t: "m", x: c.x, d: 0, r: c.rev });
+    // They pop only if they meet while both are still faded (FADE_MS from when the room had each
+    // fade). Judged on the room's clock (see roomClock): a ping on each socket before its fade (the
+    // earliest the room can have had it), one on each after its drift (the latest the drift began),
+    // and the time two ghosts take to close the gap. When those cannot prove they met in time (a
+    // busy machine held a word back), it is set up again (TRIES times), after which it is not seen,
+    // which fails the run.
+    const meetIn = (200 / (2 * walkSpeed("ghost"))) * 1000;
+    const popsAB = (m) => !!m && [m.s, m.to].sort().join() === [A, B].sort().join();
+    let pop = null;
+    let popInTime = false;
+    let popSaid = "";
+    for (let attempt = 1; attempt <= TRIES && !(popsAB(pop) || popInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the ghosts meeting again: ${popSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B);
+      await placeAll([cy, 1780, 0], [ada, hx, 1], [bo, hx + 200, -1]);
+      await sleep(400);
+      mark = ada.seen.length;
+      const fadesFrom = [roomClock(ada), roomClock(bo)];
+      ada.send({ t: "fade" });
+      bo.send({ t: "fade" });
+      await after((m) => m.t === "fade" && m.s === B, ROOM_WAIT_MS, mark);
+      await watchAll([A, B], 3000);
+      // Both drift toward each other, and their phones say nothing more: the room sees them meet.
+      ada.send({ t: "m", x: hx, d: 1, r: ada.rev });
+      bo.send({ t: "m", x: hx + 200, d: -1, r: bo.rev });
+      const driftsBy = [roomClock(ada), roomClock(bo)];
+      pop = await after((m) => m.t === "pop", ROOM_WAIT_MS, mark);
+      for (const c of [ada, bo]) c.send({ t: "m", x: c.x, d: 0, r: c.rev });
+      const [adaFade, boFade, adaDrift, boDrift] = await Promise.all([...fadesFrom, ...driftsBy]);
+      const clocked = ![adaFade, boFade, adaDrift, boDrift].includes(null);
+      const latest = clocked ? Math.max(adaDrift, boDrift) + meetIn - Math.min(adaFade, boFade) : null;
+      popInTime = clocked && latest < FADE_MS;
+      popSaid = `the room sees them meet and both pop solid (${JSON.stringify(pop && { s: pop.s, to: pop.to, x: pop.x, ox: pop.ox })}; ${clocked ? `they met at most ${Math.round(latest)} ms after the earliest fade, which lasts ${FADE_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
+    }
     await counterShot("ghosts-meet");
-    check(pop && [pop.s, pop.to].sort().join() === [A, B].sort().join(), `the room sees them meet and both pop solid (${JSON.stringify(pop && { s: pop.s, to: pop.to, x: pop.x, ox: pop.ox })})`);
-    const solid = await where();
-    check(!(solid[A].faded > 0) && !(solid[B].faded > 0), "and neither is faded any more: each has its vote back");
-    await sleep(1000);
+    if (popsAB(pop) || popInTime) check(popsAB(pop), popSaid);
+    else seen(null, popSaid, "the room may have had them meet after a fade was over");
+    if (pop) {
+      const solid = await where();
+      check(!(solid[A].faded > 0) && !(solid[B].faded > 0), "and neither is faded any more: each has its vote back");
+      await drawnPast([A, B], (m) => m.t === "pop", 200);
+    }
     for (const [name, page] of pages) {
       for (const [s, who] of [[A, "Ada"], [B, "Bo"]]) {
-        const popped = await drewDuring(page, s, (m) => m.t === "pop", 30, 200, (f) => f.fright === "pop" && f.scared > 0.2, (f) => `${f.fright}:${f.scared}`);
-        seen(pop ? popped.ok : false, `${look}: ${name} draws ${who} popped solid with a start (${calm(name) ? "less motion; " : ""}${popped.story})`);
+        const popped = pop ? await drewDuring(page, s, (m) => m.t === "pop", 30, 200, (f) => f.fright === "pop" && f.scared > 0.2, (f) => `${f.fright}:${f.scared}`) : { ok: popInTime ? false : null, story: "the room said no pop" };
+        seen(popped.ok, `${look}: ${name} draws ${who} popped solid with a start (${calm(name) ? "less motion; " : ""}${popped.story})`);
       }
     }
 
     section(`${look}: boo the stilts: Bo (a ghost, faded) drifts through Ada (a robot) up on her legs, and she topples`);
     await be(ada, "robot");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(A, B);
-    await placeAll([ada, hx + 200, -1], [bo, hx, 1]);
-    await sleep(400);
-    await watchAll([A], 3000);
-    mark = ada.seen.length;
-    bo.send({ t: "fade" });
-    await after((m) => m.t === "fade" && m.s === B, 3000, mark);
-    ada.send({ t: "stilts" });
-    await after((m) => m.t === "stilts" && m.s === A, 3000, mark);
-    // Bo drifts on through her; his phone says so as it reaches her (a boo: main.js, drift), and
-    // the room judges it.
-    bo.send({ t: "m", x: hx, d: 1, r: bo.rev });
-    for (let i = 0; i < 40; i++) {
-      const at = await where();
-      if (Math.abs(at[B].x - at[A].x) <= SPOOK_REACH - 6) break;
-      await sleep(30);
+    // She topples only if the boo reaches the room while her legs are up (STILT_MS) and Bo is still
+    // faded (FADE_MS). Judged on the room's clock (see roomClock): a ping before each of those (the
+    // earliest the room can have had it) and one after the boo on Bo's socket (the latest it can
+    // have had the boo). (Bo's drift is followed by looking at the room from here, which a busy
+    // machine can make slow.) When those cannot prove the boo came in time, it is set up again
+    // (TRIES times), after which it is not seen, which fails the run.
+    let topple = null;
+    let toppleInTime = false;
+    let toppleSaid = "";
+    for (let attempt = 1; attempt <= TRIES && !(topple?.tp === 1 || toppleInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the boo again: ${toppleSaid})`);
+        await sleep(1200);
+      }
+      await rested(A, B);
+      await placeAll([ada, hx + 200, -1], [bo, hx, 1]);
+      await sleep(400);
+      await watchAll([A], 3000);
+      mark = ada.seen.length;
+      const fadeFrom = roomClock(bo);
+      bo.send({ t: "fade" });
+      await after((m) => m.t === "fade" && m.s === B, ROOM_WAIT_MS, mark);
+      const legsFrom = roomClock(ada);
+      ada.send({ t: "stilts" });
+      await after((m) => m.t === "stilts" && m.s === A, ROOM_WAIT_MS, mark);
+      // Bo drifts on through her; his phone says so as it reaches her (a boo: main.js, drift), and
+      // the room judges it.
+      bo.send({ t: "m", x: hx, d: 1, r: bo.rev });
+      for (let i = 0; i < 40; i++) {
+        const at = await where();
+        if (Math.abs(at[B].x - at[A].x) <= SPOOK_REACH - 6) break;
+        await sleep(30);
+      }
+      bo.send({ t: "boo", to: A });
+      const booBy = roomClock(bo);
+      topple = await after((m) => m.t === "spook" && m.to === A, ROOM_WAIT_MS, mark);
+      bo.send({ t: "m", x: bo.x, d: 0, r: bo.rev });
+      const [fadeAt, legsAt, booAt] = await Promise.all([fadeFrom, legsFrom, booBy]);
+      const clocked = ![fadeAt, legsAt, booAt].includes(null);
+      toppleInTime = clocked && booAt < legsAt + STILT_MS && booAt < fadeAt + FADE_MS;
+      toppleSaid = `Ada, up on her legs, topples (${JSON.stringify(topple && { to: topple.to, tp: topple.tp, x: topple.x })}; ${clocked ? `the room had the boo at most ${booAt - legsAt} ms after the earliest it can have had her legs (up ${STILT_MS}) and ${booAt - fadeAt} after his fade (${FADE_MS})` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
     }
-    bo.send({ t: "boo", to: A });
-    const topple = await after((m) => m.t === "spook" && m.to === A, 3000, mark);
-    bo.send({ t: "m", x: bo.x, d: 0, r: bo.rev });
     await counterShot("boo-the-stilts");
-    check(topple?.tp === 1, `Ada, up on her legs, topples (${JSON.stringify(topple && { to: topple.to, tp: topple.tp, x: topple.x })})`);
-    await sleep(1000);
+    if (topple?.tp === 1 || toppleInTime) check(topple?.tp === 1, toppleSaid);
+    else seen(null, toppleSaid, "the room may have had the boo after her legs came down or his fade was over");
+    if (topple?.tp === 1) await drawnPast([A], (m) => m.t === "spook" && m.tp !== undefined, STUN_MS - IMPACT_MS - GETUP_MS);
     for (const [name, page] of pages) {
-      const down = await drewDuring(page, A, (m) => m.t === "spook" && m.tp, 150, STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)} legs ${Math.round(f.legs)}`);
-      seen(topple ? down.ok : false, `${look}: ${name} draws Ada toppled off her legs (${calm(name) ? "less motion; " : ""}${down.story})`);
+      const down = topple?.tp === 1 ? await drewDuring(page, A, (m) => m.t === "spook" && m.tp, 150, STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)} legs ${Math.round(f.legs)}`) : { ok: toppleInTime ? false : null, story: "the room said no topple" };
+      seen(down.ok, `${look}: ${name} draws Ada toppled off her legs (${calm(name) ? "less motion; " : ""}${down.story})`);
     }
 
     section(`${look}: dominoes: Pat kicks Bo into Ada, and she goes over too`);
@@ -959,7 +1158,7 @@ try {
     const domino = await after((m) => m.t === "b" && m.s === P, 3000, mark);
     await counterShot("dominoes");
     check(domino?.to === B && domino.dm?.to === A && domino.dm.at > IMPACT_MS, `Pat's kick throws Bo into Ada, who goes over as he reaches her (${JSON.stringify(domino && { to: domino.to, dm: domino.dm })})`);
-    await sleep(1300);
+    if (domino?.dm) await drawnPast([A], (m) => m.t === "b" && m.dm !== undefined, domino.dm.at + STUN_MS - IMPACT_MS - GETUP_MS);
     for (const [name, page] of pages) {
       // Standing until Bo reaches her, then over.
       const before = await drewDuring(page, A, (m) => m.t === "b" && m.dm, 0, (domino?.dm?.at ?? 0) - 30, (f) => !tipped(f), (f) => `${Math.round(f.tilt)}`, { ownKick: true });
@@ -970,37 +1169,57 @@ try {
     section(`${look}: the curling stone: Pat's charged kick sends Cy (a hardened slime) sliding into Bo, who votes in a light`);
     await be(cy, "slime");
     await sleep(LOOK_COOLDOWN_MS);
-    await rested(P, A, B, C);
     // Bo in the middle of a lit pool with dark before it for Pat and Cy (and the stone's way past it).
     const lightNow = (x) => start.wall.pools.some((p) => start.lit.includes(p.i) && Math.abs(x - p.x) <= p.half);
     const pool = start.wall.pools.filter((p) => start.lit.includes(p.i)).find((p) => !lightNow(p.x - p.half - 240) && !lightNow(p.x - p.half - 150) && p.x - p.half - 240 > 130);
-    await placeAll([ada, 1780, 0], [bo, Math.round(pool.x), -1]);
-    const sx0 = await walkPat(Math.round(pool.x - pool.half - 240), 1);
-    await placeAll([cy, sx0 + 90, -1]);
-    await sleep(500);
-    await watchAll([B, C], 4000);
-    {
+    // The release makes a stone only if it reaches the room while Cy is still hard (HARDEN_MS):
+    // judged on the room's clock, as the bounce off a harden above. (Timed on this machine's clock,
+    // 700 ms from hearing the charge, a busy machine's late key found him soft again.)
+    let curl = null;
+    let curlInTime = false;
+    let curlSaid = "";
+    for (let attempt = 1; attempt <= TRIES && !(curl?.cu?.s === C || curlInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the curling stone again: ${curlSaid})`);
+        await sleep(1200);
+      }
+      await rested(P, A, B, C);
+      await placeAll([ada, 1780, 0], [bo, Math.round(pool.x), -1]);
+      const sx0 = await walkPat(Math.round(pool.x - pool.half - 240), 1);
+      await placeAll([cy, sx0 + 90, -1]);
+      await sleep(500);
+      await watchAll([B, C], 4000);
       mark = ada.seen.length;
       await pat.keyboard.down("KeyX");
-      const kc2 = await after((m) => m.t === "kc" && m.s === P, 3000, mark);
+      const kc2 = await after((m) => m.t === "kc" && m.s === P, ROOM_WAIT_MS, mark);
       await sleep(300);
+      const hardFrom = roomClock(cy);
       cy.send({ t: "slime", k: "harden" });
-      await after((m) => m.t === "slime" && m.s === C, 2000, mark);
+      await after((m) => m.t === "slime" && m.s === C, ROOM_WAIT_MS, mark);
       await sleep(Math.max(0, 700 - (Date.now() - (kc2?.at ?? Date.now()))));
       await pat.keyboard.up("KeyX");
+      curl = await after((m) => m.t === "b" && m.s === P, ROOM_WAIT_MS, mark);
+      const [hardAt, kickBy] = await Promise.all([hardFrom, curl ? roomClock(ada) : null]);
+      const clocked = hardAt !== null && kickBy !== null;
+      curlInTime = clocked && kickBy < hardAt + HARDEN_MS;
+      curlSaid = `the stone slides and knocks Bo over (${JSON.stringify(curl && { bo: curl.bo, c: curl.c, cu: curl.cu, cv: curl.cv })}; ${clocked ? `the room had the release at most ${kickBy - hardAt} ms after the earliest it can have had Cy's harden, which lasts ${HARDEN_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
     }
-    const curl = await after((m) => m.t === "b" && m.s === P, 3000, mark);
     await counterShot("curling-stone");
-    check(curl?.cu?.s === C && curl.cv?.to === B, `the stone slides and knocks Bo over (${JSON.stringify(curl && { bo: curl.bo, c: curl.c, cu: curl.cu, cv: curl.cv })})`);
-    check(curl && !lightNow(curl.cv.x) && !lightNow(curl.cu.x) && curl.cu.x > pool.x, `Bo is knocked out of the light, and the stone slides on past it into the dark (${curl?.cv?.x}, ${curl?.cu?.x}; the light ${Math.round(pool.x - pool.half)} to ${Math.round(pool.x + pool.half)})`);
-    await sleep(1600);
+    if (curl?.cu?.s === C || curlInTime) {
+      check(curl?.cu?.s === C && curl.cv?.to === B, curlSaid);
+      check(curl && !lightNow(curl.cv?.x) && !lightNow(curl.cu?.x) && curl.cu?.x > pool.x, `Bo is knocked out of the light, and the stone slides on past it into the dark (${curl?.cv?.x}, ${curl?.cu?.x}; the light ${Math.round(pool.x - pool.half)} to ${Math.round(pool.x + pool.half)})`);
+    } else {
+      seen(null, curlSaid, "the room may have had the release after the harden was over");
+      curl = null;
+    }
+    if (curl?.cu) await drawnPast([B, C], (m) => m.t === "b" && m.cu !== undefined, Math.max(IMPACT_MS + CURL_MS + 900, (curl.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS));
     for (const [name, page] of pages) {
       const sliding = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + 60, IMPACT_MS + CURL_MS - 60, (f) => f.fright === "curl", (f) => `${f.fright}@${Math.round(f.x)}`, { ownKick: true });
-      seen(curl ? sliding.ok : false, `${look}: ${name} draws Cy sliding as a stone (${calm(name) ? "less motion; " : ""}${sliding.story})`);
+      seen(curl ? sliding.ok : curlInTime ? false : null, `${look}: ${name} draws Cy sliding as a stone (${calm(name) ? "less motion; " : ""}${sliding.story})`);
       const rested_ = await drewDuring(page, C, (m) => m.t === "b" && m.cu, IMPACT_MS + CURL_MS + 80, IMPACT_MS + CURL_MS + 900, (f) => Math.abs(f.x - curl.cu.x) <= 6, undefined, { ownKick: true });
-      seen(curl ? rested_.ok : false, `${look}: ${name} draws the stone come to rest where the room put it, ${curl?.cu?.x} (${rested_.story})`);
+      seen(curl ? rested_.ok : curlInTime ? false : null, `${look}: ${name} draws the stone come to rest where the room put it, ${curl?.cu?.x} (${rested_.story})`);
       const knocked_ = await drewDuring(page, B, (m) => m.t === "b" && m.cv, (curl?.cv?.at ?? 0) + 150, (curl?.cv?.at ?? 0) + STUN_MS - IMPACT_MS - GETUP_MS, tipped, (f) => `${f.knock ? "knocked" : "up"}:${Math.round(f.tilt)}`, { ownKick: true });
-      seen(curl ? knocked_.ok : false, `${look}: ${name} draws Bo knocked over as the stone reaches him (${calm(name) ? "less motion; " : ""}${knocked_.story})`);
+      seen(curl ? knocked_.ok : curlInTime ? false : null, `${look}: ${name} draws Bo knocked over as the stone reaches him (${calm(name) ? "less motion; " : ""}${knocked_.story})`);
     }
 
     section(`${look}: the slimes: Bo (now a slime, hard) walks into Cy (soft) and is swallowed; both soft, they stick`);
@@ -1009,32 +1228,66 @@ try {
     await rested(B, C);
     await walkPat(150, 1);
     for (const kind of ["swallow", "stick"]) {
-      await rested(B, C);
-      await placeAll([cy, hx + 60, 1], [bo, hx + 220, -1]);
-      await sleep(400);
-      await watchAll([B, C], 3000);
-      mark = ada.seen.length;
-      // Cy goes soft (a press held: the harden turned); Bo hardens, or goes soft too.
-      cy.send({ t: "slime", k: "harden" });
-      bo.send({ t: "slime", k: "harden" });
-      await sleep(300);
-      cy.send({ t: "slime", k: "absorb" });
-      if (kind === "stick") bo.send({ t: "slime", k: "absorb" });
-      await after((m) => m.t === "slime" && m.s === C && m.k === "absorb", 2000, mark);
-      // Bo walks into Cy, and his phone says nothing more: the room sees them meet.
-      bo.send({ t: "m", x: bo.x, d: -1, r: bo.rev });
-      const goo = await after((m) => m.t === "goo", 3000, mark);
-      bo.send({ t: "m", x: bo.x, d: 0, r: bo.rev });
+      // What they do when they meet depends on what each still is then: Cy soft for ABSORB_MS from
+      // the room's absorb, taken only within ABSORB_TURN_MS of his harden; Bo hard for HARDEN_MS
+      // (a swallow) or soft for ABSORB_MS too (they stick). Judged on the room's clock (see
+      // roomClock): pings on each socket before and after its moves, and one after the meeting.
+      // (A fixed 300 ms between the harden and the absorb, then a walk, both by this machine's
+      // clock, could find a state over on a busy machine.) When those cannot prove both were still
+      // what they should be, it is set up again (TRIES times), after which it is not seen, which
+      // fails the run.
+      const kindSaid = kind === "swallow" ? "Cy swallows Bo and spits him out the far side" : "Bo and Cy stick together, then come apart";
+      let goo = null;
+      let gooInTime = false;
+      let gooSaid = "";
+      for (let attempt = 1; attempt <= TRIES && !(goo?.k === kind || gooInTime); attempt++) {
+        if (attempt > 1) {
+          console.log(`     (the slimes again: ${gooSaid})`);
+          await sleep(1200);
+        }
+        await rested(B, C);
+        await placeAll([cy, hx + 60, 1], [bo, hx + 220, -1]);
+        await sleep(400);
+        await watchAll([B, C], 3000);
+        mark = ada.seen.length;
+        // Cy goes soft (a press held: the harden turned); Bo hardens, or goes soft too.
+        const cyHardFrom = roomClock(cy);
+        cy.send({ t: "slime", k: "harden" });
+        const boHardFrom = roomClock(bo);
+        bo.send({ t: "slime", k: "harden" });
+        await sleep(300);
+        const cyAbsorbFrom = roomClock(cy);
+        cy.send({ t: "slime", k: "absorb" });
+        const cyAbsorbBy = roomClock(cy);
+        const boAbsorbFrom = kind === "stick" ? roomClock(bo) : null;
+        if (kind === "stick") bo.send({ t: "slime", k: "absorb" });
+        const boAbsorbBy = kind === "stick" ? roomClock(bo) : null;
+        await after((m) => m.t === "slime" && m.s === C && m.k === "absorb", ROOM_WAIT_MS, mark);
+        // Bo walks into Cy, and his phone says nothing more: the room sees them meet.
+        bo.send({ t: "m", x: bo.x, d: -1, r: bo.rev });
+        goo = await after((m) => m.t === "goo", ROOM_WAIT_MS, mark);
+        const gooBy = goo ? roomClock(ada) : null;
+        bo.send({ t: "m", x: bo.x, d: 0, r: bo.rev });
+        const [cyHard, boHard, cyAbsorb, cyAbsorbed, boAbsorb, boAbsorbed, met] = await Promise.all([cyHardFrom, boHardFrom, cyAbsorbFrom, cyAbsorbBy, boAbsorbFrom, boAbsorbBy, gooBy]);
+        const clocked = ![cyHard, boHard, cyAbsorb, cyAbsorbed, met].includes(null) && (kind === "swallow" || ![boAbsorb, boAbsorbed].includes(null));
+        // The absorbs taken (within the turn of each harden), and both still in their state when they met.
+        const turned = clocked && cyAbsorbed - cyHard < ABSORB_TURN_MS && (kind === "swallow" || boAbsorbed - boHard < ABSORB_TURN_MS);
+        const kept = clocked && met < cyAbsorb + ABSORB_MS && (kind === "swallow" ? met < boHard + HARDEN_MS : met < boAbsorb + ABSORB_MS);
+        gooInTime = turned && kept;
+        gooSaid = `${kindSaid} (${JSON.stringify(goo && { k: goo.k, s: goo.s, to: goo.to, x: goo.x, ox: goo.ox })}; ${clocked ? `the room had Cy's absorb at most ${cyAbsorbed - cyHard} ms after his harden (taken within ${ABSORB_TURN_MS}) and saw them meet at most ${met - cyAbsorb} ms after it (soft ${ABSORB_MS}) and ${met - (kind === "swallow" ? boHard : boAbsorb)} ms after Bo's ${kind === "swallow" ? `harden (${HARDEN_MS})` : `absorb (${ABSORB_MS})`}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
+      }
       await counterShot(kind === "swallow" ? "slime-swallows-slime" : "slimes-stick");
-      check(goo?.k === kind, `${kind === "swallow" ? "Cy swallows Bo and spits him out the far side" : "Bo and Cy stick together, then come apart"} (${JSON.stringify(goo && { k: goo.k, s: goo.s, to: goo.to, x: goo.x, ox: goo.ox })})`);
-      if (kind === "swallow") check(goo && goo.x < hx + 60, `Bo comes out on Cy's far side, at ${goo?.x} (Cy at ${hx + 60})`);
-      await sleep(1200);
+      if (goo?.k === kind || gooInTime) check(goo?.k === kind, gooSaid);
+      else seen(null, gooSaid, "the room may have seen them meet after a state was over");
+      if (goo?.k !== kind) goo = null;
+      if (kind === "swallow" && goo) check(goo.x < hx + 60, `Bo comes out on Cy's far side, at ${goo.x} (Cy at ${hx + 60})`);
+      if (goo) await drawnPast([B], (m) => m.t === "goo", MOVED[kind === "swallow" ? "swallowed" : "stick"].ms + 700);
       const kindDrawn = kind === "swallow" ? "swallowed" : "stick";
       for (const [name, page] of pages) {
-        const drawnIt = await drewDuring(page, B, (m) => m.t === "goo", 60, MOVED[kindDrawn].ms - 80, (f) => f.fright === kindDrawn, (f) => `${f.fright}`);
-        seen(goo ? drawnIt.ok : false, `${look}: ${name} draws Bo ${kind === "swallow" ? "swallowed and spat out" : "stuck to Cy"} (${calm(name) ? "less motion; " : ""}${drawnIt.story})`);
-        const landed = await drewDuring(page, B, (m) => m.t === "goo", MOVED[kindDrawn].ms + 80, MOVED[kindDrawn].ms + 700, (f) => Math.abs(f.x - goo.x) <= 6);
-        seen(goo ? landed.ok : false, `${look}: ${name} then draws Bo where the room put him, ${goo?.x} (${landed.story})`);
+        const drawnIt = goo ? await drewDuring(page, B, (m) => m.t === "goo", 60, MOVED[kindDrawn].ms - 80, (f) => f.fright === kindDrawn, (f) => `${f.fright}`) : { ok: gooInTime ? false : null, story: "the room said no such meeting" };
+        seen(drawnIt.ok, `${look}: ${name} draws Bo ${kind === "swallow" ? "swallowed and spat out" : "stuck to Cy"} (${calm(name) ? "less motion; " : ""}${drawnIt.story})`);
+        const landed = goo ? await drewDuring(page, B, (m) => m.t === "goo", MOVED[kindDrawn].ms + 80, MOVED[kindDrawn].ms + 700, (f) => Math.abs(f.x - goo.x) <= 6) : { ok: gooInTime ? false : null, story: "the room said no such meeting" };
+        seen(landed.ok, `${look}: ${name} then draws Bo where the room put him, ${goo?.x} (${landed.story})`);
       }
     }
 
