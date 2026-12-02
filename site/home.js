@@ -394,6 +394,8 @@ function wakeReveals() {
   }
   const sectionOf = (el) => el.closest("section, footer");
   const waiting = new Set();
+  /** The parts that have joined the waiting, now or earlier. */
+  const called = new Set();
   let busy = false;
   const pump = () => {
     if (busy || !heroDone || !waiting.size) return;
@@ -415,8 +417,15 @@ function wakeReveals() {
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
-        watch.unobserve(e.target);
-        waiting.add(e.target);
+        // A reader who has reached a part has passed every part before it, even one a quick
+        // scroll or a slow frame jumped over (it was never seen at the threshold): they all
+        // join, so none stays hidden and a later part never comes in before an earlier one.
+        for (const el of all.slice(0, all.indexOf(e.target) + 1)) {
+          if (called.has(el)) continue;
+          called.add(el);
+          watch.unobserve(el);
+          waiting.add(el);
+        }
       }
       pump();
     },
