@@ -870,10 +870,10 @@ try {
     // before any page reloads: a page loading the 3D view can starve the others of frames. Rob's
     // own phone from his press, as it draws them (drewDuring, ownLegs). (Only legs the kick went
     // under: a kick that knocked him took them down early.)
-    const legsUp = (h) => h.t === "stilts" && h.s === R;
-    if (under?.to === -1) await Promise.all([sam, rob].map((page) => drawnPast(page, R, legsUp, STILT_MS - STILT_DROP_MS - 50)));
+    const robsLegs = (h) => h.t === "stilts" && h.s === R;
+    if (under?.to === -1) await Promise.all([sam, rob].map((page) => drawnPast(page, R, robsLegs, STILT_MS - STILT_DROP_MS - 50)));
     for (const [name, page] of [["Sam", sam], ["Rob", rob]]) {
-      const legs = under?.to === -1 ? await drewDuring(page, R, legsUp, STILT_SQUAT_MS + 250, STILT_MS - STILT_DROP_MS - 50, (f) => f[2] > 80, { ownLegs: page === rob }) : { ok: null, story: "the kick did not go under them" };
+      const legs = under?.to === -1 ? await drewDuring(page, R, robsLegs, STILT_SQUAT_MS + 250, STILT_MS - STILT_DROP_MS - 50, (f) => f[2] > 80, { ownLegs: page === rob }) : { ok: null, story: "the kick did not go under them" };
       seen(legs.ok, `${name}'s phone draws Rob's legs out (${legs.story})`);
     }
     // Up again, and a phone reloaded while they are up draws them up if they still are when it
