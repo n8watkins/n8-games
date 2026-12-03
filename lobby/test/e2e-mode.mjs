@@ -96,7 +96,8 @@ check(/Only the one who started the party/.test(boNo.why) && boNo.v === "turn-ba
 A = await seat(ann);
 check(A.hello.room.mode === "turn-based" && A.hello.you.seat === 0, `Ann's next page, ${((Date.now() - switchedAt) / 1000).toFixed(1)} s after the switch, is seated as Ann, in turn-based`);
 check(A.hello.room.picker?.seat === 0, "Ann still holds the controls");
-await sleep(300);
+// Until Bo's socket has the room with Ann back (up to 10 s: a fixed 0.3 s judged a busy machine's late word).
+await B.c.wait((m) => m.room?.members.filter(Boolean).length === 2 && m.room.members.filter(Boolean).every((x) => x.connected), 10_000, 0).catch(() => null);
 const members = (B.c.room ?? B.hello.room).members.filter(Boolean);
 check(members.length === 2 && members.every((m) => m.connected), "nobody was let go by the hop: both players here and connected");
 check(![A, B, T].some((s) => s.c.seen.some((m) => m.t === "note" && m.k === "left")), "and nobody heard 'left'");
@@ -140,7 +141,8 @@ await sleep(SETTLE_MS + 300);
 since = { b: B.c.seen.length };
 const ann2 = A.hello.room.members[0];
 A.c.send({ t: "m", x: ann2.x + 40, d: 1, r: ann2.rev });
-await sleep(400);
+// Waited for (up to 10 s), not looked for after a fixed 0.4 s.
+await B.c.wait((m) => m.t === "m" && m.s === 0, 10_000, since.b).catch(() => null);
 check(B.c.seen.slice(since.b).some((m) => m.t === "m" && m.s === 0), "back in the character room, a move is passed on again");
 
 for (const s of [A, B, C, T]) s.c.ws.close();

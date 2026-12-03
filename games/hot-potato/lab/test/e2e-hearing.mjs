@@ -246,10 +246,20 @@ for (const [name, viewport] of SIZES) {
   // Hands-free: two turns queued, one tap; the second starts by itself. Escape stops the third.
   await page.evaluate(() => window.__turns.push([[200, "interim", "Edmonton"], [400, "final", [["Edmonton", 0.89], ["Edmundton", 0.89]]]], [[200, "interim", "Nairobi"], [250, "final", [["Nairobi", 0.85]]]]));
   await page.check("#handsFree");
+  // The page presses Escape itself the moment the 15th turn is in its log, inside the 400 ms
+  // before hands-free starts the next: a press from here, after looking at the log, came later
+  // than that on a busy machine, and the next turn had started.
+  await page.evaluate(() => {
+    const log = document.getElementById("log");
+    const watch = new MutationObserver(() => {
+      if (log.querySelectorAll("li").length < 15) return;
+      watch.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+    });
+    watch.observe(log, { childList: true, subtree: true });
+  });
   await page.click("#turn");
   await turnsDone(page, 15);
-  await page.locator("body").click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press("Escape");
   await page.waitForTimeout(1500);
   const starts = await page.evaluate(() => window.__starts);
   check(starts === 15, `hands-free started the next turn by itself, and Escape stopped the one after (${starts} starts)`);

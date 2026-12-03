@@ -474,7 +474,9 @@ function makeParty(tag) {
     return m;
   }
 
-  async function allAt(phase, list = [...live(), tv].filter(Boolean), timeout = 20000) {
+  // (Up to 60 s: every page reaching the phase is an event, and eight pages drawn in software on a
+  // busy machine took over 20 s to get the deal of match 3.)
+  async function allAt(phase, list = [...live(), tv].filter(Boolean), timeout = 60_000) {
     await Promise.all(list.map((p) => p.page.waitForFunction((ph) => document.querySelector(".pm")?.dataset.phase === ph, phase, { timeout })));
   }
 
@@ -1120,8 +1122,10 @@ function makeParty(tag) {
           await wait(2600);
           await sizes("reveal");
           await tap(reader, "Reveal all the rest");
-          await wait(500);
-          check(reader.view.step.allRevealed, "at eight players the reader can reveal all the rest at once");
+          // Until the reader's page hears the room reveal them (a fixed 0.5 s judged a busy machine's
+          // late word), up to 15 s.
+          for (let i = 0; i < 150 && !reader.view.step?.allRevealed; i++) await wait(100);
+          check(reader.view.step?.allRevealed, "at eight players the reader can reveal all the rest at once");
         },
         summary: async () => sizes("summary"),
       },

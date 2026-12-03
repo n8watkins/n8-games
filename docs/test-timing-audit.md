@@ -1,0 +1,196 @@
+# Wall-clock timing in the pre-deploy gate's tests
+
+An audit of every step in `.github/scripts/predeploy-steps.mjs` (16 steps, base `ed5b16b`) for checks that judge timing on the wall clock, so that a busy machine fails them while the game is fine.
+Line numbers are those of `ed5b16b`.
+
+What counts as a finding:
+
+- a fixed window measured on the test runner's clock (`Date.now()` in Node) around something the room or a page did;
+- a fixed sleep followed by a check that something has happened by then;
+- a count of frames expected inside a stretch of time;
+- a short timeout that doubles as an assertion ("the room answers within 3 s").
+
+What does not count:
+
+- a sleep followed by a check that something did NOT happen (a page did not reload, nothing was relayed): a busy machine only makes such a check weaker, never fail;
+- setup sleeps whose result is checked by state afterwards (walking a piece by its keys, then reading where the room has it);
+- checks already judged on the room's clock (`roomClock` pings, the room's own `now` and stamps) or on a page's own clock against when that page heard the message.
+
+How each finding is moved, in order of preference:
+
+1. **An event**: wait for the thing itself (a message, a page state, a frame drawn past the stretch being judged) with a generous timeout, instead of a fixed sleep.
+2. **The room's clock**: bracket each message with `roomClock` pings (`pong.s`), judge only when the brackets prove the timing, and otherwise set up and try again, up to three times, then report it as not seen (the pattern of #119, `e7cbbee`).
+3. **The page's own clock**: measure from when the page received the message, or from when the page itself began the move, with the page's own frame times.
+4. **A bound in the safe direction**: where only the runner's clock exists, use it only as a bound that a slow machine can widen but never break (time measured before a step and after it brackets what the room saw).
+
+## The failure that started this
+
+`test:moves`, "Rob's phone draws Rob's legs out (18 of 21 frames from 340 to 990 ms after it heard it show it (not at 931ms, 958ms, 986ms))".
+
+The window is built in `lobby/test/e2e-moves.mjs:748` (`drewDuring`, defined at `:506`), already on the page's own clock and from when the page heard `stilts`.
+That anchor is wrong for Rob's own phone: his page starts the legs at his key press and keeps that start when the room's word arrives within 400 ms (`lobby/public/move-state.js`, `heardStilts`).
+So on his phone the legs come down `STILT_MS` after the press, which is earlier than `STILT_MS` after it heard the room by the round trip; at load 50 that round trip was over 50 ms, and the last frames of the window fell after the legs had begun to fold.
+The game is right; the check measured Rob's own phone from the wrong moment.
+Fix: on the phone whose own move it is, measure from the press the page handled (its own clock) when the room's word came within 400 ms of it, as the page does.
+
+## `test:moves` (`lobby/test/e2e-moves.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 748 | Rob's own phone draws his legs out from 340 to 990 ms after it heard `stilts` | Page clock: from Rob's own key press when the room's word came within 400 ms of it (see above) |
+| 532 | `sleep(1700)`, then every phone drew Pat's pull (a page that has not heard the verdict by then fails) | Event: wait until the page has heard the verdict and drawn past the slide, or its watch is over |
+| 582 | `sleep(900)`, then the chain drawn out while the hook flew past Pat | Event: as above |
+| 689, 709, 744, 800, 832, 1014 | Fixed sleeps before the drawn checks of the train, the bonk, the legs, the gem, the soft slime and the shove | Event: as above |
+| 770, 854 | `sleep(1200)` after a reload, then what the reloaded phone drew | Event: until the page's watch has 1.2 s of its own frames, or is over |
+| 703-704 | The bonk: Rob's key and Ada's hook sent "at once"; if Rob's key reaches the room late, Ada's hook pulls him first and there is no bonk | Room clock: Ada throws once her socket hears Rob's throw, between pings; judged only when the pings prove her hook was out when his tip reached her; else tried again (3 times) |
+| 724-743 | Pat's kick passes under Rob's legs: pressed 200 ms after the room's word, it must reach the room within `STILT_MS` | Room clock: pings before Rob's key and after the kick; judged only when the kick was surely inside the legs' time; else tried again |
+| 728-739 | `sleep(200)`, then Rob's name tag, "lifted with his legs", is clear of the signs (on a late page the legs are not out yet: a false pass) | Event: wait until Sam's page draws the legs out, then measure |
+| 792-798 | Pat's page kicks as it hears Sam harden; the kick must reach the room within `HARDEN_MS` | Room clock: ping before Sam's key, ping after the kick; judged only when inside `HARDEN_MS`; else tried again |
+| 815-828 | The absorb: the key held a fixed `HOLD_MS + 120` ms, then Rob's hook must reach Sam while soft (`ABSORB_MS`) | Event: held until the room says soft; room clock: the room's own `soft` left, read between pings, against pings around Rob's throw; else tried again |
+| 912, 951 | `waitForFunction(..., 2000)` for the page to send its absorb; a slower page fails | Longer timeout (10 s): it is an event |
+| 953-966 | `sleep(2200)`, then Sam's phone has heard the refusal | Event: wait for the page to hear `slime-no` |
+| 992 | The shove: Sam walks for at most 5 s by the runner's clock | Event: walk until the room has shoved Pat twice and 100 units, for up to 15 s |
+| 1110-1112 | `sleep(400)`, then Rob's legs: refused if his page still has the hook out | Event: wait until Rob's page has its hook back in |
+| 528, 529, 578, 580, 610, 658, 664, 665, 705, 725, 742, 763, 794, 797, 817, 825 | `after(..., 2000/3000)`: the room's word within 2 or 3 s, else the check fails | Longer timeout (10 s): each is an event the room always sends |
+
+Not moved:
+
+- `:1136` `SWAP_DRAWS_MS` (two frames within 30 s) and `:1235` (a page with no frame for 2 s is not judged): already loose bounds kept on purpose, measured on the page's own clock.
+- `:893` "ready by the second frame, or within 100 ms": on the page's own clock against what the room told it.
+
+## `test:counters` (`lobby/test/e2e-counters.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 364-368 | `Date.now() - hard.at < HARDEN_MS - 300`: Cy's harden must be heard less than 700 ms before Pat's release, on the runner's clock; then the release must reach the room while Cy is hard | Room clock: ping before Cy's harden on his socket, ping after Pat's kick; judged only when the kick was inside `HARDEN_MS`; else tried again |
+| 397-406 | Ada's fade, then Pat's release after `sleep(300)`; and `downFor > BIG_SCARE_MS - (Date.now() - b.at) - 50`, the room's time left against the runner's time since it heard the kick | Room clock: pings around the fade and the kick; the room's `down` read between pings gives the scare's whole length as a range; judged when the range tells a big scare from a plain one, else tried again |
+| 323, 378, 409, 447, 472, 552, 572, 623, 643, 718, 765, 819, 882, 910, 943, 962, 996, 1031 | A fixed sleep before every drawn check: a page that heard the move late has drawn none of it yet | Event: wait until the page has heard it and drawn past the stretch, or its watch is over |
+| 451 | Walking speeds measured from 700 ms after the page heard "walk" to `WALK - 100` ms after, the walk's length timed by the runner | Page clock: up to 100 ms before the page heard the stop |
+| 546-551 | Ride the hook: Bo kicks 60 ms after he hears the pull; it must reach the room inside the counter window | Room clock: pings around Ada's hook and after the kick, as the cut; else tried again |
+| 567-571 | The same from Pat's page | Room clock, as above |
+| 637-642 | Cannonball: Cy hardens as he hears the pull | Room clock, as above |
+| 897-907 | Ghosts meet: both fade, then drift; they must meet before the fade is over | Room clock: pings around the fades and after the pop; judged only when the fades were surely on; else tried again |
+| 926-942 | Boo the stilts: Ada's legs up, Bo drifts through her, polled by `where()` every 30 ms, and boos; the boo must reach the room while her legs are up | Room clock: pings before her legs and after the boo; judged only when inside `STILT_MS`; else tried again |
+| 984-992 | The curling stone: release timed 700 ms after `kc` on the runner's clock; Cy must still be hard | Room clock, as the bounce above |
+| 1018-1026 | The slimes: harden, `sleep(300)`, absorb, then walk into each other; both must still be in their state when they meet | Room clock: pings around each slime's move and after the `goo`; judged only when inside `HARDEN_MS` and `ABSORB_MS`; else tried again |
+| 289, 292, 360, 366, 370, 397, 399, 402, 549, 569, 570, 608, 640, 711, 755, 809, 810, 866, 899, 904, 927, 929, 939, 959, 985, 988, 992, 1023, 1026 | `after(..., 2000/3000)` | Longer timeout (10 s) |
+
+Already on the room's clock (#119): the cut (583-622), the steal (683-717), the tug of war (730-764), the plant (780-816), the empty hook (839-881).
+
+## `test:release` (`lobby/test/e2e-release.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 785 | After the game, the older protocol's socket is closed within 5 s | Event: wait for the close, up to 30 s |
+
+Not moved: `:585`, `:723`, `:748`, `:781`, `:859`, `:886`, `:943`, `:980` wait a fixed time and check that a page did not reload or a socket stayed open; a busy machine only makes them weaker.
+`:733` waits out the page's own ten-second cache, then waits for the reload as an event.
+
+## `test:who-am-i` (`games/who-am-i/test/e2e-who-am-i.mjs`)
+
+Match 4 times the away clock (a 20 s grace on the test server) on the runner's clock throughout.
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 833-836 | `rested`: waits `ranMs + 1000` on the runner's clock for the grace to wind back up | Room's word: until the room's view of the guesser carries no `awayIn` or `awaySpare` (the clock is whole again) |
+| 870-889 | The stills taken in one hide must take under `AWAY_MS - 2000` (18 s) | Taken a few at a time, each in a hide of its own, so a slow screenshot cannot use up the grace; the check is that the countdown still runs after each |
+| 902 | The first countdown reads within 4 s of the whole grace | Bound in the safe direction: no more than the grace, and no less than the grace less the time since the hide began |
+| 905-907 | `wait(2000)`, then the countdown has gone down a second | Event: wait for it to go down |
+| 908-910 | The timed part must reach 60% of the grace before it is due | Shown at 60% of the grace or at once if already past it, while the room says time is left |
+| 917 | The time to spare within 2 s of the runner's estimate | Room's word: the page shows the room's `awaySpare`; and that lies between the brackets of the hide and the show on the runner's clock |
+| 918-921 | `wait(1000)` then the countdown gone; `wait(BACK_NOTE_MS)` then the note gone | Event: wait for each |
+| 925-931 | The forfeit within -2 s to +5 s of the runner's estimate of the grace left | Room's word: the grace left when hidden again is the room's `awayIn`; the card may not come before it, and comes within a loose bound after |
+
+## `test:paper-masks` (`games/paper-masks/test/e2e-paper-masks.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 1123-1124 | `wait(500)`, then the reader's view says every answer is revealed | Event: wait for that view |
+| 477 | `allAt`: every page in the phase within 20 s, else the party stops (found by the run at load 30: eight pages missed the deal of match 3) | Longer timeout (60 s): it is an event |
+
+Not moved: `:603` checks that a page did not send a tap by itself in 1.2 s (only weaker on a busy machine); the other waits come before stills and audits.
+
+## `test:cork` (`lobby/test/e2e-cork.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 533-535 | `sleep(8000)`, then the room runs no timer after the game's six-second rest | Event: poll the room until its timer stops, up to 30 s |
+
+Not moved:
+
+- `:486` and `:590` (the round ended within 0.5 s of when the game called time) and `:562` (the room budget counted each round second for second, within `AROUND`): judged on the room's own clock; what they measure is the room's own timers, which is the point of the checks.
+- `:462` (a reload in the middle only where the round leaves time for it): a decision on the runner's clock about whether the check fits, not a judgement of the game.
+
+## `test:hot-potato` (`games/hot-potato/test/e2e-game.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 639 | "Paris" judged within 4 s of the tap, on the runner's clock | Page clock: from the tap to the verdict |
+| 904-906 | `waitForTimeout(1200)`, then the fuse has burnt 900 ms | Event: wait for the fuse to burn that far while still listening |
+| 939-941 | `waitForTimeout(1500)`, then the stress has climbed | Event: wait for it to climb |
+| 771-773 | `waitForTimeout(400)` after a resize, then the fuse has burnt on | Event: wait for it to burn on |
+| 1038-1040 | `waitForTimeout(800)`, then the fuse burns again after the pause | Event, as above |
+| 1186-1193 | The broken recogniser gives way to typing within 6 s of the runner's clock | Page clock: from the tap to the word box, as the page counts it |
+| 1393-1405 | At least 20 frames drawn in the fuse and 20 in the doom | Not moved: the phases last as long as the game's own timers make them; the frames a starved page draws in them cannot be waited for |
+
+Not moved: `:805`, `:836`, `:1024`, `:1048`, `:1195`, `:1216` check that nothing changed (no redraw, the fuse held, at most so many starts) over a fixed time: only weaker on a busy machine.
+
+## `test:home` (`site/test/e2e-home.mjs`)
+
+No finding.
+The entrances (`:218`, `:224`) are timed on the page's own clock, and the page chains each part from the one before (`site/home.js`, `pump`), so a busy page spaces them further apart, never closer.
+
+## `test:tin-derby` (`games/tin-derby/test/e2e-room.mjs`, `--only=short`)
+
+No change.
+The troubles and every hand-over are judged on the room's own clock (its race steps and `quiet`/`gap`), as the file says.
+One loose bound stays on the runner's clock by design (`:770`, the stall's hand-over within 3.5 s of the 4 s stall): the stall itself is made by the runner's relay, so there is no room clock for its start.
+
+## `test:lobby` (`lobby/test/e2e-lobby.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 93 | `sleep(300)`, then the keep-alive was answered | Event: wait for the pong |
+| 259, 262, 284 | A socket closed within 3 s | Longer timeout (15 s) |
+| 277 | `sleep(800)`, then the old form's socket is closed | Event: wait until it is, up to 15 s |
+| 291, 295, 304, 312 | `sleep`, then the room counts so many sockets that said nothing | Event: poll the room until it does, up to 15 s |
+| 323 | `sleep(400)`, then the one move was relayed and the room sent its fix | Event: wait for the relay and the fix, then a short wait for anything more |
+| 413 | The room everyone left is gone 68 s after, on the runner's clock (its alarm is due at 60 s) | Event: poll for it to be gone, up to 68 s plus 30 s |
+
+Not moved: `:115`, `:237`, `:361` and the quiet minute check that nothing happened; `:148` stamps the corks from the room's own start time.
+
+## `test:hearing` (`games/hot-potato/lab/test/e2e-hearing.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 250-254 | Escape, pressed by the runner after the 15th turn, must land within the 400 ms before hands-free starts the next | Page clock: the page presses Escape the moment its 15th turn is in the log, as the moves test's pages kick on hearing a hook |
+
+## `test:two-rooms` (`lobby/test/e2e-two-rooms.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 157 | The note "Ann moved the party here" within 3 s | Longer timeout (15 s): it is an event |
+| 223-231 | Bo's page "arrived a moment ago" (`at: Date.now()`) must hear the switch within the loop guard's 3 s, or it is not held | Page clock: Bo's page keeps its arrival fresh until the switch reaches it |
+
+## `test:cork:switches`, `test:table`
+
+No finding: their waits come before stills or check that nothing happened.
+
+## `test:mode` (`lobby/test/e2e-mode.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 99-101 | `sleep(300)`, then Bo's socket sees both players connected | Event: wait for that room view |
+| 143-144 | `sleep(400)`, then Ann's move was relayed to Bo | Event: wait for it |
+
+## `test:room` (`party-kit/test/e2e-room.mjs`)
+
+| Line | What it asserts | Change |
+| --- | --- | --- |
+| 107, 110, 154 | A socket closed within 3 s | Longer timeout (15 s) |
+| 120 | `sleep(800)`, then the old form's socket is closed | Event: wait until it is |
+| 126, 128, 148, 157 | The room's word within 3 s | Longer timeout (15 s) |
+| 133 | `sleep(500)`, then six of twelve silent sockets still open | Event: poll until six are left, up to 15 s |
+| 174-177 | A cork stamped 3.5 s into the round from a time read before a 3.6 s sleep | Stamped with the round time when it is sent, as a page does |
+
+Not moved: `:215`, the round's length on the room's own clock (`now` on its messages).

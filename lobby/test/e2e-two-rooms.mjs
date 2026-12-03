@@ -154,7 +154,8 @@ try {
   check(true, "every page moved itself to the plain waiting room: both phones and the big screen");
   const boAfter = await readAfterMove(bo, () => JSON.parse(sessionStorage.getItem("party-kit:session:/api/lobby")).token);
   check(boBefore === boAfter, "Bo kept his seat's session through the move: the same token");
-  await bo.waitForSelector(".line.noting", { timeout: 3000 }).catch(() => null);
+  // (Up to 15 s: the note is an event, and a busy machine's page can take seconds to show it.)
+  await bo.waitForSelector(".line.noting", { timeout: 15_000 }).catch(() => null);
   const said = await bo.locator(".line-note").textContent().catch(() => "");
   check(said === "Ann moved the party here", `Bo's Table says who moved it, in the line under its heading: "${said}"`);
   await bo.waitForTimeout(600);
@@ -220,12 +221,19 @@ try {
   await ann.waitForTimeout(MODE_COOLDOWN_MS);
   // Bo's phone heard the first switch late, so its page arrived at the Table only a moment ago:
   // the loop guard holds its next hop, and it must go by itself once the guard lets it.
-  await bo.evaluate(() => sessionStorage.setItem("n8games:hop", JSON.stringify({ at: Date.now(), to: "/party/", text: "", said: true })));
+  // "A moment ago" is kept true on Bo's page's own clock until the switch reaches it (its cover
+  // goes up): set once from here, the guard's 3 s (mode.js, HOP_GAP_MS) could run out on a busy
+  // machine before the page heard the switch, and it went at once, unheld.
+  await bo.evaluate(() => {
+    const arrive = () => sessionStorage.setItem("n8games:hop", JSON.stringify({ at: Date.now(), to: "/party/", text: "", said: true }));
+    arrive();
+    const fresh = setInterval(() => (document.querySelector(".hop-cover") ? clearInterval(fresh) : arrive()), 200);
+  });
   await ann.click(".switch-option[data-mode=party-games]");
   // Ann's cover is up only a moment before her page goes (not waited for, as it may be gone).
   // Bo's held page: its link and words read in one look inside the page, as it goes by itself soon.
   const held = await bo
-    .waitForFunction(() => (document.querySelector(".hop-link") && document.querySelector(".hop-words")?.textContent) || null, null, { timeout: 4000, polling: 20 })
+    .waitForFunction(() => (document.querySelector(".hop-link") && document.querySelector(".hop-words")?.textContent) || null, null, { timeout: 15_000, polling: 20 })
     .then((h) => h.jsonValue())
     .catch(() => null);
   await shot(bo, "25-table-hop-held-390x844", true);

@@ -66,6 +66,12 @@ function connect(session, lag = 0, { hello = true, oldForm = false, from = null 
   };
 }
 const within = (promise, ms) => Promise.race([promise, sleep(ms).then(() => null)]);
+/** How long the run waits for a close or a word the room always sends: not a judgement of its speed (a busy machine can take seconds to deliver either). */
+const ROOM_WAIT_MS = 15_000;
+/** Waits until `test()` holds, for `ms` at most, looking every 50 ms (instead of looking once after a fixed sleep). */
+async function until(test, ms = ROOM_WAIT_MS) {
+  for (const end = Date.now() + ms; !test() && Date.now() < end; ) await sleep(50);
+}
 
 const a = await post("/rooms", { nickname: "Ann" });
 check(a.ok && /^\d{4}$/.test(a.pin) && a.seat === 0, "create a room: a 4-digit PIN and seat 1 (" + a.pin + ")");
@@ -104,10 +110,10 @@ await sleep(400);
 check(quiet.seen.length === 0 && quiet.ws.readyState === 1, "a socket that has not said hello hears nothing of the room, and Cy is not connected by it");
 check(A.seen.findLast((m) => m.room).room.seats[2].connected === false, "the seat it might have named is still not connected");
 quiet.ws.send(JSON.stringify({ t: "ready", v: true }));
-const shut = await within(quiet.closedWith, 3000);
+const shut = await within(quiet.closedWith, ROOM_WAIT_MS);
 check(shut?.code === 4001 && quiet.seen.length === 0, "anything but a hello as its first message closes it (4001), having heard nothing: " + JSON.stringify(shut));
 const wrong = connect({ code: a.code, token: "not-a-token" });
-const wrongShut = await within(wrong.closedWith, 3000);
+const wrongShut = await within(wrong.closedWith, ROOM_WAIT_MS);
 check(wrongShut?.code === 4003 && wrongShut.reason === "bad_token" && wrong.seen.length === 0, "a hello with a wrong token is refused (4003), having heard nothing");
 // The old form: the token in the address, as a page loaded before November 2026 opened its
 // socket. Closed at once as a wrong token, even with a seat's real token, and told nothing. (The
@@ -117,20 +123,22 @@ check(wrongShut?.code === 4003 && wrongShut.reason === "bad_token" && wrong.seen
 // unit tests.)
 for (const session of [c, { code: a.code, token: "not-a-token" }]) {
   const old = connect(session, 0, { oldForm: true });
-  await sleep(800);
+  await until(() => old.ws.readyState >= 2);
   check(old.ws.readyState >= 2 && old.seen.length === 0, `the old form, ?token= in the address, is closed having heard nothing (${session === c ? "Cy's real token" : "a token that names nobody"})`);
 }
 check(A.seen.findLast((m) => m.room).room.seats[2].connected === false, "and Cy's seat is still not connected by it");
 // Cy's page, the current way: her leave gives the seat up.
 const cy = connect(c);
-await cy.wait((m) => m.t === "hello", 3000);
+await cy.wait((m) => m.t === "hello", ROOM_WAIT_MS);
 cy.send({ t: "leave" });
-const cyGone = await A.wait((m) => m.t === "room" && m.room.seats[2] === null, 3000).catch(() => null);
+const cyGone = await A.wait((m) => m.t === "room" && m.room.seats[2] === null, ROOM_WAIT_MS).catch(() => null);
 check(!!cyGone, "a leave said on her socket gives her seat up");
 // More sockets that say nothing than one address may keep waiting: its oldest are let go.
 const idle = Array.from({ length: 12 }, () => connect(a, 0, { hello: false, from: "198.51.100.9" }));
 await Promise.all(idle.map((s) => s.opened));
-await sleep(500);
+// Until the room has let the oldest go, then a moment for anything more.
+await until(() => idle.filter((s) => s.ws.readyState === 1).length === 6);
+await sleep(300);
 const stillOpen = idle.filter((s) => s.ws.readyState === 1).length;
 check(stillOpen === 6 && idle.every((s) => s.seen.length === 0), `twelve sockets from one address that say nothing: the room keeps ${stillOpen} (six at most), and tells none of them anything`);
 for (const s of idle) s.ws.close();
@@ -145,16 +153,16 @@ for (const s of idle) s.ws.close();
   await Promise.all(flood.map((s) => s.opened));
   await sleep(250);
   phone.send({ t: "hello", token: cy.token });
-  const seated = await phone.wait((m) => m.t === "hello", 3000).catch(() => null);
+  const seated = await phone.wait((m) => m.t === "hello", ROOM_WAIT_MS).catch(() => null);
   check(!!seated && flood.every((s) => s.seen.length === 0), "a phone whose hello lands after 300 silent sockets from 40 other addresses is still seated, and none of them heard anything");
   // Leaving with a second socket of the same seat open: both are closed, not only the one that said so.
   const tab = connect(cy, 0, { from: home });
   await tab.wait((m) => m.t === "hello");
   phone.send({ t: "leave" });
-  const tabShut = await within(tab.closedWith, 3000);
+  const tabShut = await within(tab.closedWith, ROOM_WAIT_MS);
   check(tabShut?.code === 4003 && tabShut.reason === "left", "leaving closes the seat's other socket too (4003 left): " + JSON.stringify(tabShut));
   for (const s of flood) s.ws.close();
-  await A.wait((m) => m.t === "room" && m.room.seats.filter(Boolean).length === 2, 3000);
+  await A.wait((m) => m.t === "room" && m.room.seats.filter(Boolean).length === 2, ROOM_WAIT_MS);
   await sleep(300);
 }
 A.send({ t: "name", v: "Ann" });
@@ -170,9 +178,11 @@ A.send({ t: "start" });
 const start = await B.wait((m) => m.t === "start");
 check(start.room.phase === "playing" && start.s && start.room.seats.filter(Boolean).length === 2, "start: both players get the round and its first snapshot");
 
-// Inputs only: fire once and see the room relay it to the other player.
-const fireAt = (Date.now() - start.s.startAt) / 1000 - 3 + 3.5;
-await sleep(3600);
+// Inputs only: fire once and see the room relay it to the other player. Stamped with the round's
+// time as it is sent, as a page stamps its corks (a stamp worked out before a 3.6 s sleep was
+// stale by however late a busy machine woke from it), half a second into the round.
+await sleep(Math.max(0, start.s.startAt + 3500 - Date.now()));
+const fireAt = (Date.now() - start.s.startAt) / 1000 - 3;
 A.send({ t: "in", d: { f: [fireAt, 0, 1.12] } });
 const relayed = await B.wait((m) => m.t === "ev" && m.ev.some((e) => e.k === "f" && e.seat === 0), 5000).catch(() => null);
 check(!!relayed, "an input from one seat reaches the other as an event");
