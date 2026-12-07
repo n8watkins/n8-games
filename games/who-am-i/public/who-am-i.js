@@ -1117,7 +1117,9 @@ export function mount(container, ctx) {
       const box = el("div", `wa-board-row${isMe(p.seat) ? " me" : ""}`, "", grid);
       const words = el("div", "wa-board-words", "", box);
       el("b", "", nameOf(p.seat), words);
-      el("span", "", p.left ? "Left" : isMe(p.seat) ? "You" : `${plural(p.correct, "right guess")}`.replace("right guesss", "right guesses"), words);
+      const label = el("span", "", p.left ? "Left" : isMe(p.seat) ? "You" : `${p.correct} right`, words);
+      // "guess" or "guesses" after it, left out on the narrowest phones so the label keeps to one line.
+      if (!p.left && !isMe(p.seat)) el("span", "wa-wide", p.correct === 1 ? " guess" : " guesses", label);
       const n = el("span", "wa-board-n", String(p.score), box);
       n.setAttribute("aria-label", `${nameOf(p.seat)} has ${plural(p.score, "point")}`);
     }

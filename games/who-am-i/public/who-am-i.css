@@ -948,6 +948,13 @@
   font-size: 12px;
   font-weight: 700;
 }
+/* One line in every box, so the two boxes lay out alike. */
+.wa-board-words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .wa-board-n {
   font-size: 30px;
   font-weight: 900;
@@ -1270,6 +1277,10 @@
   }
   .wa-switch-row {
     flex-wrap: wrap;
+  }
+  /* The score boxes say "2 right": "guesses" does not fit beside the number. */
+  .wa-board .wa-wide {
+    display: none;
   }
   /* How to play stays on the first line, beside the scores. */
   .wa-bar .wa-tools {

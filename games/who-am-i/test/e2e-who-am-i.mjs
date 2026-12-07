@@ -909,6 +909,15 @@ try {
       // Change settings and Share result side by side are the same height, whatever their words take.
       const pair = await ann.page.evaluate(() => [...document.querySelectorAll(".wa-act .wa-row.two .wa-btn")].map((b) => Math.round(b.getBoundingClientRect().height)));
       check(pair.length === 2 && pair[0] === pair[1], `final, Ann at ${w}x${h}: Change settings and Share result are the same height (${pair.join(" and ")})`);
+      // The two score boxes lay out alike: the same height, each label on one line.
+      const boxes = await ann.page.evaluate(() =>
+        [...document.querySelectorAll(".wa-board-row")].map((b) => {
+          const label = b.querySelector(".wa-board-words > span");
+          const line = parseFloat(getComputedStyle(label).lineHeight) || 17;
+          return { h: Math.round(b.getBoundingClientRect().height), lines: Math.round(label.getBoundingClientRect().height / line), text: label.textContent };
+        }),
+      );
+      check(boxes.length === 2 && boxes[0].h === boxes[1].h && boxes.every((b) => b.lines <= 1), `final, Ann at ${w}x${h}: the two score boxes lay out alike (${JSON.stringify(boxes)})`);
       // The reveal is never under the buttons for good: every card can be scrolled into view clear of them.
       const covered = await ann.page.evaluate(() => {
         const act = document.querySelector(".wa-act");
