@@ -519,7 +519,7 @@ async function worstReveal(phone) {
 
 /** One phone at every size, then the big screen at both of its sizes, for one phase. */
 async function sizes(phone, phase) {
-  for (const [w, h] of [[320, 568], [844, 390], [1280, 720], [390, 844]]) {
+  for (const [w, h] of [[320, 568], [375, 667], [844, 390], [1280, 720], [390, 844]]) {
     await phone.page.setViewportSize({ width: w, height: h });
     await wait(350);
     await fits(phone, `${phase}, ${phone.name} at ${w}x${h}`, { screen: false });
