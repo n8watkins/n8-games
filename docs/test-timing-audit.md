@@ -212,3 +212,32 @@ The same file's other whole-round tests were split the same way, a few seeds to 
 
 Not fixed here (outside this branch's folders), each past 5 s only at load 47 to 56 and never at 28 to 41:
 `games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view"), `site/test/release.test.js` ("a build that carries the releases before it", which also builds), and `lobby/test/public-files.test.js` (Who Am I?'s 700 names against every served file).
+
+### `test:moves`: "Pat jumps as it arrives: the hook passes under him"
+
+In the side-by-side gate on the graphics card (load about 25, with the other steps' browsers), in 3D: `{"o":"pull","to":3}`.
+Pat's page jumps the moment it hears Rob throw, and the room takes a jump against the hook only until `HOOK_LATE_MS` after the tip reached him (`shared/robot.js`, `jumpedOver`): about 330 ms after it took the throw, for the throw to reach Pat's page, the page to jump and the jump to reach the room.
+The check took that round trip for granted; on a busy machine it can take longer, and then the room is right to pull him.
+This was the one hook check #130 left on the runner's assumptions: the kick that bats the hook away beside it already tried again when the kick came after the verdict.
+Fix (`lobby/test/e2e-moves.mjs`): judged on the room's clock, as the bonk and the legs: a ping before Rob's key is the earliest the room can have taken the throw, and a ping sent once Ada's socket hears the room relay Pat's jump is the latest it can have had the jump.
+The check is judged only when those prove the jump reached the room by `strikeIn + HOOK_LATE_MS`; otherwise it is set up again (`TRIES`), after which it is not seen (and a check not seen in both looks fails the run, so a page that never jumps still fails).
+The miss that follows and its drawn chain are judged only after a jump the room took.
+
+Reproduction: not reproduced; see the report of the branch's pull request for the runs.
+
+### `test:moves`: "Sam's phone draws the chain out while the hook flies on past Pat"
+
+Found while reproducing the above, not one of the three: with only the 3D look (`--looks=3d`), at load 55 to 70, two runs side by side both failed with "119 frames in the flight, 59 with the chain".
+The room's miss reached Sam's phone about 2.2 s after the throw, but a phone waits for the room's word only `HOOK_AIM_MS + HOOK_FLIGHT_MS + HOOK_WAIT_MS` (1.23 s) from when it heard the throw, then winds the chain back by itself (`shared/robot.js`, `hookDrawn`); the check judged every frame until the miss.
+Fix: both chain checks (the pull and the miss) judge frames only until the phone's own wait is over when the word came after it.
+The miss reaching the phone 2.2 s late is the room's alarm, which a starved local Worker fired late; it was not looked into further.
+
+### `test:counters`: the curling stone, as Pat's own phone draws it
+
+In the same gate run, flat look, three checks on Pat's phone: Cy "sliding as a stone" (frames at 329 to 393 ms showed him standing), "come to rest" (frames at 1044 to 1140 ms still sliding), and Bo "knocked over as the stone reaches him" (frames at 393 to 523 ms not tipped yet); the big screen drew all three right.
+Those checks timed Pat's phone from his key coming up, as the page times his own charged kick (`move-state.js`, `heardChargedKick`).
+But the page keeps that start only while its drawn kick (390 ms) is still on when the room's word comes; heard after that, it draws the kick and all it set going from the word itself.
+On a busy machine the word came 400 ms after the key: the page drew the stone from then, about 230 ms later than the check expected, and no page can draw the stone before it has heard of it.
+The page is right; the check had one of the page's two rules.
+Fix (`lobby/test/e2e-counters.mjs`, `drewDuring` with `ownKick`): the test's listener reads the kick's start from the page itself (`attack.at` of the kicker's piece, once the page has handled the word) and times from there, as the page does (a plain kick: no earlier than `IMPACT_MS` before the word); and frames drawn before the page heard the word are not judged.
+Reproduced the same way under load: "3d: Pat's phone draws Bo knocked flying, eyes shut (3 of 4 frames from 250 to 590 ms ... (not at 277ms:1431))", the charged kick into Bo, on the same `ownKick` timing.

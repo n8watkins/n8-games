@@ -24,7 +24,7 @@
 //                      once), plant (Cy up on his legs as the hook lands), the empty hook (Bo, now a
 //                      ghost, fades in the air)
 import { mkdirSync } from "node:fs";
-import { GETUP_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
+import { BUMP_COOLDOWN_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, FADE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS } from "../shared/slime.js";
@@ -491,18 +491,21 @@ try {
     if (b?.sc === A || scareInTime) check(b?.sc === A && b.c > 0, scareSaid);
     else seen(null, scareSaid, "the room may have had the release after the fade was over");
     if (b?.sc === A) {
-      // How long the room keeps him down in all: its time left, read between pings, plus the time
-      // since the kick (between the pings around the release). Told apart from a plain scare only
-      // when the pings are close enough together; otherwise not seen.
-      const viewFrom = await roomClock(ada);
-      const downFor = (await where())[P].down;
-      const viewBy = await roomClock(ada);
-      const known = downFor > 0 && viewFrom !== null && viewBy !== null && kickFrom !== null && kickBy !== null;
-      const [least, most] = known ? [downFor + viewFrom - kickBy, downFor + viewBy - kickFrom] : [null, null];
-      const told = known && most - least < BIG_SCARE_MS - SCARE_MS - 100;
-      const downSaid = `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left: ${known ? `${least} to ${most} ms in all on the room's clock` : "not clocked"}; a big scare ${BIG_SCARE_MS}, a scare ${SCARE_MS})`;
-      if (told) check(most >= BIG_SCARE_MS - 50 && least <= BIG_SCARE_MS + 50, downSaid);
-      else seen(null, downSaid, "the pings were too far apart to tell a big scare from a plain one");
+      // How long the room keeps him down in all, from one look at the room: the time he has left
+      // down, and the time since the room took his kick, which is what his kick's cooldown has
+      // run (LobbyCore.bump: `bumpAt` and the scare's `stunUntil` from one moment; bumpView gives
+      // `down` and `cool` from one other). Exact on the room's clock, with no ping around it. (It
+      // was bracketed by pings around the release and the look; at load 40 those were more than
+      // the 500 ms apart that tell a big scare from a plain one, and the check went unseen, which
+      // fails the run.)
+      // A look after he is up again still tells: his safe time after it (`safe`, IMMUNE_MS past
+      // the scare) runs on from the same moment, while the cooldown does.
+      const { down: downFor, safe, cool } = (await where())[P];
+      const since = cool > 0 ? BUMP_COOLDOWN_MS - cool : null;
+      const total = since === null ? null : downFor > 0 ? downFor + since : safe > 0 ? safe + since - IMMUNE_MS : null;
+      const downSaid = `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left, safe ${safe} ms more, ${since} ms after the kick: ${total ?? "?"} ms in all on the room's clock; a big scare ${BIG_SCARE_MS}, a scare ${SCARE_MS})`;
+      if (total !== null) check(Math.abs(total - BIG_SCARE_MS) <= 50, downSaid);
+      else seen(null, downSaid, "the room looked at more than the kick's cooldown after it");
     }
     // A picture of him frozen with fright (a long freeze: well inside it).
     await still("charge-through-a-faded-ghost");
