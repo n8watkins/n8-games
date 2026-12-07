@@ -23,7 +23,7 @@
 //                   it is soft, draw them so; and every standing piece facing the way the room
 //                   has it (Pat turned left first: his own phone's piece, and Sam's phone's Pat)
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
-import { HOOK_AIM_MS, HOOK_COOLDOWN_MS, HOOK_GRAB, HOOK_HAND, HOOK_LATE_MS, HOOK_SPEED, PULL_MS, STILT_COOLDOWN_MS, STILT_DROP_MS, STILT_MS, STILT_SQUAT_MS, TRAIN_MS, pullEase } from "../shared/robot.js";
+import { HOOK_AIM_MS, HOOK_COOLDOWN_MS, HOOK_FLIGHT_MS, HOOK_GRAB, HOOK_HAND, HOOK_LATE_MS, HOOK_SPEED, HOOK_WAIT_MS, PULL_MS, STILT_COOLDOWN_MS, STILT_DROP_MS, STILT_MS, STILT_SQUAT_MS, TRAIN_MS, pullEase } from "../shared/robot.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS, HOLD_MS, MELT_MS, SLIME_COOLDOWN_MS, SNAP_MS } from "../shared/slime.js";
 import { CHARGE_HOLD_MS, CHARGE_MIN_MS } from "../shared/bump.js";
 import { MOVED, slideLanding } from "../shared/moves.js";
@@ -603,39 +603,87 @@ try {
       seen(ok, `${name}'s phone draws Pat pulled across the floor from ${start} to ${end}, upright, never knocked (${story})`);
     }
     // The chain out: every frame Sam's phone drew while Rob's hook flew (after its aim, until the
-    // phone heard the verdict) shows it.
+    // phone heard the verdict) shows it. But a phone waits for the room's word only so long
+    // (HOOK_WAIT_MS after the tip's whole flight, from when it heard the throw: shared/robot.js,
+    // hookDrawn) and then winds the chain back itself; a verdict heard after that finds no chain
+    // out to end. (In 3D at load 55 to 70, a miss reached Sam's phone 2.2 s after the throw, and
+    // the 60 frames after the phone's own 1.2 s wait were judged as a chain missing.)
+    const chainEnd = (heardThrow, heardVerdict, more) => (heardVerdict <= heardThrow + HOOK_AIM_MS + HOOK_FLIGHT_MS + HOOK_WAIT_MS ? heardVerdict + more : heardThrow + HOOK_AIM_MS + HOOK_FLIGHT_MS + HOOK_WAIT_MS - 20);
     const chainPath = (await seenOn(sam, R)).path ?? [];
     const samHeard = await sam.evaluate(() => window.__heard ?? []);
     const flewAt = samHeard.find((h) => h.t === "hook" && h.s === R)?.at ?? null;
     const landedAt = samHeard.find((h) => h.t === "hk" && h.s === R)?.at ?? null;
     // From a frame's lag after the aim (the tip clears the hand at once) until the pull that
-    // follows the verdict is nearly over (the chain drags Pat in: shared/robot.js, its "pull").
-    const flying = flewAt === null || landedAt === null ? [] : chainPath.filter(([t]) => t > flewAt + HOOK_AIM_MS + 100 && t < landedAt + PULL_MS - 60);
+    // follows the verdict is nearly over (the chain drags Pat in: shared/robot.js, its "pull"); or,
+    // when the verdict came later than the phone waits for one, until it wound the chain back by itself.
+    const flying = flewAt === null || landedAt === null ? [] : chainPath.filter(([t]) => t > flewAt + HOOK_AIM_MS + 100 && t < chainEnd(flewAt, landedAt, PULL_MS - 60));
     seen(flewAt === null || landedAt === null ? false : flying.length === 0 ? null : flying.every((f) => f[4]), `Sam's phone draws Rob's chain out while the hook flies (${flying.length} frames in the flight, ${flying.filter((f) => f[4]).length} with the chain: ${flying.map((f) => `${Math.round(f[0] - flewAt)}ms:${f[4] ? "out" : "-"}`).join(", ")}; the verdict ${landedAt === null || flewAt === null ? "?" : Math.round(landedAt - flewAt)} ms after the throw)`);
 
+    /** How long after the room took a hook its tip reaches a piece `dx` from the robot, standing still (shared/robot.js, hookTipAt). */
+    const strikeIn = (dx) => HOOK_AIM_MS + (Math.max(0, dx - HOOK_HAND - HOOK_GRAB) / HOOK_SPEED) * 1000;
+
     section(`${look}: a jump clears the hook; a kick toward the robot bats it away`);
-    await rested(R, P);
-    await walkTo(pat, P, 900);
-    await walkTo(rob, R, 700, 1);
-    await sleep(300);
-    await sam.evaluate((s) => window.watchMoves(s, 2500), R);
-    mark = ada.seen.length;
-    // Pat's phone jumps as it hears Rob throw: a key press from here could reach it too late on a busy machine.
-    await pat.evaluate((s) => (window.__jumpOnHookOf = s), R);
-    await rob.keyboard.press("KeyX");
-    const jumped = await after((m) => m.t === "hk" && m.s === R, 3000, mark);
-    check(jumped?.o === "jumped" && jumped.to === P, `Pat jumps as it arrives: the hook passes under him (${JSON.stringify(jumped && { o: jumped.o, to: jumped.to })})`);
-    const miss = await after((m) => m.t === "hk" && m.s === R && m.o !== "jumped", 3000, mark);
-    check(miss?.o === "miss", `and flies on to the end of its reach and winds back (${miss?.o})`);
-    await drawnPast(sam, R, (h) => h.t === "hk" && h.s === R && h.o === "miss", 0);
+    // Pat's phone jumps as it hears Rob throw (a key press from here could reach it too late on a
+    // busy machine). The room takes a jump against the hook until HOOK_LATE_MS after the tip
+    // reached Pat (shared/robot.js, jumpedOver): about 330 ms after it took the throw, for the
+    // room's word of the throw to reach Pat's page, the page to jump and the jump to reach the
+    // room. On a busy machine that round trip can take longer (the gate at load 25, in 3D: Pat
+    // pulled), and the room is right to pull him. So it is judged on the room's clock (see
+    // roomClock): a ping before Rob's key is the earliest the room can have taken the throw, and a
+    // ping sent once Ada's socket hears the room relay Pat's jump the latest it can have had the
+    // jump. Judged only when those prove the jump reached the room in time; otherwise set up again
+    // (TRIES times), after which it is not seen, which fails the run.
+    let jumped = null;
+    let jumpInTime = false;
+    let jumpSaid = "";
+    for (let attempt = 1; attempt <= TRIES && !(jumped?.o === "jumped" || jumpInTime); attempt++) {
+      if (attempt > 1) {
+        console.log(`     (the jump again: ${jumpSaid})`);
+        await sleep(1200);
+      }
+      await rested(R, P);
+      await walkTo(pat, P, 900);
+      await walkTo(rob, R, 700, 1);
+      await sleep(300);
+      await sam.evaluate((s) => window.watchMoves(s, 2500), R);
+      mark = ada.seen.length;
+      const placed = await where();
+      const throwFrom = await roomClock(ada);
+      await pat.evaluate((s) => (window.__jumpOnHookOf = s), R);
+      await rob.keyboard.press("KeyX");
+      // The ping goes the moment Ada's socket hears the jump relayed.
+      const isHop = (m) => m.t === "m" && m.s === P && m.j;
+      const hopped = ada
+        .wait(isHop, ROOM_WAIT_MS, mark)
+        .then(() => roomClock(ada))
+        .catch(() => null);
+      jumped = await after((m) => m.t === "hk" && m.s === R, ROOM_WAIT_MS, mark);
+      // One socket hears the room's words in its order: a jump relayed after the verdict reached
+      // the room after it judged the hook, too late for it (or the room took none: Pat pulled).
+      const heard = ada.seen.slice(mark);
+      const hop = jumped && heard.findIndex(isHop) >= 0 && heard.findIndex(isHop) < heard.indexOf(jumped);
+      const jumpBy = hop ? await hopped : null;
+      // When the tip reached Pat after the room took the throw: no sooner than this (the rule's own
+      // reach, from where the room had them as Rob threw; Pat jumps where he stands).
+      const strikes = Math.floor(strikeIn(Math.abs(placed[P].x - placed[R].x)));
+      const clocked = throwFrom !== null && jumpBy !== null;
+      jumpInTime = clocked && jumpBy <= throwFrom + strikes + HOOK_LATE_MS;
+      jumpSaid = `Pat jumps as it arrives: the hook passes under him (${JSON.stringify(jumped && { o: jumped.o, to: jumped.to })}; ${clocked ? `the room had the jump at most ${jumpBy - throwFrom} ms after the earliest it can have taken Rob's throw, whose tip reached Pat ${strikes} ms after it, and takes a jump until ${HOOK_LATE_MS} ms after that` : `not clocked${hop ? "" : ": the room relayed no jump from Pat before its verdict"}`}; try ${attempt})`;
+    }
+    if (jumped?.o === "jumped" || jumpInTime) check(jumped?.o === "jumped" && jumped.to === P, jumpSaid);
+    else seen(null, jumpSaid, "the room may have had Pat's jump after the hook reached him and its allowance for the network");
+    // The hook flies on past a jump to the end of its reach (none to judge when Pat was rightly pulled).
+    const miss = jumped?.o === "jumped" ? await after((m) => m.t === "hk" && m.s === R && m.o !== "jumped", ROOM_WAIT_MS, mark) : null;
+    if (jumped?.o === "jumped") check(miss?.o === "miss", `and flies on to the end of its reach and winds back (${miss?.o})`);
+    if (miss) await drawnPast(sam, R, (h) => h.t === "hk" && h.s === R && h.o === "miss", 0);
     // Every frame Sam's phone drew while this hook flew on to the end of its reach (after its aim,
     // until the phone heard the miss) shows the chain out.
     const pathNow = (await seenOn(sam, R)).path ?? [];
     const heardNow = await sam.evaluate(() => window.__heard ?? []);
     const threw = heardNow.filter((h) => h.t === "hook" && h.s === R).at(-1)?.at ?? null;
     const missed = threw === null ? null : (heardNow.find((h) => h.t === "hk" && h.s === R && h.at > threw && h.o === "miss")?.at ?? null);
-    const outFrames = threw === null || missed === null ? [] : pathNow.filter(([t]) => t > threw + HOOK_AIM_MS + 100 && t < missed);
-    seen(threw === null || missed === null ? false : outFrames.length === 0 ? null : outFrames.every((f) => f[4]), `Sam's phone draws the chain out while the hook flies on past Pat (${outFrames.length} frames in the flight, ${outFrames.filter((f) => f[4]).length} with the chain)`);
+    const outFrames = threw === null || missed === null ? [] : pathNow.filter(([t]) => t > threw + HOOK_AIM_MS + 100 && t < chainEnd(threw, missed, 0));
+    seen(!miss ? null : threw === null || missed === null ? false : outFrames.length === 0 ? null : outFrames.every((f) => f[4]), `Sam's phone draws the chain out while the hook flies on past Pat (${outFrames.length} frames in the flight, ${outFrames.filter((f) => f[4]).length} with the chain)`);
     // Pat's phone kicks 100 ms after it hears Rob throw, timed by the page: the hook reaches Pat
     // about 290 ms after the throw, and a kick from 260 ms before to 100 ms after bats it away.
     // A starved page (3D on GitHub's runner) can hear the throw or run its timer so late that the
@@ -679,7 +727,6 @@ try {
     // they cannot (a busy machine: Rob's key reached the room late, or the room judged late), the
     // setup is tried again, three times at most. (Timed on the test's own clock, Ada's hook once
     // reached Rob before he had caught Pat: {"o":"pull","to":1}, no train.)
-    const strikeIn = (dx) => HOOK_AIM_MS + (Math.max(0, dx - HOOK_HAND - HOOK_GRAB) / HOOK_SPEED) * 1000;
     const [adaX, robX, patX] = [560, 820, 980];
     let robs = null;
     let adas = null;

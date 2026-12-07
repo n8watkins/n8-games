@@ -24,7 +24,7 @@
 //                      once), plant (Cy up on his legs as the hook lands), the empty hook (Bo, now a
 //                      ghost, fades in the air)
 import { mkdirSync } from "node:fs";
-import { GETUP_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
+import { BUMP_COOLDOWN_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, FADE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS } from "../shared/slime.js";
@@ -70,7 +70,12 @@ function pageHelpers() {
         }
         for (const m of Array.isArray(msg) ? msg : [msg]) {
           if (!m?.t || m.t === "pong") continue;
-          window.__heard.push({ ...m, at: performance.now() });
+          // For a kick: when the kicker's drawn kick began on this page, as the page has it once it
+          // has handled the room's word (this listener runs after the page's own). Its own kick
+          // keeps its start from the key only while that kick is still drawn; heard after it was
+          // over, the page draws it, and all it set going, from the word (scene.js and room3d.js, onBump).
+          const kickAt = m.t === "b" ? (globalThis.__partyRoom?.view?.pieces?.get(m.s)?.attack?.at ?? null) : undefined;
+          window.__heard.push({ ...m, at: performance.now(), ...(kickAt !== undefined && { kickAt }) });
           reactTo(m);
         }
       });
@@ -274,28 +279,34 @@ try {
      * `ownKick`: what Pat's kick sets going, which his own page draws from its own start of the
      * kick, not the room's answer (scene.js and room3d.js, onBump): a plain kick from when his key
      * went down, up to IMPACT_MS before the answer; a charged one from when his key came up, its
-     * dash's start (move-state.js, heardChargedKick). On his page it is timed from there.
+     * dash's start (move-state.js, heardChargedKick); either only while his drawn kick is still on
+     * when the answer comes, and from the answer after. On his page it is timed from there.
      */
     async function drewDuring(page, s, test, fromMs, toMs, shows, describe = (f) => `${Math.round(f.x)}`, { ownKick = false } = {}) {
       const heard = await heardOn(page, test);
       const last = heard.at(-1);
       const first = last?.rev === undefined || last.to === undefined ? last : heard.find((m) => m.to === last.to && m.rev === last.rev);
       let at = first?.at ?? null;
-      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P) {
-        if (first.c === undefined) {
-          const down = await page.evaluate(() => window.__keyDownAt ?? null);
-          if (down !== null && at - down < 600) at = Math.max(down, at - IMPACT_MS);
-        } else {
-          const up = await page.evaluate(() => window.__keyUpAt ?? null);
-          if (up !== null && up <= at) at = up;
-        }
+      // On Pat's own page: what his kick set going is timed from the kick's start as his page had
+      // it (kickAt, read as it handled the room's word): the press (a plain kick, at most
+      // IMPACT_MS before the word) or the release (a charged kick) while his drawn kick was still
+      // on, and the word itself once it was over. And no frame before the page heard the word can
+      // show it. (In the gate at load 25 the answer to a charged kick reached Pat's page 400 ms
+      // after his key came up, when his drawn kick, 390 ms, was over: the page drew the stone from
+      // the answer, and a check timed from the key judged it 230 ms early.)
+      let notBefore = -Infinity;
+      let ownStart = "";
+      if (ownKick && page === pat && at !== null && first.t === "b" && first.s === P && Number.isFinite(first.kickAt)) {
+        notBefore = first.at;
+        at = first.c === undefined ? Math.max(first.kickAt, first.at - IMPACT_MS) : first.kickAt;
+        ownStart = `; his page's kick began ${Math.round(first.at - at)} ms before it heard the word`;
       }
       if (at === null) return { ok: false, story: "the page never heard it" };
       const path = await pathOf(page, s);
-      const frames = path.filter((f) => f.t >= at + fromMs && f.t <= at + toMs);
+      const frames = path.filter((f) => f.t >= at + fromMs && f.t <= at + toMs && f.t >= notBefore);
       const bad = frames.filter((f) => !shows(f, at));
       const span = path.length ? `; ${path.length} frames watched, ${Math.round(path[0].t - at)} to ${Math.round(path.at(-1).t - at)} ms` : "; no frame watched";
-      return { ok: frames.length === 0 ? null : bad.length === 0, story: `${frames.length - bad.length} of ${frames.length} frames from ${fromMs} to ${toMs} ms after it heard it show it${bad.length ? ` (not at ${bad.map((f) => `${Math.round(f.t - at)}ms:${describe(f)}`).join(", ")})` : ""}${frames.length ? "" : span}` };
+      return { ok: frames.length === 0 ? null : bad.length === 0, story: `${frames.length - bad.length} of ${frames.length} frames from ${fromMs} to ${toMs} ms after it heard it show it${bad.length ? ` (not at ${bad.map((f) => `${Math.round(f.t - at)}ms:${describe(f)}`).join(", ")})` : ""}${frames.length ? "" : span}${ownStart}` };
     }
     /**
      * Waits until every watching page has heard the message `test` picks (its last one) and drawn
@@ -480,18 +491,21 @@ try {
     if (b?.sc === A || scareInTime) check(b?.sc === A && b.c > 0, scareSaid);
     else seen(null, scareSaid, "the room may have had the release after the fade was over");
     if (b?.sc === A) {
-      // How long the room keeps him down in all: its time left, read between pings, plus the time
-      // since the kick (between the pings around the release). Told apart from a plain scare only
-      // when the pings are close enough together; otherwise not seen.
-      const viewFrom = await roomClock(ada);
-      const downFor = (await where())[P].down;
-      const viewBy = await roomClock(ada);
-      const known = downFor > 0 && viewFrom !== null && viewBy !== null && kickFrom !== null && kickBy !== null;
-      const [least, most] = known ? [downFor + viewFrom - kickBy, downFor + viewBy - kickFrom] : [null, null];
-      const told = known && most - least < BIG_SCARE_MS - SCARE_MS - 100;
-      const downSaid = `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left: ${known ? `${least} to ${most} ms in all on the room's clock` : "not clocked"}; a big scare ${BIG_SCARE_MS}, a scare ${SCARE_MS})`;
-      if (told) check(most >= BIG_SCARE_MS - 50 && least <= BIG_SCARE_MS + 50, downSaid);
-      else seen(null, downSaid, "the pings were too far apart to tell a big scare from a plain one");
+      // How long the room keeps him down in all, from one look at the room: the time he has left
+      // down, and the time since the room took his kick, which is what his kick's cooldown has
+      // run (LobbyCore.bump: `bumpAt` and the scare's `stunUntil` from one moment; bumpView gives
+      // `down` and `cool` from one other). Exact on the room's clock, with no ping around it. (It
+      // was bracketed by pings around the release and the look; at load 40 those were more than
+      // the 500 ms apart that tell a big scare from a plain one, and the check went unseen, which
+      // fails the run.)
+      // A look after he is up again still tells: his safe time after it (`safe`, IMMUNE_MS past
+      // the scare) runs on from the same moment, while the cooldown does.
+      const { down: downFor, safe, cool } = (await where())[P];
+      const since = cool > 0 ? BUMP_COOLDOWN_MS - cool : null;
+      const total = since === null ? null : downFor > 0 ? downFor + since : safe > 0 ? safe + since - IMMUNE_MS : null;
+      const downSaid = `and the room keeps him down for a big scare's time, longer than a scare's (${downFor} ms left, safe ${safe} ms more, ${since} ms after the kick: ${total ?? "?"} ms in all on the room's clock; a big scare ${BIG_SCARE_MS}, a scare ${SCARE_MS})`;
+      if (total !== null) check(Math.abs(total - BIG_SCARE_MS) <= 50, downSaid);
+      else seen(null, downSaid, "the room looked at more than the kick's cooldown after it");
     }
     // A picture of him frozen with fright (a long freeze: well inside it).
     await still("charge-through-a-faded-ghost");

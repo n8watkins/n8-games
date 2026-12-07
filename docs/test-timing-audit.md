@@ -194,3 +194,71 @@ No finding: their waits come before stills or check that nothing happened.
 | 174-177 | A cork stamped 3.5 s into the round from a time read before a 3.6 s sleep | Stamped with the round time when it is sent, as a page does |
 
 Not moved: `:215`, the round's length on the room's own clock (`now` on its messages).
+
+## After #130: three failures under load (branch `test/load-flakes`)
+
+Three checks failed once each after this audit, under heavy load, and passed on a rerun.
+Each was reproduced under deliberate load (parallel busy loops, `sh -c 'while :; do :; done'`, beside the run), its cause found, and fixed there.
+
+### `npm test`: vitest's 5 s for a test
+
+`games/cork-and-bell/test/room-corks.test.js`, "never refuses a cork the stall would fire", timed out at 5000 ms.
+It played 60 whole rounds in one test: 0.6 s on an idle machine, 3.2 to 5.3 s with 24 busy loops beside `npm test` (load 28 to 41); it failed 2 of 5 runs.
+Nothing in it is timed; the only clock is vitest's own limit for a test, which a test of that size meets as soon as the machine is busy.
+Fix: the rounds are played ten to a test (`it.each`), and a last test checks what they covered together (and that all 60 were played).
+After: 10 of 10 runs of `npm test` passed with the batches at 0.6 to 1.9 s each, at load 37 to 56.
+With every split below in place, 10 more runs at load 29 to 44 had the batches at 0.4 to 1.4 s; 9 of the 10 passed, and the tenth failed only on the tests listed as not fixed here.
+
+The same file's other whole-round tests were split the same way, a few seeds to a test, with the digest or the sums taken in a test of their own: "are main's for bots" and "for the solo stall" (48 rounds each, 5.1 to 5.7 s at load 55) and "today's page against this room" (eight rounds a link, 5.1 to 5.6 s at load 55).
+
+Not fixed here, each past 5 s only at load 47 to 56 (24 busy loops, `npm test` and a second Worker's build) and never at 28 to 41:
+`games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds: in 5 of the 10 runs), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view": twice) and `site/test/release.test.js` ("a build that carries the releases before it", which also builds: 3 runs).
+They are outside this branch's folders.
+
+`lobby/test/public-files.test.js`, "holds none of Who Am I?'s names" (once, 5.5 s), is in them: it searched the served files (7.7 MB, three.js among them) for each of 929 names in turn, 1 to 3 s at load 40.
+Fix: one pattern for them all searches each file once, and the names are listed one by one only for a file that holds one (0.5 s at load 40); the same for Paper Masks' deck.
+
+### `test:moves`: "Pat jumps as it arrives: the hook passes under him"
+
+In the side-by-side gate on the graphics card (load about 25, with the other steps' browsers), in 3D: `{"o":"pull","to":3}`.
+Pat's page jumps the moment it hears Rob throw, and the room takes a jump against the hook only until `HOOK_LATE_MS` after the tip reached him (`shared/robot.js`, `jumpedOver`): about 330 ms after it took the throw, for the throw to reach Pat's page, the page to jump and the jump to reach the room.
+The check took that round trip for granted; on a busy machine it can take longer, and then the room is right to pull him.
+This was the one hook check #130 left on the runner's assumptions: the kick that bats the hook away beside it already tried again when the kick came after the verdict.
+Fix (`lobby/test/e2e-moves.mjs`): judged on the room's clock, as the bonk and the legs: a ping before Rob's key is the earliest the room can have taken the throw, and a ping sent once Ada's socket hears the room relay Pat's jump is the latest it can have had the jump.
+The check is judged only when those prove the jump reached the room by `strikeIn + HOOK_LATE_MS`; otherwise it is set up again (`TRIES`), after which it is not seen (and a check not seen in both looks fails the run, so a page that never jumps still fails).
+A jump that Ada's socket hears relayed after the verdict reached the room after it judged the hook, so it is late without a ping (one socket hears the room's words in order).
+The miss that follows and its drawn chain are judged only after a jump the room took.
+
+Reproduction: the load alone did not bring it back (13 runs of the unchanged check at load 22 to 70, both looks or 3D alone, up to two at a time beside another agent's gate; the fixed check's clock showed the jump in at most 33 to 166 ms of the 330 over 11 runs).
+Holding Pat's jump back 400 ms on its way to the room (the test's own `__late`) gives the gate's three lines exactly (`{"o":"pull","to":3}`, "flies on ... (pull)", "0 frames in the flight"); with the fix the same delay is tried again and not seen, and a 100 ms delay passes as a jump.
+
+### `test:moves`: "Sam's phone draws the chain out while the hook flies on past Pat"
+
+Found while reproducing the above, not one of the three: with only the 3D look (`--looks=3d`), at load 55 to 70, two runs side by side both failed with "119 frames in the flight, 59 with the chain".
+The room's miss reached Sam's phone about 2.2 s after the throw, but a phone waits for the room's word only `HOOK_AIM_MS + HOOK_FLIGHT_MS + HOOK_WAIT_MS` (1.23 s) from when it heard the throw, then winds the chain back by itself (`shared/robot.js`, `hookDrawn`); the check judged every frame until the miss.
+Fix: both chain checks (the pull and the miss) judge frames only until the phone's own wait is over when the word came after it.
+The miss reaching the phone 2.2 s late is the room's alarm, which a starved local Worker fired late; it was not looked into further.
+
+### `test:counters`: the curling stone, as Pat's own phone draws it
+
+In the same gate run, flat look, three checks on Pat's phone: Cy "sliding as a stone" (frames at 329 to 393 ms showed him standing), "come to rest" (frames at 1044 to 1140 ms still sliding), and Bo "knocked over as the stone reaches him" (frames at 393 to 523 ms not tipped yet); the big screen drew all three right.
+Those checks timed Pat's phone from his key coming up, as the page times his own charged kick (`move-state.js`, `heardChargedKick`).
+But the page keeps that start only while its drawn kick (390 ms) is still on when the room's word comes; heard after that, it draws the kick and all it set going from the word itself.
+On a busy machine the word came 400 ms after the key: the page drew the stone from then, about 230 ms later than the check expected, and no page can draw the stone before it has heard of it.
+The page is right; the check had one of the page's two rules.
+Fix (`lobby/test/e2e-counters.mjs`, `drewDuring` with `ownKick`): the test's listener reads the kick's start from the page itself (`attack.at` of the kicker's piece, once the page has handled the word) and times from there, as the page does (a plain kick: no earlier than `IMPACT_MS` before the word); and frames drawn before the page heard the word are not judged.
+Reproduced the same way under load: "3d: Pat's phone draws Bo knocked flying, eyes shut (3 of 4 frames from 250 to 590 ms ... (not at 277ms:1431))", the charged kick into Bo, on the same `ownKick` timing (1 of 8 runs of the unchanged step at load 22 to 70).
+
+After (this and the big scare below): 10 of 10 runs of the fixed `test:counters` passed at load 27 to 54, one after another, beside 10 of 10 of the fixed `test:moves`.
+
+### `test:counters`: "the room keeps him down for a big scare's time"
+
+Found while running the fixed `test:counters` at load 40, not one of the three: not seen, and with `neverSeenAfter: 1` that failed the run.
+The scare's whole length was bracketed by pings around Pat's release and around the look at the room, and told from a plain scare only when the brackets were under 500 ms wide; at load 40 they were wider.
+Fix: read from one look at the room, with no ping: the room sets the kick's `bumpAt` and the scare's `stunUntil` at one moment (`LobbyCore.bump`), and its view gives `down` and the kick's cooldown `cool` at one other, so the scare's length is `down + BUMP_COOLDOWN_MS - cool` exactly (or `safe + BUMP_COOLDOWN_MS - cool - IMMUNE_MS` once he is up).
+
+### Seen and not fixed: the steal in `test:counters`
+
+Once in eight runs of the unchanged `test:counters` at load 40 to 70, in 3D: "Cy's hook takes Bo off Ada's chain: the later hook takes it ({"o":"miss"}; the room had Cy's hook 209 to 290 ms after Ada's; throw 2)", after a first throw that came too soon and made a tug of war.
+The room's rules (`stealsAfter`) call every lag in that range a steal, and the room said miss: either the model leaves out a rule the room applies after a tug of war or on a late wake-up, or the room's verdict depends on when it wakes.
+It did not come again, and the run's output does not say what Ada's hook did on that throw, so it was not changed blind.

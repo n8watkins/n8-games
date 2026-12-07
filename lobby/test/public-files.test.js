@@ -32,6 +32,19 @@ function files(path) {
   return readdirSync(path).flatMap((name) => files(join(path, name)));
 }
 
+/** One pattern that matches any of `secrets`, each as plain text. */
+const anyOf = (secrets) => new RegExp(secrets.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"));
+
+/**
+ * Each of `secrets` found in the text of `file`, as "file: secret". One search for them all
+ * (`any`: anyOf(secrets)), then one for each only in a file that holds one: searching the served
+ * files (7.7 MB, three.js among them) for Who Am I?'s 929 one by one took 1 to 3 s at load 40, and
+ * past vitest's 5 s for a test with the rest of the suite at load 55 (docs/test-timing-audit.md, "npm test").
+ */
+function secretsIn(file, text, secrets, any) {
+  return any.test(text) ? secrets.filter((s) => text.includes(s)).map((s) => `${relative(ROOT, file)}: ${s}`) : [];
+}
+
 describe("what the site serves", () => {
   it("names party/games and the room's own code as server-only", () => {
     expect(SERVER_ONLY.map((p) => relative(ROOT, p))).toEqual(expect.arrayContaining(["lobby/server", "party/games", "worker.js", "games.js"]));
@@ -79,10 +92,11 @@ describe("what the site serves", () => {
     expect(served.map((f) => relative(ROOT, f))).toEqual(expect.arrayContaining(["games/paper-masks/public/paper-masks.js", "games/paper-masks/public/paper-masks.css"]));
     const secrets = QUESTIONS.flatMap((q) => [q.text, ...q.ghosts]);
     expect(secrets.length).toBeGreaterThan(200);
+    const any = anyOf(secrets);
     const found = [];
     for (const file of served) {
       const text = readFileSync(file, "utf8");
-      for (const s of secrets) if (text.includes(s)) found.push(`${relative(ROOT, file)}: ${s}`);
+      found.push(...secretsIn(file, text, secrets, any));
       if (/questions\.js|at-table\.js|paper-masks\/rules\.js/.test(text)) found.push(`${relative(ROOT, file)} names a Paper Masks server file`);
     }
     expect(found).toEqual([]);
@@ -94,10 +108,11 @@ describe("what the site serves", () => {
     expect(served.map((f) => relative(ROOT, f))).toEqual(expect.arrayContaining(["games/who-am-i/public/who-am-i.js", "games/who-am-i/public/who-am-i.css"]));
     const secrets = IDENTITIES.flatMap((i) => [...i.hints, ...(i.picture ? [i.picture.imageUrl] : [])]);
     expect(secrets.length).toBeGreaterThan(700);
+    const any = anyOf(secrets);
     const found = [];
     for (const file of served) {
       const text = readFileSync(file, "utf8");
-      for (const s of secrets) if (text.includes(s)) found.push(`${relative(ROOT, file)}: ${s}`);
+      found.push(...secretsIn(file, text, secrets, any));
       if (/deck-data\.js|who-am-i\/deck\.js|who-am-i\/rules\.js/.test(text)) found.push(`${relative(ROOT, file)} names a Who Am I? server file`);
     }
     expect(found).toEqual([]);
