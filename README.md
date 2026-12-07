@@ -23,7 +23,7 @@ Find the thing you want to change in the left column, then open what is on the r
 | deploying and the gate | [`DEPLOY.md`](DEPLOY.md), [`.github/scripts/`](.github/scripts) |
 | adding a new game | [`ADDING-A-GAME.md`](ADDING-A-GAME.md) |
 | credit to Nick Saraev | [`credits/nick-saraev/`](credits/nick-saraev/README.md) |
-| `landing/` and `preview/` | not part of the live site: a front page waiting for approval, and old previews and tools (see "What is here") |
+| `landing/` and `preview/` | not part of the live site: an earlier front page design kept for its Blender tools, and old previews and the sound recordings (see "What is here") |
 
 ## The games
 
@@ -81,7 +81,7 @@ This repository is four things: the party kit, the party room (the lobby), the i
 - [`games/`](games) - every game made in this repository, one self-contained folder each, with its own `package.json`, README and tests (each is an npm workspace).
   A game reaches the hub only through the kit's contract and the hub's package name (`n8-party-games/...`), never by a path into the hub.
   The folders do not decide the addresses: Cork & Bell is served at `/cork-and-bell/`, Tin Derby at `/tin-derby/`, the Table games' views at `/party/games/`, Hot Potato at `/one-device/hot-potato/` (the front page's Hot Potato demo) and its hearing test at `/lab/hot-potato/`, and `site/test/served-addresses.test.js` pins them.
-- [`landing/`](landing/public/index.html) - not part of the live site: a new front page that is waiting for approval. Only the local build (`--preview`) serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`, and the room's baked picture and the robot's and slime's looks come from its Blender and scene tools.
+- [`landing/`](landing/public/index.html) - not part of the live site: an earlier front page design (last changed 2026-11-16), replaced by the live front page in `site/`; it stays because the room's Blender and scene tools live in it. Only the local build (`--preview`) serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`, and the room's baked picture and the robot's and slime's looks come from its Blender and scene tools.
 - [`preview/`](preview) - not part of the live site: old preview pages, and the tools that fetch and prepare the room's CC0 sounds (`preview/recordings/`, whose `sources.json` a unit test reads).
 - [`party-kit/GAME-CONTRACT.md`](party-kit/GAME-CONTRACT.md) - what a game must export for the site to host it.
 - [`DEPLOY.md`](DEPLOY.md) - the checklist for every deploy.
