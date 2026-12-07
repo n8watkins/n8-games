@@ -1241,6 +1241,16 @@
   .wa-bar > .wa-logo {
     display: none;
   }
+  /* Two buttons side by side at the end of a match: their words only, centred. */
+  .wa-row.two > .wa-btn > svg {
+    display: none;
+  }
+  .wa-row.two > .wa-btn {
+    text-align: center;
+  }
+  .wa-switch-row {
+    flex-wrap: wrap;
+  }
   /* How to play stays on the first line, beside the scores. */
   .wa-bar .wa-tools {
     order: 1;

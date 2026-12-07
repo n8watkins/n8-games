@@ -485,7 +485,7 @@ export function mount(container, ctx) {
     const row = el("div", "wa-switch-row", "", parent);
     const words = el("div", "", "", row);
     el("p", "wa-switch-title", "Sound and vibration", words);
-    el("p", "wa-note", "Your turn, a question for you, a guess to confirm, a right guess, and the end. Off on this phone mutes the party's sounds too.", words);
+    el("p", "wa-note", "For your turn, a question or a guess for you, a right guess and the end. Off mutes the party's sounds on this phone too.", words);
     const sw = button(`wa-switch${cues.muted ? "" : " on"}`, "", row);
     sw.setAttribute("role", "switch");
     sw.setAttribute("aria-checked", String(!cues.muted));
