@@ -26,6 +26,8 @@ export const STEPS = [
   ["a game at the Table, headless browser (test:table)", "test:table"],
   ["the switch between the Floor and the Table, over sockets (test:mode)", "test:mode"],
   ["room, over sockets (test:room)", "test:room"],
+  ["how the room feels: the way in, the buttons, the cooldown, the bump and the safe time after it as drawn, the board, and that a bump sets no timer, headless browser in software (test:feel)", "test:feel"],
+  ["the production settings over sockets, no browser: no test switch, ?lag= refused, the room rate limit, other sites turned away, the QR endpoint and the security headers (test:production)", "test:production", { env: "" }],
 ];
 
 /**
