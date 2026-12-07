@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@n8games/lobby": "file:../../lobby",
-    "playwright": "^1.65.1",
-    "sharp": "^0.35.5",
+    "playwright": "^1.65.2",
+    "sharp": "^0.35.6",
     "vitest": "5.1"
   }
 }
