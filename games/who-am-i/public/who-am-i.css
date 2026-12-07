@@ -1047,6 +1047,13 @@
 .wa-rev-words .wa-credit + .wa-report {
   margin-top: -14px;
 }
+/* The end of a match on a short phone: its buttons (a tall sheet of them) follow the cards and
+   the scores instead of staying over them, so the reveal is seen first and a scroll reaches them. */
+@media (max-height: 740px) {
+  .wa[data-final="yes"]:not([data-big="screen"]) .wa-act {
+    position: static;
+  }
+}
 
 /* ------------------------------------------------------------ the dialog: How to play, the share card */
 .wa-dialog {
@@ -1153,6 +1160,15 @@
 .wa-switch-row > div {
   flex: 1;
   min-width: 0;
+}
+/* A phone: the title and its line take the card's whole width, the switch goes under them. */
+@media (max-width: 480px) {
+  .wa-switch-row {
+    flex-wrap: wrap;
+  }
+  .wa-switch-row > div {
+    flex-basis: 100%;
+  }
 }
 .wa-switch-title {
   font-weight: 900;

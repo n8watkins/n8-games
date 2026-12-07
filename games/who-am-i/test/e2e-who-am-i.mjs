@@ -691,6 +691,18 @@ async function shareCard(a, b) {
       await download.saveAs(file);
       const png = readFileSync(file);
       check(download.suggestedFilename() === "who-am-i-result.png" && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630, `Save image downloads who-am-i-result.png, 1200x630 (${download.suggestedFilename()}, ${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`);
+      // The same card with the widest nicknames a party takes (14 letters, NAME_MAX): each fits or is
+      // cut short with an ellipsis inside its box, and "vs" stays clear between them.
+      const long = await p.page.evaluate(async () => {
+        const address = performance.getEntriesByType("resource").find((e) => e.name.endsWith("/who-am-i/card.js"))?.name;
+        const { paintResultCard } = await import(address);
+        const made = await paintResultCard({ players: [{ name: "WWWWWWWWWWWWWW", score: 10 }, { name: "Maximiliana Wo", score: 9 }], pack: "Anime & Cartoons", rounds: 10 });
+        const bytes = new Uint8Array(await made.blob.arrayBuffer());
+        URL.revokeObjectURL(made.url);
+        return Array.from(bytes);
+      });
+      writeFileSync(`${out}/who-am-i-result-long-names.png`, Buffer.from(long));
+      check(long.length > 10_000, `the card paints the longest nicknames too (${out}/who-am-i-result-long-names.png)`);
     } else {
       check(label === "Share", `${p.name}'s phone can share files, so it offers "Share" ("${label}")`);
       await p.page.locator(".wa-dialog[open] .wa-row .wa-btn").click();
@@ -890,12 +902,35 @@ try {
     await wait(600);
     check(await ann.page.locator(".stage-head .stop").isHidden(), "on the reveal that decided the match the Table's own End the game is hidden");
     await still(ann, "final-390x844", "The match is decided: who won, both last names, the final scores, Rematch, Change settings, Share result, Back to the Table.");
-    for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
+    for (const [w, h] of [[320, 568], [375, 667], [568, 320], [844, 390]]) {
       await ann.page.setViewportSize({ width: w, height: h });
       await wait(350);
       await fits(ann, `final, Ann at ${w}x${h}`, { screen: false });
-      await still(ann, `final-${w}x${h}`, `The decided match at ${w}x${h}.`);
+      // Change settings and Share result side by side are the same height, whatever their words take.
+      const pair = await ann.page.evaluate(() => [...document.querySelectorAll(".wa-act .wa-row.two .wa-btn")].map((b) => Math.round(b.getBoundingClientRect().height)));
+      check(pair.length === 2 && pair[0] === pair[1], `final, Ann at ${w}x${h}: Change settings and Share result are the same height (${pair.join(" and ")})`);
+      // The reveal is never under the buttons for good: every card can be scrolled into view clear of them.
+      const covered = await ann.page.evaluate(() => {
+        const act = document.querySelector(".wa-act");
+        // Buttons that follow the cards (not kept over the page) never cover them.
+        if (getComputedStyle(act).position === "static") return 0;
+        return [...document.querySelectorAll(".wa-rev")].filter((card) => {
+          card.scrollIntoView({ block: "start" });
+          const c = card.getBoundingClientRect();
+          const a = act.getBoundingClientRect();
+          // Kept over the page, the buttons leave the space above them: a card must fit there whole.
+          return c.height > a.top + 1;
+        }).length;
+      });
+      check(covered === 0, `final, Ann at ${w}x${h}: each reveal card scrolls into view with no button over it (${covered} covered)`);
+      await ann.page.evaluate(() => scrollTo(0, 0));
+      await wait(100);
+      await still(ann, `final-${w}x${h}`, `The decided match at ${w}x${h}, from the top.`);
+      await ann.page.evaluate(() => document.querySelector(".wa-act").scrollIntoView({ block: "end" }));
+      await wait(100);
+      await still(ann, `final-buttons-${w}x${h}`, `The decided match at ${w}x${h}, scrolled to its buttons.`);
     }
+    await ann.page.evaluate(() => scrollTo(0, 0));
     await ann.page.setViewportSize({ width: 390, height: 844 });
     // Every picture on the reveal has its own report link, to a new issue naming the card.
     const reports = await ann.page.evaluate(() => [...document.querySelectorAll(".wa-rev")].map((c) => ({ pic: !!c.querySelector(".wa-pic img"), href: c.querySelector(".wa-report")?.href ?? null, name: c.querySelector(".wa-name")?.textContent })));

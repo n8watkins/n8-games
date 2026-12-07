@@ -91,8 +91,9 @@ export async function paintResultCard(result) {
   ctx.font = `900 84px ${FONT}`;
   ctx.fillText(fit(ctx, headline(players), 1040), CARD_WIDTH / 2, 222);
 
-  // Two score cards.
-  const cardW = 440;
+  // Two score cards, 120 pixels apart, with "vs" in the middle of the gap between them (the
+  // winner's 8-pixel ring reaching 4 pixels into it still leaves it clear).
+  const cardW = 420;
   const cardH = 200;
   const y = 300;
   players.slice(0, 2).forEach((p, i) => {
@@ -115,7 +116,7 @@ export async function paintResultCard(result) {
     ctx.fillText(String(p.score), x + cardW / 2, y + 140);
   });
   ctx.fillStyle = "#e4defa";
-  ctx.font = `900 56px ${FONT}`;
+  ctx.font = `900 48px ${FONT}`;
   ctx.textAlign = "center";
   ctx.fillText("vs", CARD_WIDTH / 2, y + cardH / 2);
 

@@ -358,6 +358,8 @@ export function mount(container, ctx) {
     root.dataset.phase = v.phase;
     root.dataset.role = bigScreen ? "screen" : amPlayer() ? "player" : "watcher";
     root.dataset.wide = "";
+    // The reveal that decided the match: on a short phone its buttons follow the cards (the CSS).
+    root.dataset.final = v.phase === "reveal" && v.reveal?.matchOver ? "yes" : "no";
     const focused = askBox && document.activeElement === askBox;
     bar.textContent = "";
     main.textContent = "";
