@@ -1,9 +1,9 @@
 {
   "name": "who-am-i",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Who Am I? at the Table: each of two players is dealt a secret name, asks yes/no questions and guesses who they are. The live game at whoami.n8builds.dev, in the shape every Table game keeps.",
+  "description": "Who Am I? at the Table: each of two players is dealt a secret name, asks yes/no questions and guesses who they are, with a rematch vote, sounds, a result card to share and a play history kept on the phone.",
   "license": "MIT",
   "exports": {
     ".": "./index.js",

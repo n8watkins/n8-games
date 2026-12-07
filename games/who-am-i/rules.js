@@ -1,5 +1,5 @@
-// Who Am I? at the Table: the pure rules (README.md says what was decided and why, and every
-// difference from the live game at whoami.n8builds.dev).
+// Who Am I? at the Table: the pure rules (README.md says what was decided and why). "As live" in
+// the comments means as Who Am I? played on its own site, before it moved here.
 //
 // Each of two players is dealt a secret name. Your phone shows the name the OTHER player is
 // guessing, never your own; you ask yes/no questions (or listen to clues) and guess who you are,

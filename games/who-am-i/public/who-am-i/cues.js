@@ -1,6 +1,6 @@
 // Who Am I?'s moments that a player's phone marks with a sound and a buzz, worked out from two
 // views in a row (the one before and the one now). Pure, so it is unit tested
-// (test/page-cues.test.js); who-am-i/sound.js plays them. As the live game (its gameCues.ts):
+// (test/page-history.test.js); who-am-i/sound.js plays them. As on the game's own site:
 //   - attention: your turn starts (each new move in trade turns), a typed question waits for your
 //     answer, or the other player's guess waits for you to confirm it;
 //   - success: a guess was confirmed right;

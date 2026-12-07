@@ -1,7 +1,7 @@
-/* Who Am I? at the Table (who-am-i.js): the live game's own look (whoami.n8builds.dev, its
-   src/client/styles.css and components): Nunito, its purple brand, mint for yes and right, coral
-   for no, amber for hints, round cards on warm paper; the dark theme follows the phone's setting,
-   as live. A phone's page scrolls as a page, with the turn's buttons kept in view at the bottom;
+/* Who Am I? at the Table (who-am-i.js): the look the game had on its own site before it moved
+   here: Nunito, its purple brand, mint for yes and right, coral for no, amber for hints, round
+   cards on warm paper; the dark theme follows the phone's setting ("as live" below means as it
+   was there). A phone's page scrolls as a page, with the turn's buttons kept in view at the bottom;
    the big screen fills the rest of the screen and never scrolls. Nothing here is ever sideways. */
 
 @font-face {

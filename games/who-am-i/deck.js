@@ -1,13 +1,11 @@
-// The names Who Am I? deals, read from deck-data.js (copied from the live game by
-// tools/copy-deck.mjs), with the live game's rules for drawing them: difficulty pools, Mixed's
-// weights, and no two names that could be mistaken for each other.
+// The names Who Am I? deals, read from deck-data.js (the lists' one source, kept by hand), with
+// the rules for drawing them: difficulty pools, Mixed's weights, and no two names that could be
+// mistaken for each other or give each other away.
 //
 // SERVER ONLY. Nothing here may reach a page except through rules.js `view`, which shows a name
 // (with its pack and picture) only to a viewer allowed to see it. `PACKS` (names and descriptions
 // of the packs, no identities) is the one export a page may be given as it is.
-import { MIXED_WEIGHTS, ROWS, SOURCE } from "./deck-data.js";
-
-export { SOURCE };
+import { MIXED_WEIGHTS, ROWS } from "./deck-data.js";
 
 /** The packs a host can choose, in the live game's order, with what a page may show of them. */
 export const PACKS = Object.freeze([
@@ -27,9 +25,9 @@ export const DIFFICULTIES = Object.freeze(["easy", "medium", "hard"]);
 export const DIFFICULTY_POOLS = Object.freeze({ easy: ["easy"], medium: ["easy", "medium"], hard: ["medium", "hard"] });
 
 /**
- * Pictures on or off for every name. The live site has a Worker switch (PICTURES=off); the Table's
- * rules see no environment, so here it is this constant. To pull one picture, delete its row's
- * picture in the who-am-i repository and copy the deck again.
+ * Pictures on or off for every name. The Table's rules see no environment, so it is this
+ * constant. To pull one picture (one reported as wrong, unkind or someone's own), set its row's
+ * picture to null in deck-data.js.
  */
 export const PICTURES_ON = true;
 
@@ -129,8 +127,9 @@ const RUN_TOGETHER_MIN = 6;
 
 /**
  * Whether what `a`'s player shows the other phone (`a`'s name, hints or picture) carries a word of
- * `b`'s name or aliases as a whole word (as live since n8watkins/who-am-i#50), or `b`'s whole name
- * inside the run-together words of its picture's author credit. The live lists have such pairs:
+ * `b`'s name or aliases as a whole word (as on the game's own site since its pairing fix), or
+ * `b`'s whole name inside the run-together words of its picture's author credit. The lists have
+ * such pairs:
  * "Link from The Legend of Zelda" carries "Zelda" to Princess Zelda's player, Donkey Kong's name
  * carries "Kong" to King Kong's, Minnie Mouse's carries "Mouse" to Mickey's, a hint of Bowser's
  * names "Princess" Peach, and Robin Williams' picture is credited to "Kingkongphoto".
@@ -150,8 +149,8 @@ export function mentions(a, b) {
  * Pairs that give each other away in other words than a word of a name: a hint about one describes
  * the other ("Sega's blue hedgehog", "a fast desert bird", "Peanuts"), an actor and a role they
  * played or voiced, or the two are one famous pair. Kept by hand; add to it when a new pair turns
- * up. The live game keeps the same kind of list (`REVEALING_PAIRS` in its pairing.ts), all of
- * which is here. Ids, in either order.
+ * up. It holds all of the reviewed list the game's own site kept (its `REVEALING_PAIRS`).
+ * Ids, in either order.
  */
 export const BLOCKED_PAIRS = Object.freeze([
   // A character whose card describes the other, or one famous pair.

@@ -396,7 +396,7 @@ A game that is not on the kit and plays on a site of its own can still hang on t
 It keeps none of this contract: the site lists it in `lobby/wall.js` (`OUTSIDE`) with what a box needs and an address.
 
 ```js
-{ id: "who-am-i", name: "Who Am I?", blurb: "Ask questions, guess your name", players: { min: 2, max: 2 }, devices: { phone: true, desktop: false }, url: "https://whoami.n8builds.dev/" }
+{ id: "quiz-night", name: "Quiz Night", blurb: "Answer fast, beat the room", players: { min: 2, max: 8 }, devices: { phone: true, desktop: false }, url: "https://quiz.example.com/" }
 ```
 
 `players` is what the game itself allows, so its light goes off for a party that does not fit, like any other.
@@ -427,6 +427,8 @@ A Table game keeps the same contract as any turn-based game ("Turn-based games",
   A seat taken in by `join` is the game's from then on (it may send moves, and gets `view` for its seat); a seat gone by `leave` is kept out of the party until the match ends, so nobody new sits in it.
   Rules may also export `needs(state, seat)` (the adapter passes it on as `game.needs`, "One clock for a missing seat"): Who Am I? does, for the guesser whose turn it is and, in trade turns, for the other player while a typed question waits on them, so a player who hides their page then forfeits at the grace (two minutes at the Table), and everyone sees the time left on the stage; the page keeps the screen awake meanwhile ("A screen kept awake").
   Paper Masks and Count to ten do not: a hidden page there costs nothing.
+  Rules may also export `carry(state)` ("What a rematch carries"): the adapter passes it on as `game.carry`, and gives `create` what the room kept for the same people in the same seats as `carry` in its last argument (`{ secret, carry }`, null for a first match).
+  Who Am I? does: after both players tap Rematch on the reveal that decided the match, that match ends (scored), and the next one the host picks at the Table for the same two begins at once with the same choices, its loser guessing first and none of its names dealt again (`games/who-am-i/README.md`, "The rematch").
 - **Where it lives.** A package: in this repository, a folder of its own under `games/<id>/` (an npm workspace named `<id>`), with an `index.js` that exports `game` and `manifest`, the rules beside it (server only), and the view in its `public/` folder.
   It goes in `TURN_GAMES` (`games.js`), imported by its package name; its manifest has `path: "/party/"`, `table: { view: "games/<id>.js" }` and lists its public files under that path (`{ from: "public/<id>.js", to: "games/<id>.js" }` and the rest), so the view is served at `/party/games/<id>.js` beside the Table's own pages.
   A game from a package of another repository goes in `TURN_GAMES` the same way.
