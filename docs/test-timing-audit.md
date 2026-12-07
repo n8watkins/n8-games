@@ -194,3 +194,21 @@ No finding: their waits come before stills or check that nothing happened.
 | 174-177 | A cork stamped 3.5 s into the round from a time read before a 3.6 s sleep | Stamped with the round time when it is sent, as a page does |
 
 Not moved: `:215`, the round's length on the room's own clock (`now` on its messages).
+
+## After #130: three failures under load (branch `test/load-flakes`)
+
+Three checks failed once each after this audit, under heavy load, and passed on a rerun.
+Each was reproduced under deliberate load (parallel busy loops, `sh -c 'while :; do :; done'`, beside the run), its cause found, and fixed there.
+
+### `npm test`: vitest's 5 s for a test
+
+`games/cork-and-bell/test/room-corks.test.js`, "never refuses a cork the stall would fire", timed out at 5000 ms.
+It played 60 whole rounds in one test: 0.6 s on an idle machine, 3.2 to 5.3 s with 24 busy loops beside `npm test` (load 28 to 41); it failed 2 of 5 runs.
+Nothing in it is timed; the only clock is vitest's own limit for a test, which a test of that size meets as soon as the machine is busy.
+Fix: the rounds are played ten to a test (`it.each`), and a last test checks what they covered together (and that all 60 were played).
+After: 10 of 10 runs of `npm test` passed with the batches at 0.6 to 1.9 s each, at load 37 to 56.
+
+The same file's other whole-round tests were split the same way, a few seeds to a test, with the digest or the sums taken in a test of their own: "are main's for bots" and "for the solo stall" (48 rounds each, 5.1 to 5.7 s at load 55) and "today's page against this room" (eight rounds a link, 5.1 to 5.6 s at load 55).
+
+Not fixed here (outside this branch's folders), each past 5 s only at load 47 to 56 and never at 28 to 41:
+`games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view"), `site/test/release.test.js` ("a build that carries the releases before it", which also builds), and `lobby/test/public-files.test.js` (Who Am I?'s 700 names against every served file).
