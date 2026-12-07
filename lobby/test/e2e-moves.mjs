@@ -651,15 +651,24 @@ try {
       const throwFrom = await roomClock(ada);
       await pat.evaluate((s) => (window.__jumpOnHookOf = s), R);
       await rob.keyboard.press("KeyX");
-      const hop = await after((m) => m.t === "m" && m.s === P && m.j, ROOM_WAIT_MS, mark);
-      const jumpBy = hop ? await roomClock(ada) : null;
+      // The ping goes the moment Ada's socket hears the jump relayed.
+      const isHop = (m) => m.t === "m" && m.s === P && m.j;
+      const hopped = ada
+        .wait(isHop, ROOM_WAIT_MS, mark)
+        .then(() => roomClock(ada))
+        .catch(() => null);
       jumped = await after((m) => m.t === "hk" && m.s === R, ROOM_WAIT_MS, mark);
+      // One socket hears the room's words in its order: a jump relayed after the verdict reached
+      // the room after it judged the hook, too late for it (or the room took none: Pat pulled).
+      const heard = ada.seen.slice(mark);
+      const hop = jumped && heard.findIndex(isHop) >= 0 && heard.findIndex(isHop) < heard.indexOf(jumped);
+      const jumpBy = hop ? await hopped : null;
       // When the tip reached Pat after the room took the throw: no sooner than this (the rule's own
       // reach, from where the room had them as Rob threw; Pat jumps where he stands).
       const strikes = Math.floor(strikeIn(Math.abs(placed[P].x - placed[R].x)));
       const clocked = throwFrom !== null && jumpBy !== null;
       jumpInTime = clocked && jumpBy <= throwFrom + strikes + HOOK_LATE_MS;
-      jumpSaid = `Pat jumps as it arrives: the hook passes under him (${JSON.stringify(jumped && { o: jumped.o, to: jumped.to })}; ${clocked ? `the room had the jump at most ${jumpBy - throwFrom} ms after the earliest it can have taken Rob's throw, whose tip reached Pat ${strikes} ms after it, and takes a jump until ${HOOK_LATE_MS} ms after that` : `not clocked${hop ? "" : ": the room relayed no jump from Pat"}`}; try ${attempt})`;
+      jumpSaid = `Pat jumps as it arrives: the hook passes under him (${JSON.stringify(jumped && { o: jumped.o, to: jumped.to })}; ${clocked ? `the room had the jump at most ${jumpBy - throwFrom} ms after the earliest it can have taken Rob's throw, whose tip reached Pat ${strikes} ms after it, and takes a jump until ${HOOK_LATE_MS} ms after that` : `not clocked${hop ? "" : ": the room relayed no jump from Pat before its verdict"}`}; try ${attempt})`;
     }
     if (jumped?.o === "jumped" || jumpInTime) check(jumped?.o === "jumped" && jumped.to === P, jumpSaid);
     else seen(null, jumpSaid, "the room may have had Pat's jump after the hook reached him and its allowance for the network");
