@@ -1026,6 +1026,10 @@
   min-width: 0;
   padding-inline: 10px;
 }
+/* Two side by side are as tall as each other, when one's words take two lines. */
+.wa-row.two {
+  align-items: stretch;
+}
 .wa-report {
   display: inline-flex;
   align-items: center;
