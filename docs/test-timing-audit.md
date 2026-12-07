@@ -221,9 +221,11 @@ The check took that round trip for granted; on a busy machine it can take longer
 This was the one hook check #130 left on the runner's assumptions: the kick that bats the hook away beside it already tried again when the kick came after the verdict.
 Fix (`lobby/test/e2e-moves.mjs`): judged on the room's clock, as the bonk and the legs: a ping before Rob's key is the earliest the room can have taken the throw, and a ping sent once Ada's socket hears the room relay Pat's jump is the latest it can have had the jump.
 The check is judged only when those prove the jump reached the room by `strikeIn + HOOK_LATE_MS`; otherwise it is set up again (`TRIES`), after which it is not seen (and a check not seen in both looks fails the run, so a page that never jumps still fails).
+A jump that Ada's socket hears relayed after the verdict reached the room after it judged the hook, so it is late without a ping (one socket hears the room's words in order).
 The miss that follows and its drawn chain are judged only after a jump the room took.
 
-Reproduction: not reproduced; see the report of the branch's pull request for the runs.
+Reproduction: the load alone did not bring it back (13 runs of the unchanged check at load 22 to 70, both looks or 3D alone, up to two at a time beside another agent's gate; the fixed check's clock showed the jump in at most 56 to 88 ms of the 330).
+Holding Pat's jump back 400 ms on its way to the room (the test's own `__late`) gives the gate's three lines exactly (`{"o":"pull","to":3}`, "flies on ... (pull)", "0 frames in the flight"); with the fix the same delay is tried again and not seen, and a 100 ms delay passes as a jump.
 
 ### `test:moves`: "Sam's phone draws the chain out while the hook flies on past Pat"
 
@@ -241,3 +243,15 @@ On a busy machine the word came 400 ms after the key: the page drew the stone fr
 The page is right; the check had one of the page's two rules.
 Fix (`lobby/test/e2e-counters.mjs`, `drewDuring` with `ownKick`): the test's listener reads the kick's start from the page itself (`attack.at` of the kicker's piece, once the page has handled the word) and times from there, as the page does (a plain kick: no earlier than `IMPACT_MS` before the word); and frames drawn before the page heard the word are not judged.
 Reproduced the same way under load: "3d: Pat's phone draws Bo knocked flying, eyes shut (3 of 4 frames from 250 to 590 ms ... (not at 277ms:1431))", the charged kick into Bo, on the same `ownKick` timing.
+
+### `test:counters`: "the room keeps him down for a big scare's time"
+
+Found while running the fixed `test:counters` at load 40, not one of the three: not seen, and with `neverSeenAfter: 1` that failed the run.
+The scare's whole length was bracketed by pings around Pat's release and around the look at the room, and told from a plain scare only when the brackets were under 500 ms wide; at load 40 they were wider.
+Fix: read from one look at the room, with no ping: the room sets the kick's `bumpAt` and the scare's `stunUntil` at one moment (`LobbyCore.bump`), and its view gives `down` and the kick's cooldown `cool` at one other, so the scare's length is `down + BUMP_COOLDOWN_MS - cool` exactly (or `safe + BUMP_COOLDOWN_MS - cool - IMMUNE_MS` once he is up).
+
+### Seen and not fixed: the steal in `test:counters`
+
+Once in eight runs of the unchanged `test:counters` at load 40 to 70, in 3D: "Cy's hook takes Bo off Ada's chain: the later hook takes it ({"o":"miss"}; the room had Cy's hook 209 to 290 ms after Ada's; throw 2)", after a first throw that came too soon and made a tug of war.
+The room's rules (`stealsAfter`) call every lag in that range a steal, and the room said miss: either the model leaves out a rule the room applies after a tug of war or on a late wake-up, or the room's verdict depends on when it wakes.
+It did not come again, and the run's output does not say what Ada's hook did on that throw, so it was not changed blind.
