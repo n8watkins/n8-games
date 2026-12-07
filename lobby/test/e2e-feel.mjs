@@ -90,11 +90,11 @@ try {
     ["sideways phone", PHONE],
   ]) {
     // The front page (site/, its own suite is site/test/e2e-home.mjs): joining with a code comes
-    // first, above the Floor and the Table; Start on the Floor leads to the way in below.
+    // first, above the games; Start a party leads to the way in below.
     const front = await open("front", ...device);
     await front.goto(base + "/");
     await front.waitForSelector("body[data-ready]");
-    const [join, firstPlace] = [await top(front, "#joinCode"), await top(front, ".place")];
+    const [join, firstPlace] = [await top(front, "#joinCode"), await top(front, ".game")];
     check(join !== null && firstPlace !== null && join < firstPlace, `${label}, front page: joining with a code comes first, above the games`);
     await shot(front, label === "upright phone" ? "f01-upright-front-page" : "f02-sideways-front-page");
     await front.context().close();
@@ -102,7 +102,7 @@ try {
   const wideFront = await open("front", { width: 1280, height: 800 });
   await wideFront.goto(base + "/");
   await wideFront.waitForSelector("body[data-ready]");
-  check((await wideFront.locator(".place").count()) === 2 && (await wideFront.locator("#joinCode").isVisible()), "a wide screen's front page shows the Floor, the Table and the way to join");
+  check((await wideFront.locator(".game").count()) > 0 && (await wideFront.locator("#start").isVisible()) && (await wideFront.locator("#joinCode").isVisible()), "a wide screen's front page shows the way to join, the way to start a party and the games");
   await shot(wideFront, "f03-wide-front-page");
   await wideFront.context().close();
   {
