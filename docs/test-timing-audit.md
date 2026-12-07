@@ -211,8 +211,11 @@ After: 10 of 10 runs of `npm test` passed with the batches at 0.6 to 1.9 s each,
 The same file's other whole-round tests were split the same way, a few seeds to a test, with the digest or the sums taken in a test of their own: "are main's for bots" and "for the solo stall" (48 rounds each, 5.1 to 5.7 s at load 55) and "today's page against this room" (eight rounds a link, 5.1 to 5.6 s at load 55).
 
 Not fixed here, each past 5 s only at load 47 to 56 (24 busy loops, `npm test` and a second Worker's build) and never at 28 to 41:
-`games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds: in 5 of the 10 runs), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view": twice), `site/test/release.test.js` ("a build that carries the releases before it", which also builds: 3 runs), and `lobby/test/public-files.test.js` (Who Am I?'s 700 names against every served file: once).
-The first three are outside this branch's folders; the last is in them and was left for the same follow-up, as it needs the search itself made cheaper rather than split.
+`games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds: in 5 of the 10 runs), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view": twice) and `site/test/release.test.js` ("a build that carries the releases before it", which also builds: 3 runs).
+They are outside this branch's folders.
+
+`lobby/test/public-files.test.js`, "holds none of Who Am I?'s names" (once, 5.5 s), is in them: it searched the served files (7.7 MB, three.js among them) for each of 929 names in turn, 1 to 3 s at load 40.
+Fix: one pattern for them all searches each file once, and the names are listed one by one only for a file that holds one (0.5 s at load 40); the same for Paper Masks' deck.
 
 ### `test:moves`: "Pat jumps as it arrives: the hook passes under him"
 
