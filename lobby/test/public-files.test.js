@@ -160,7 +160,7 @@ describe("a Table game that is a package of this repository (games/<id>)", () =>
       { from: join(folder, "public", "who-am-i.css"), to: "party/games/who-am-i.css" },
       { from: join(folder, "public", "who-am-i"), to: "party/games/who-am-i" },
     ]);
-    for (const file of ["rules.js", "deck.js", "deck-data.js", "index.js", "test", "tools", "package.json"]) expect(SERVER_ONLY.some((f) => inside(join(folder, file), f)), file).toBe(true);
+    for (const file of ["rules.js", "deck.js", "deck-data.js", "index.js", "test", "package.json"]) expect(SERVER_ONLY.some((f) => inside(join(folder, file), f)), file).toBe(true);
     for (const file of ["public/who-am-i.js", "public/who-am-i.css", "public/who-am-i/door.svg"]) expect(SERVER_ONLY.some((f) => inside(join(folder, file), f)), file).toBe(false);
     expect(WALL.table.find((e) => e.id === "who-am-i")).toMatchObject({ soon: false, test: false, view: "/party/games/who-am-i.js" });
   });

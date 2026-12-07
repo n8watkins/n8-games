@@ -1,17 +1,15 @@
-// The names: the live game's lists, copied with their checks (the who-am-i repository's
-// test/content.test.ts), and the rules for dealing two of them.
+// The names (deck-data.js, their one source) with the checks they had on the game's own site,
+// and the rules for dealing two of them.
 import { describe, expect, it } from "vitest";
-import { BLOCKED_PAIRS, DIFFICULTY_POOLS, IDENTITIES, PACK_IDS, PACKS, SOURCE, SOURCE_PACK_IDS, drawPair, getIdentity, identitiesClash, mentions, normalizeName, packIdentities, pairable, publicIdentity } from "../deck.js";
+import { BLOCKED_PAIRS, DIFFICULTY_POOLS, IDENTITIES, PACK_IDS, PACKS, SOURCE_PACK_IDS, drawPair, getIdentity, identitiesClash, mentions, normalizeName, packIdentities, pairable, publicIdentity } from "../deck.js";
 import { MIXED_WEIGHTS, ROWS } from "../deck-data.js";
 import { testRandom } from "./random-match.js";
 
 const EM_DASH = String.fromCharCode(0x2014);
 const byName = (name) => IDENTITIES.find((i) => i.name === name);
 
-describe("the lists, as live", () => {
-  it("are the live game's six packs of about 40 names, copied from a recorded commit", () => {
-    expect(SOURCE).toMatchObject({ repo: "n8watkins/who-am-i", path: "src/worker/content" });
-    expect(SOURCE.commit).toMatch(/^[0-9a-f]{7,}$/);
+describe("the lists", () => {
+  it("are six packs of about 40 names, kept here as their one source", () => {
     expect(IDENTITIES).toHaveLength(ROWS.length);
     expect(IDENTITIES.length).toBeGreaterThanOrEqual(240);
     for (const pack of SOURCE_PACK_IDS) {
@@ -81,7 +79,7 @@ describe("dealing two names", () => {
     }
     expect(mentions(byName("Link from The Legend of Zelda"), byName("Princess Zelda"))).toBe(true);
     expect(pairable(byName("Tom Hanks"), byName("Meryl Streep"))).toBe(true);
-    // The pictures that named another name are pulled, as live (n8watkins/who-am-i#50): Tails'
+    // The pictures that named another name are pulled, as on the game's own site: Tails'
     // was a Sonic game's file, Princess Zelda's "Link_to_the_Past_Zelda.png". With Tails' gone,
     // nothing on either card names the other, so Tails and Sonic may be dealt together again.
     for (const name of ["The Joker", "Sheriff Woody", "Katniss Everdeen", "Princess Zelda", "Tails"]) expect(byName(name).picture, name).toBeNull();

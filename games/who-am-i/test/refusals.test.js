@@ -145,6 +145,25 @@ describe("refusals", () => {
     refused(t.act(t.state.players[0].seat, { t: "guess" }), "not_now");
   });
 
+  it("a rematch: only on the reveal that decided the match, from a player, once; a history only from a player", () => {
+    const t = playing({ match: "first-to-3" }, [0, 1, 2]);
+    refused(t.act(t.state.players[0].seat, { t: "again", how: "same" }), "not_decided");
+    t.do(SYSTEM, { t: "join", seat: 5 });
+    for (let i = 0; i < 9 && !t.state.summary?.matchOver; i++) {
+      if (t.phase === "reveal") t.do(t.state.players[0].seat, { t: "next" });
+      t.rightGuess();
+    }
+    const [a] = t.state.players;
+    refused(t.act(5, { t: "again", how: "same" }), "not_playing");
+    refused(t.act(a.seat, { t: "again", how: "later" }), "bad_move");
+    t.do(a.seat, { t: "again", how: "same" });
+    refused(t.act(a.seat, { t: "again", how: "same" }), "voted");
+    refused(t.act(5, { t: "seen", names: [] }), "not_playing");
+    for (const names of [null, "x", [null], [{ name: 3, pack: "actors" }], [{ name: "x".repeat(200), pack: "actors" }], Array(1000).fill({ name: "A", pack: "b" })]) {
+      refused(t.act(a.seat, { t: "seen", names }), "bad_history");
+    }
+  });
+
   it("after the end: everything but the clock", () => {
     const t = playing();
     t.do(SYSTEM, { t: "leave", seat: 0 });
@@ -158,7 +177,7 @@ describe("refusals", () => {
         "already_in_game", "answered", "ask_mode_only", "bad_answer", "bad_host", "bad_move", "bad_option", "bad_pick", "bad_seats", "bad_secret",
         "confirming", "empty", "full", "hints_off", "judge_here", "no_guess", "no_hints_left", "no_question", "not_guesser", "not_host", "not_judge",
         "not_now", "not_playing", "not_system", "not_text", "not_trade", "not_your_turn", "one_question", "over", "question_waiting",
-        "rate_limited", "spoken_only", "too_long", "too_soon",
+        "rate_limited", "spoken_only", "too_long", "too_soon", "not_decided", "voted", "bad_history",
       ].sort(),
     );
     const t = playing();

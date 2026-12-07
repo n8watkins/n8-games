@@ -2,8 +2,8 @@
 // picture with its credit, and, once they ask for them, its hints. If any word of your own name is
 // in there, you can read who you are: "Link from The Legend of Zelda" says "Zelda" to Princess
 // Zelda's player, Donkey Kong's card says "Kong" to King Kong's, Minnie Mouse's says "Mouse" to
-// Mickey's. The live game fixed this in n8watkins/who-am-i#50 (src/worker/content/pairing.ts and
-// test/pairing.test.ts); these are its checks, on the Table's rules.
+// Mickey's. The game's own site fixed this in its pairing fix; these are the checks it had, on
+// the Table's rules.
 //
 // The scan here is written apart from the rule it checks (deck.js `pairable`): it reads what a
 // phone is sent (`view`, and `publicIdentity` for the whole deck), splits it into words, and looks

@@ -1,13 +1,11 @@
-// The names Who Am I? deals, read from deck-data.js (copied from the live game by
-// tools/copy-deck.mjs), with the live game's rules for drawing them: difficulty pools, Mixed's
-// weights, and no two names that could be mistaken for each other.
+// The names Who Am I? deals, read from deck-data.js (the lists' one source, kept by hand), with
+// the rules for drawing them: difficulty pools, Mixed's weights, and no two names that could be
+// mistaken for each other or give each other away.
 //
 // SERVER ONLY. Nothing here may reach a page except through rules.js `view`, which shows a name
 // (with its pack and picture) only to a viewer allowed to see it. `PACKS` (names and descriptions
 // of the packs, no identities) is the one export a page may be given as it is.
-import { MIXED_WEIGHTS, ROWS, SOURCE } from "./deck-data.js";
-
-export { SOURCE };
+import { MIXED_WEIGHTS, ROWS } from "./deck-data.js";
 
 /** The packs a host can choose, in the live game's order, with what a page may show of them. */
 export const PACKS = Object.freeze([
@@ -27,9 +25,9 @@ export const DIFFICULTIES = Object.freeze(["easy", "medium", "hard"]);
 export const DIFFICULTY_POOLS = Object.freeze({ easy: ["easy"], medium: ["easy", "medium"], hard: ["medium", "hard"] });
 
 /**
- * Pictures on or off for every name. The live site has a Worker switch (PICTURES=off); the Table's
- * rules see no environment, so here it is this constant. To pull one picture, delete its row's
- * picture in the who-am-i repository and copy the deck again.
+ * Pictures on or off for every name. The Table's rules see no environment, so it is this
+ * constant. To pull one picture (one reported as wrong, unkind or someone's own), set its row's
+ * picture to null in deck-data.js.
  */
 export const PICTURES_ON = true;
 
@@ -129,8 +127,9 @@ const RUN_TOGETHER_MIN = 6;
 
 /**
  * Whether what `a`'s player shows the other phone (`a`'s name, hints or picture) carries a word of
- * `b`'s name or aliases as a whole word (as live since n8watkins/who-am-i#50), or `b`'s whole name
- * inside the run-together words of its picture's author credit. The live lists have such pairs:
+ * `b`'s name or aliases as a whole word (as on the game's own site since its pairing fix), or
+ * `b`'s whole name inside the run-together words of its picture's author credit. The lists have
+ * such pairs:
  * "Link from The Legend of Zelda" carries "Zelda" to Princess Zelda's player, Donkey Kong's name
  * carries "Kong" to King Kong's, Minnie Mouse's carries "Mouse" to Mickey's, a hint of Bowser's
  * names "Princess" Peach, and Robin Williams' picture is credited to "Kingkongphoto".
@@ -150,8 +149,8 @@ export function mentions(a, b) {
  * Pairs that give each other away in other words than a word of a name: a hint about one describes
  * the other ("Sega's blue hedgehog", "a fast desert bird", "Peanuts"), an actor and a role they
  * played or voiced, or the two are one famous pair. Kept by hand; add to it when a new pair turns
- * up. The live game keeps the same kind of list (`REVEALING_PAIRS` in its pairing.ts), all of
- * which is here. Ids, in either order.
+ * up. It holds all of the reviewed list the game's own site kept (its `REVEALING_PAIRS`).
+ * Ids, in either order.
  */
 export const BLOCKED_PAIRS = Object.freeze([
   // A character whose card describes the other, or one famous pair.
@@ -265,21 +264,54 @@ function dealable(pool, used) {
  * Whether it reshuffles is settled before anything is drawn, from the names already used (shown at
  * earlier reveals) alone, so the "reshuffled" note says nothing about the names being dealt now.
  * The generator is called the same number of times whatever is dealt.
+ *
+ * `avoid` ([ids for the first, ids for the second]) are names each of the two has had before (a
+ * phone's own play history, sent by its page): each is dealt a name outside its list where any is
+ * left, and from the whole of the candidates otherwise. The rules decide how much of a list to
+ * honour (rules.js, `avoidFor`); here a list only narrows the choice, never the draws' count.
  * Returns { pair: [id, id], reshuffled }.
  */
-export function drawPair({ packId, difficulty, usedIds, random }) {
+export function drawPair({ packId, difficulty, usedIds, random, avoid = [[], []] }) {
   const pool = packIdentities(packId).filter((c) => DIFFICULTY_POOLS[difficulty].includes(c.difficulty));
   let candidates = dealable(pool, usedIds.map(getIdentity));
   const reshuffled = candidates.length === 0;
   if (reshuffled) candidates = dealable(pool, []);
   if (!candidates.length) throw new Error(`The ${packId} pack is too small to deal two names`);
-  const first = pickOne(candidates, packId, random);
+  const skips = avoid.map((ids) => new Set(Array.isArray(ids) ? ids : []));
+  /** The names of `list` outside the seat's list, or the whole list when none is. */
+  const outside = (list, n) => {
+    if (!skips[n].size) return list;
+    const left = list.filter((c) => !skips[n].has(c.id));
+    return left.length ? left : list;
+  };
+  // The first name leaves the second player a partner outside their own list, where one can.
+  const firstPool = outside(candidates, 0);
+  const fresh = skips[1].size ? candidates.filter((d) => !skips[1].has(d.id)) : candidates;
+  const withPartner = skips[1].size ? firstPool.filter((c) => fresh.some((d) => pairable(c, d))) : firstPool;
+  const first = pickOne(withPartner.length ? withPartner : firstPool, packId, random);
   const second = pickOne(
-    candidates.filter((c) => pairable(c, first)),
+    outside(
+      candidates.filter((c) => pairable(c, first)),
+      1,
+    ),
     packId,
     random,
   );
   return { pair: [first.id, second.id], reshuffled };
+}
+
+/** The id of a name as a page knows it (its pack and its name), or null. */
+const BY_PACK_NAME = new Map(IDENTITIES.map((i) => [`${i.pack}|${i.name}`, i.id]));
+export function idOfShown(pack, name) {
+  return BY_PACK_NAME.get(`${pack}|${name}`) ?? null;
+}
+
+/**
+ * The size of the pool a pack and level deal from (before any are used): how much an avoid list
+ * may narrow it is measured against this.
+ */
+export function poolSize(packId, difficulty) {
+  return packIdentities(packId).filter((c) => DIFFICULTY_POOLS[difficulty].includes(c.difficulty)).length;
 }
 
 /** What a viewer allowed to see a name gets of it: the name, its pack and its picture. Never its id. */

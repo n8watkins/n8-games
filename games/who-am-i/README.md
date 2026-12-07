@@ -8,21 +8,21 @@ This folder is the whole game, a package of the hub's (`games/*`, an npm workspa
 Everything but `public/` is server only: the site's build copies only the files the manifest lists, and refuses anything else here (`scripts/build-public.mjs`, `SERVER_ONLY`).
 The page is served at `/party/games/who-am-i.js`, beside the Table's own pages.
 The game reaches the hub only through its package name (`n8-games`: an optional peer dependency, the copy the hosting site has, as Cork & Bell declares it, and a development dependency here): the Table's adapter and the draws (`n8-games/table`, `n8-games/table/draws`), and in the tests the party room and its test helpers (`@n8games/lobby/*`, `@n8games/lobby/testing/*`: `lobby/package.json`, a workspace that is never published).
-It is the live game at whoami.n8builds.dev (`n8watkins/who-am-i`, `src/worker/engine.ts` and `src/worker/content`) remade in the shape every Table game keeps (`party-kit/GAME-CONTRACT.md`, "Games at the Table"; Paper Masks set it).
-Where it departs from the live game, the departure is listed under "Differences from the live game".
+Who Am I? first had a site of its own; it lives only here now, at the Table, remade in the shape every Table game keeps (`party-kit/GAME-CONTRACT.md`, "Games at the Table"; Paper Masks set it).
+What players had there and would have lost came along in December 2026: the rematch vote, sounds and vibration with a mute switch, How to play, a result card to share, and a way to report a picture; a play history kept on the phone is new (below, "The rematch" and "At the Table: the page").
+"As live" in the code's comments means as the game played on its own site.
 
 | File | What it is |
 | --- | --- |
-| `rules.js` | `create`, `apply`, `view`, `nextDeadline`, `done`, `decided`, `result`, `standings`, `cleanOptions` |
-| `deck.js` | The names, the packs, and the live game's rules for dealing two of them (with one more, below) |
-| `deck-data.js` | The live game's 245 names with their hints and pictures. Generated: do not edit |
+| `rules.js` | `create`, `apply`, `view`, `nextDeadline`, `done`, `decided`, `result`, `standings`, `carry`, `cleanOptions` |
+| `deck.js` | The names, the packs, and the rules for dealing two of them |
+| `deck-data.js` | The 245 names with their hints and pictures: the lists' one source, edited by hand |
 | `n8-games/table/draws` | The kit's random draws for a match (`party-kit/src/table/draws.js`): SHA-256 of the secret and a count (shared with Paper Masks) |
-| `tools/copy-deck.mjs` | Copies the names from a who-am-i checkout again: `node games/who-am-i/tools/copy-deck.mjs [checkout]` |
 | `index.js` | `game` (through the kit's Table adapter, `n8-games/table`) and `manifest`, listed in `games.js` (`TURN_GAMES`) |
-| `public/` | The page at the Table: `who-am-i.js`, `who-am-i.css`, and `who-am-i/` with the door and the fonts |
+| `public/` | The page at the Table: `who-am-i.js`, `who-am-i.css`, and `who-am-i/` with the door, the fonts and the page's own modules (`cues.js`, `sound.js`, `history.js`, `card.js`) |
 | `package.json` | The package, with the game's version: bump it in the pull request that changes the game (a feat a minor, a fix a patch; `DEPLOY.md`, "Releases") |
-| `test/` | Whole matches, timers and leaving, every refusal, secrecy properties, the names, and the game on the real party room |
-| `test/e2e-who-am-i.mjs` | Three whole matches in real browsers with every secret checked (`npm run test:who-am-i`, in the pre-deploy gate) |
+| `test/` | Whole matches, timers and leaving, every refusal, secrecy properties, the names, the rematch and the play history (`rematch.test.js`, `page-history.test.js`), and the game on the real party room |
+| `test/e2e-who-am-i.mjs` | Whole matches in real browsers with every secret and every phone's storage checked, a rematch, the share card and How to play (`npm run test:who-am-i`, in the pre-deploy gate) |
 
 Everything is a pure function of plain JSON.
 There is no clock and no hidden randomness: the room passes `now`, and every draw comes from the match's secret (`state.secret`) at a position kept in the state (`state.draws`; `n8-games/table/draws`).
@@ -57,7 +57,20 @@ done(state) && standings(state);
 - **The default pair** is the host and the next seat round the table (or the first two, if the host is not seated).
   The host does not have to play.
 - **No rotation inside a match.** One match is one pair. When it ends everyone is back at the Table, and the host picks the game and the pair again.
-  The Table's adapter carries nothing from one match to the next (no `carry`), so "whoever has not played yet" cannot be remembered by the rules; a rotation would be a page feature (the host's pick defaulting to who has not played tonight), not a rule.
+  What one match leaves the next (`carry`, below) is only for the same two in the same seats, so "whoever has not played yet" is not a rule; a rotation would be a page feature (the host's pick defaulting to who has not played tonight).
+
+### The rematch
+
+The owner's decision of 2026-12-07: what Who Am I?'s own site had, at the Table, within its flow (a match ends and everyone is back at the Table, the card and the Tonight board with them).
+
+- **On the reveal that decided the match** each player has Rematch, Change settings, Share result and Back to the Table; a watcher, the host who does not play and the big screen have none of them.
+- **Rematch is a vote.** One player's tap shows on both phones ("Bo wants a rematch", and Accept rematch); the second ends the match there, scored as any decided match, so the Tonight board gets its points.
+  Everyone is back at the Table with the card, and the next Who Am I? the host picks for the same two in the same seats, within ten minutes (`REMATCH_MS`), has no setup step: it begins at once with the same choices, its loser guessing first (after a tie, whoever went second in its first round), and none of its names dealt again.
+  The final screen says so before anyone taps ("Rematch: same choices, new names. Bo goes first. Then Ann starts it from the Table.").
+- **Change settings** (either player) ends the match the same way at once; the next match of the two opens its setup with these choices, for the host to change.
+- **Back to the Table**, the Table's own End the game, or the reveal's 90 seconds running out end it with no rematch: the next match has the default choices in its setup, but still deals none of the last match's names and lets its loser go first.
+- **How it is carried.** The rules export `carry(state)` (the contract's "What a rematch carries"), which the Table's adapter passes on: the pair, the last match's names (at most 40), who goes first, each phone's history (at most 20 names a seat), the choices, whether a rematch or Change settings was asked, and when. The room keeps it for that game and those people in those seats, and gives it to the next `create` of the same seats; any other seats get nothing. It is never sent to a page.
+- **Why the host still picks it.** The Table starts a game only from the host's pick (`play`); a rematch that started by itself would need the room to start a game on a game's word, a change to the party room this game does not own. The vote decides how the next match begins, the host's one tap when it begins.
 
 ### What a watcher and the big screen see
 
@@ -76,7 +89,7 @@ This matches the owner's note of 2026-11-15 ("a late joiner sees the match witho
 ### Turn timers, and a match that never stalls
 
 The Table's adapter passes the room's `presence` hook on as `{ t: "presence", seat, connected, away }`: a seat is **here** while its phone is connected and its page is shown.
-The timers do not pause for an absent phone (as the live game does); every step has a deadline on the room's alarm, and nothing waits on one phone for ever:
+The timers do not pause for an absent phone (as they did on the game's own site); every step has a deadline on the room's alarm, and nothing waits on one phone for ever:
 
 | Step | Deadline | What happens at it |
 | --- | --- | --- |
@@ -130,7 +143,8 @@ Watchers never place.
 | `reveal` | either player or the host taps `next` | `next`, or the deadline | the next round, or `over` when the match is decided |
 | `over` | nobody | | |
 
-The first guesser of round 1 is drawn from the match's secret; it then alternates every round (as live).
+The first guesser of round 1 is the last match's loser when there was one between the same two (the carry), and otherwise drawn from the match's secret; it then alternates every round (as live).
+A rematch begins in `playing`, with no `setup` step.
 
 ## Options (the host's choices in the setup step)
 
@@ -166,13 +180,16 @@ Players send moves as their own seat number; the room sends its own as `SYSTEM`.
 | `{ t: "pass" }` | the guesser | asking, trade turns, no question waiting | Ends the move |
 | `{ t: "skip" }` | the guesser | their turn | Gives up on this round |
 | `{ t: "next" }` | either player, or the host | `reveal` | The next round, or the end |
+| `{ t: "again", how: "same" }` | either player, once | the reveal that decided the match | A rematch vote; the second ends the match (`next: "same"`) |
+| `{ t: "again", how: "settings" }` | either player | the reveal that decided the match | Ends the match; the next one opens its setup with these choices (`next: "settings"`) |
+| `{ t: "seen", names: [{ name, pack }] }` | a player (in the setup, anyone at the table) | not `over` | The names this phone has had, newest first (its play history): each deal gives this seat a name outside them where it can (below) |
 | `{ t: "tick" }` | `SYSTEM` | any time | Acts at the deadline (the table above); harmless before it |
 | `{ t: "join", seat }` | `SYSTEM` | not `over` | Before the match: onto the table, may be picked. After: a watcher |
 | `{ t: "leave", seat }` | `SYSTEM` | not `over` | A seat gone for good (above) |
 | `{ t: "host", seat }` | `SYSTEM` | not `over` | The room's host moved |
 | `{ t: "presence", seat, connected, away }` | `SYSTEM` | not `over` | Who is here changed |
 
-Every refusal code: `bad_seats`, `bad_option`, `bad_secret`, `bad_host`, `bad_move`, `not_system`, `over`, `not_now`, `not_host`, `not_playing`, `not_your_turn`, `not_guesser`, `not_judge`, `bad_pick`, `spoken_only`, `ask_mode_only`, `not_trade`, `one_question`, `question_waiting`, `not_text`, `too_long`, `empty`, `rate_limited`, `no_question`, `answered`, `bad_answer`, `hints_off`, `no_hints_left`, `confirming`, `no_guess`, `too_soon`, `judge_here`, `already_in_game`, `full`.
+Every refusal code: `bad_seats`, `bad_option`, `bad_secret`, `bad_host`, `bad_move`, `not_system`, `over`, `not_now`, `not_host`, `not_playing`, `not_your_turn`, `not_guesser`, `not_judge`, `bad_pick`, `spoken_only`, `ask_mode_only`, `not_trade`, `one_question`, `question_waiting`, `not_text`, `too_long`, `empty`, `rate_limited`, `no_question`, `answered`, `bad_answer`, `hints_off`, `no_hints_left`, `confirming`, `no_guess`, `too_soon`, `judge_here`, `already_in_game`, `full`, `not_decided`, `voted`, `bad_history`.
 Each comes with a sentence for people (`message`); `test/refusals.test.js` earns every one.
 
 ## Views
@@ -184,8 +201,8 @@ Every view has `game`, `phase`, `round`, `options`, `match` (`{ points }` or `{ 
 | --- | --- |
 | `setup` | `setup`: `pool` (everyone at the table), `pick` (the two), `choices`, `timers` |
 | `playing` | `order` (first and second guesser), `results` (this round so far), `turn` (`seat` of the guesser, `phase` `asking` or `confirming`, `deadline`, `paused`, `timed`, `questionCount`, `hintsUsed`, `hintsLeft`, `log` (the latest 50 entries), `moveAsked`, `questionWaiting`, `confirmSince`, `selfConfirmAt`, `lapseAt`); for a player only, `opponent`: `{ seat, name, pack, picture }`, the name the OTHER player is guessing |
-| `reveal` | `reveal`: `round`, `matchOver`, `entries` (each player's `seat`, `name`, `pack`, `picture`, `result`, `hints`, `questions`) |
-| `over` | `result`, and `reveal` for the last round played (the unfinished one after a forfeit) |
+| `reveal` | `reveal`: `round`, `matchOver`, `entries` (each player's `seat`, `name`, `pack`, `picture`, `result`, `hints`, `questions`); on the reveal that decided the match, `rematch`: `votes` (the seats that asked) and `first` (who would guess first) |
+| `over` | `result`, `next` (`"same"`, `"settings"` or null), and `reveal` for the last round played (the unfinished one after a forfeit) |
 
 A `result` per round is `correct`, `skipped`, `timed_out`, `beaten` (the other player got it first in trade turns) or `unfinished` (a match that ended mid-round).
 Notes: `began` (`how`: `host` or `time`), `reshuffled`, `timed_out`, `guess_lapsed`, `self_confirmed`, `watching`, `left`, `host_passed`, `ended` (`how`: `decided`, `forfeit`, `abandoned`, `idle`, `too_few`).
@@ -200,8 +217,8 @@ Notes: `began` (`how`: `host` or `time`), `reshuffled`, `timed_out`, `guess_laps
   (A hint is about your own name by design, so states after the viewer asked for one are left out of that comparison.)
 - **One name giving the other away.** Your phone shows the other player's name, picture and credit and, once they ask, their hints; if a word of your own name is there, you can read who you are.
   "Link from The Legend of Zelda" says "Zelda" to Princess Zelda's player, Donkey Kong's name says "Kong" to King Kong's, Minnie Mouse's says "Mouse" to Mickey's, and a hint of Bowser's says "princess" to Princess Peach's.
-  `deck.js` (`mentions`, `pairable`) never deals two names together when anything of one that reaches the other phone (`publicIdentity` and the hints) carries a word of the other's name or aliases, other than `COMMON_WORDS` ("the", "of"...), as the live game does since n8watkins/who-am-i#50; picture addresses are read with their percent-encoding undone, and a name of six letters or more is also looked for inside an author credit's run-together words ("Kingkongphoto" on Robin Williams and Nelson Mandela).
-  Pairs that give each other away in other words are kept apart by a hand-kept list, `BLOCKED_PAIRS`: an actor and a role they played (Daniel Radcliffe and Harry Potter), or a hint that describes the other (Dr. Eggman's describes Sonic; Snoopy's names "Peanuts"); it holds all of the live game's `REVEALING_PAIRS`, and a new pair goes into both.
+  `deck.js` (`mentions`, `pairable`) never deals two names together when anything of one that reaches the other phone (`publicIdentity` and the hints) carries a word of the other's name or aliases, other than `COMMON_WORDS` ("the", "of"...), as the game did on its own site since its pairing fix; picture addresses are read with their percent-encoding undone, and a name of six letters or more is also looked for inside an author credit's run-together words ("Kingkongphoto" on Robin Williams and Nelson Mandela).
+  Pairs that give each other away in other words are kept apart by a hand-kept list, `BLOCKED_PAIRS`: an actor and a role they played (Daniel Radcliffe and Harry Potter), or a hint that describes the other (Dr. Eggman's describes Sonic; Snoopy's names "Peanuts"); it holds all of the `REVEALING_PAIRS` the game's own site kept, and a new pair goes here.
   The pictures whose file names named another name are pulled, as live: The Joker (a Batman file), Sheriff Woody ("Hong Kong"), Katniss Everdeen (a Jennifer Lawrence figure), Princess Zelda (`Link_to_the_Past_Zelda.png`) and Tails (a Sonic game); those cards show the name without a picture.
   `test/pairing.test.js` plays 1,680 rounds at the Table reading every view each player gets (the opponent card and the hints the other player asks for) for a word of their own name, scans every pair of the deck with a check written apart from the rule, and checks the known pairs, the hand-kept list and every picture address; `test/deck.test.js` checks the pairs found earlier.
   Every name keeps most of its partners in every pack and level, and Mixed's weights still hold (`test/pairing.test.js`).
@@ -215,8 +232,11 @@ Notes: `began` (`how`: `host` or `time`), `reshuffled`, `timed_out`, `guess_laps
 - **Timing.** The rules keep no timers; every deadline is a fixed offset from a move or a tick, never from a name.
 - **The secret** is kept in the state, which only the server holds, and no view holds it, the draw count, the deck or the assignments (`test/secrecy.test.js`).
 - **Through the room:** `test/at-table.test.js` scans every frame each socket of a real party room receives during a whole match: no phone hears its own name before the reveal, the big screen hears neither, a late joiner hears neither; a reconnect, a reload and a restart keep it so.
+- **The rematch's carry** names the last match's names, every one of them already revealed, and each phone's history; it lives in the room's storage only and no page is sent it (`test/rematch.test.js`, and through the real room `test/at-table.test.js`, "plays a rematch").
+- **A phone's history (`seen`)** narrows that phone's own deal, so a made-up history could narrow it to a few names and tell its player who they are. The rules honour only the newest names of a list that leave at least three quarters of the pool for the match's pack and level (`SEEN_SHARE`, `avoidFor`), read only names of the deck, keep at most 60, and never put them in a view; the deal calls the match's generator the same number of times with or without a history (`test/rematch.test.js`).
+  So a history can tell a player at most that they are not one of a quarter of the pool, which their own play history tells them anyway.
 
-The names live in `deck-data.js`, server only (nothing in this folder but `public/` reaches the site), but this repository is public, as the who-am-i repository is: anyone can read the lists.
+The names live in `deck-data.js`, server only (nothing in this folder but `public/` reaches the site), but this repository is public: anyone can read the lists.
 That is no help in a game: you do not know which of 245 names you were dealt.
 
 ## For the page builder
@@ -224,57 +244,53 @@ That is no help in a game: you do not know which of 245 names you were dealt.
 - **Mount at the Table** (`manifest.table.view`, `games/who-am-i.js` under `/party/`, from `public/`), upright, a phone each; read only the view you are given.
 - **Your own name:** show "Your name: hidden" during a round; the view has no field for it. Show `opponent` (name, picture with its credit) big on a player's phone.
 - **Watchers and the big screen** have no `opponent`: show the log, scores, whose turn, the timers, and the reveal.
-- **Pictures** load from `upload.wikimedia.org` (the party's page needs that host in `img-src`, with no referrer, as the live site does), and carry their credit (`author`, `license`, `filePage`); `free: false` pictures are non-free images from Wikipedia articles.
+- **Pictures** load from `upload.wikimedia.org` (the party's page needs that host in `img-src`, with no referrer), and carry their credit (`author`, `license`, `filePage`); `free: false` pictures are non-free images from Wikipedia articles.
 - **Timers:** show `turn.deadline` as a countdown only when `turn.timed`; while confirming show `selfConfirmAt` (null while the other phone is here; otherwise the guesser's "Confirm it myself" button appears then) and `lapseAt`. `until` is the setup or reveal deadline.
 - **Questions:** render question text as text only (`textContent`), never as HTML; 140 characters; the in-app answer buttons are Yes, No, Sort of, Don't know.
 - **Trade turns:** after one question (typed or counted) the guesser may guess or pass; a wrong guess ends the move.
 - **The setup step** is the host's form (choices, the pick for a table of more than two, Begin) with the time left; everyone else sees the choices as they stand.
 - **Send moves with ids** (`inputId()`): a tap sent twice is answered, never applied twice.
-- **The end:** the room shows its own card with places and scores; the last snapshot holds the final reveal.
-
-## Differences from the live game
-
-1. **Who plays:** the live game seats exactly two in its own room; here a party's table of 2 to 8 is dealt in, the host picks the two, and the rest watch with no names shown (the live game has no watchers).
-2. **The host's choices** come in a setup step inside the match (the Table has no settings step), with a 120-second deadline; the live game has a lobby with ready buttons and a Start the host must tap.
-3. **No "who starts" setting:** the first guesser is drawn at random, then alternates (live: me, my opponent or random; rematches start with the loser).
-4. **No per-player difficulty:** one level for the match (live: each player may pick their own).
-5. **No rematch vote:** the match ends and everyone is back at the Table, where the host picks again; the next match draws fresh names (live: a one-tap rematch that avoids the last match's names).
-6. **Match lengths:** first to 3 (default), first to 5, 5 rounds or 10 rounds (live: first to 5 or 10 rounds).
-7. **The timer:** 90 s by default, and "no timer" still has a 5-minute backstop (live: no timer by default, and none at all when off).
-8. **Absent phones:** the live timer pauses while a player is disconnected or away and the host may confirm their own guess after the other has been gone 30 s. Here the timer runs, the guesser (host or not) may confirm their own guess once the other phone has been gone 30 s, and an unanswered guess lapses after 2 minutes.
-9. **Idle tables end:** four timed-out moves in a row with no player here end a trade round, and a round with no player here at all ends the match with no points (the live game would go on until its room expired).
-10. **Leaving:** a player who leaves forfeits and the other is first, even with a hidden page, or nobody places when the other has no phone connected either (live: leaving sends the room back to its lobby).
-11. **Dealing:** two names are kept apart by the live rule (no word of one's name on the other's card, and the reviewed list), plus a few more: the hand-kept pairs the live list does not have (Snoopy and Charlie Brown, Homer and Bart Simpson...) and a name inside an author credit's run-together words; and whether the pack reshuffles is decided before the draw.
-12. **Question text:** a tab or line break in a typed question becomes a space (live: removed, joining the words on either side); more invisible characters are removed (the soft hyphen, the Arabic letter mark, U+2060 to U+2064, tag characters, and the zero-width joiner outside emoji), a character keeps at most three combining marks, and a turn's log keeps its latest 50 entries.
-13. **No version numbers or expected-version checks:** the room's answered inputs (ids) do that job.
-14. **Pictures:** on for every name that has one; the live site's switch (`PICTURES=off`) is `PICTURES_ON` in `deck.js` here, since the rules see no environment.
+- **The end:** the room shows its own card with places and scores; the last snapshot holds the final reveal. On the reveal that decided the match, `rematch` says who voted and who would go first.
+- **The history:** send `seen` once a match with the names this phone has played (only names already revealed to it); store a round only from a player's view of its reveal.
 
 ## At the Table: the page
 
-`public/who-am-i.js` and `.css`, with Nunito (OFL, `public/who-am-i/fonts/`), in the live game's look: its purple, its question-mark mark, the "Answer as" headband card, chat bubbles for questions and amber rows for hints, light or dark with the phone's setting.
+`public/who-am-i.js` and `.css`, with Nunito (OFL, `public/who-am-i/fonts/`), in the look the game had on its own site: its purple, its question-mark mark, the "Answer as" headband card, chat bubbles for questions and amber rows for hints, light or dark with the phone's setting.
 
 - **Setup:** the host's form (category, level, mode, turns and questions for Ask, match, timer, hints, the pick for a table of more than two) with Start the game and the time left; everyone else sees the choices as they stand.
 - **A turn, the guesser:** the other player's name small at the top, "Your name: hidden", the log, and at the bottom the suggested questions, a box, "+1 asked out loud", Hint, Pass (trade) or Give up, and I Guessed It. While a guess waits: the time left to confirm it, and, once the other phone has been away 30 s (`selfConfirmAt`), Confirm it myself.
 - **A turn, the other player:** the name to answer as, big, with its picture and credit; Yes, No, Sort of, Don't know for a typed question; Not quite or Yes, correct for a guess; "+1" in keep-going Ask.
 - **A watcher and the big screen:** whose turn it is, the log, the scores, the timer; never a name. The big screen fills the rest of the screen and never scrolls (the turn on the left, the log on the right).
-- **The reveal:** both names with pictures, each result, hints and questions, the scores, Next round (either player), and the time until it goes on by itself. On the reveal that decides the match: who won, and Back to the Table.
-- **Secrecy on the page:** nothing is stored on the device (no names, hints, questions or drafts; a half-typed question lives in its box only); every name and question is set as text; pictures load only from `https://upload.wikimedia.org/` with no referrer; the site's CSP allows that one host, for images only, on the Table's pages (`/party/*`) only (`scripts/build-public.mjs`, `PICTURE_HOST` and `TABLE_PAGES`; `party-kit/test/deploy-config.test.js`).
-- `test/e2e-who-am-i.mjs` checks every message each page receives, and each page's whole document and storage, after every step; and compares a player's screen in the same role in two rounds (two different own names), element for element and box for box.
+- **The reveal:** both names with pictures, each with its credit and a "Report picture" link, each result, hints and questions, the scores, Next round (either player), and the time until it goes on by itself.
+- **The end of a match** (the reveal that decided it), for each player: who won, Rematch (a vote: "Bo wants a rematch", Accept rematch, "Waiting for Ann..."), Change settings, Share result and Back to the Table, with a line saying what a rematch is and who starts it (see "The rematch"). The host who does not play has Back to the Table; a watcher and the big screen have none of these.
+- **How to play:** the "?" at the end of the game's bar on every phone (and a link under the setup's title) opens one dialog: the sound and vibration switch (a player's phone), the four steps, "Names you've played" with Clear history (a second tap forgets them all), and where the pictures come from with a link to report one. Escape, the phone's back and a tap outside close it; nothing of it stays in the page once closed.
+- **Sound and vibration** (`public/who-am-i/sound.js`, `cues.js`), on a player's phone only: your turn (each new move in trade turns), a typed question waiting for your answer, a guess waiting for you to confirm it, a right guess, and the end (win, lose or draw), as the game had on its own site.
+  The sounds are its tones, made in code into short WAVs (no recordings, nothing to credit), and played through the party's own player (`party-kit/client/sounds.js`, `SoundBoard`): silent until a tap on the page, silent while the page is hidden, and its "mute all sounds" is the switch here, so muting Who Am I? mutes the party's sounds on that phone and the other way round.
+  A buzz goes with each cue where the phone can vibrate, never while muted, before a tap, or when the phone asks for reduced motion.
+  Nothing redraws when the sound player changes: it changes on the pointerdown of the first tap, and a redraw then would swap the tapped button out from under the tap.
+- **The result card** (`public/who-am-i/card.js`, the game's `paintResultCard`): a 1200x630 PNG painted on the phone in Nunito, with the two players' names and scores, who won, the category, the rounds played and `partygames.n8builds.dev` (written out, not the page's own address); never a name either was dealt.
+  Share hands it to the phone's share sheet as a file (`navigator.canShare({ files })`, `navigator.share`); a browser that cannot share files gets Save image, a download of `who-am-i-result.png`. Nothing is uploaded, no link is made, nothing is kept on a server; the preview is a `blob:` image, which the site's CSP allows (`img-src 'self' data: blob:`).
+- **Report a picture:** each picture on a reveal links to a new issue on `n8watkins/n8-games` titled "Picture: <name>" with the picture's file page in its body (opened with no referrer). It is on the reveal only, where both names are public.
+- **Play history** (`public/who-am-i/history.js`), new: a player's phone keeps the names it was dealt, in `localStorage` under `who-am-i:history` (the newest 200 rounds: name, pack, result, when, and which match), every read and write wrapped so private browsing or a full disk only means no history. It asks the browser once, at the first record, to keep the site's storage (`navigator.storage.persist()`).
+  At the start of each match the page sends the rules its newest 60 names (`seen`), and each deal gives that phone a name it has not had where the pool allows (within `SEEN_SHARE`, above).
+  - **When it is written:** only from a player's view of a round's reveal, when both names are public; only that player's own name.
+  - **A match that ends early:** the rounds already revealed are kept; the round cut short by a forfeit, a lapse into idleness or both phones leaving (its names shown at the end, but never played out) is not, and nothing marks the match as a win or a loss.
+  - **Watchers and the big screen** keep nothing: they never played the names.
+- **Secrecy on the page:** before a round's reveal nothing of it is stored on the device (no names, hints, questions or drafts; a half-typed question lives in its box only); after it, a player's phone keeps only its own revealed name. Every name and question is set as text; pictures load only from `https://upload.wikimedia.org/` with no referrer; the site's CSP allows that one host, for images only, on the Table's pages (`/party/*`) only (`scripts/build-public.mjs`, `PICTURE_HOST` and `TABLE_PAGES`; `party-kit/test/deploy-config.test.js`).
+- `test/e2e-who-am-i.mjs` checks every message each page receives, and each page's whole document and storage, after every step: no storage holds a hint, a question or any name but a name of its own already revealed to that phone as a player, and a player's history holds exactly its revealed names. It compares a player's screen in the same role in two rounds (two different own names), element for element and box for box, and plays the end of a match: How to play, the card shared and saved with nothing fetched, the report links, the rematch vote and the rematch.
 
-### Differences from the live game's screens
+### What came from the game's own site, and what did not
 
-- No lobby, ready buttons, invite or QR code: the Table does that. The host's choices are a setup step in the match.
-- No rematch, share card or "Change settings" at the end: Back to the Table, where the host picks again.
-- No sound toggle, theme switch or footer: the Table has its own bar; the theme follows the phone.
-- Pack tiles are plain choice buttons (no pack art); a name with no picture shows its initials on a pack colour, not the live portrait art.
-- The guesser's view of the other player's name is a small card that is always open (live: a collapsible row).
-- The opponent-away banner is replaced by the self-confirm countdown, which is what the rules time from.
-- Watchers and the big screen are new: the live game has neither.
+Kept: the look, the names and the rules for dealing them, the suggested questions, the rematch vote with Change settings, the sounds, How to play, the share card (now drawn and shared on the phone, with no link) and the report link.
+Left behind, on the owner's decision of 2026-12-07: GitHub sign-in, a difficulty for each player (one level for the match here), the "who goes first" setting (drawn, or the last match's loser), the theme switch (the phone's setting), and the site's own landing, create, join and invite screens and its shared result pages: the Table does those.
+New here: watchers and the big screen, the setup step inside the match, turn timers on the room's alarm with the away clock, forfeits, and the play history.
 
 ## What was not checked
 
 - The page was seen in headless Chromium only (Android user agent, touch), not on a real phone or in Safari.
 - Pictures were served by the test in place of upload.wikimedia.org (the CSP and no-referrer were checked against them); the real addresses were not loaded.
-- The deck was copied from who-am-i `main` at `354a00c` (its names are as at `2d65406`, the pairing fix; 194 pictures of 245, as live); the pictures' addresses were not fetched.
-- What the pictures themselves show was not checked (a picture of one character could include another); only their addresses and credits are read, as live.
+- A real share sheet: the test hands the card to a stand-in `navigator.share`, and checks the download where there is none.
+- Storage on iOS Safari (which may clear a site's storage after a week without a visit unless it is kept, and may refuse `persist()`), and the sounds and buzzes by ear and by hand: the test checks which cues each phone played, not how they sound.
+- The deck's pictures' addresses were not fetched (194 pictures of 245).
+- What the pictures themselves show was not checked (a picture of one character could include another); only their addresses and credits are read.
 - How a locked phone behaves at the Table (away with its socket open, or dropped) decides whether a talking game survives phones put down on the table: locked phones are not here, so both locked for a whole round end the match as idle; one dropped for two minutes forfeits. That needs one real-phone check.
