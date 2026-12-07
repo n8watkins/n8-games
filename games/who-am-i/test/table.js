@@ -17,10 +17,13 @@ export function testSecret(n) {
 }
 
 export class Table {
-  /** `seed` picks the test's secret (testSecret); the room's seed given to `create` is a fixed 1. */
-  constructor(seats = [0, 1], options = {}, seed = 1) {
-    this.now = T0;
-    this.state = must(create(seats, options, 1, T0, { secret: testSecret(seed) }));
+  /**
+   * `seed` picks the test's secret (testSecret); the room's seed given to `create` is a fixed 1.
+   * `carry` is what an earlier match left (rules.js `carry`), `now` when this one starts.
+   */
+  constructor(seats = [0, 1], options = {}, seed = 1, { carry = null, now = T0 } = {}) {
+    this.now = now;
+    this.state = must(create(seats, options, 1, now, { secret: testSecret(seed), carry }));
     this.history = [this.state];
   }
 

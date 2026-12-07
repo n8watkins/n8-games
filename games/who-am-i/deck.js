@@ -265,21 +265,54 @@ function dealable(pool, used) {
  * Whether it reshuffles is settled before anything is drawn, from the names already used (shown at
  * earlier reveals) alone, so the "reshuffled" note says nothing about the names being dealt now.
  * The generator is called the same number of times whatever is dealt.
+ *
+ * `avoid` ([ids for the first, ids for the second]) are names each of the two has had before (a
+ * phone's own play history, sent by its page): each is dealt a name outside its list where any is
+ * left, and from the whole of the candidates otherwise. The rules decide how much of a list to
+ * honour (rules.js, `avoidFor`); here a list only narrows the choice, never the draws' count.
  * Returns { pair: [id, id], reshuffled }.
  */
-export function drawPair({ packId, difficulty, usedIds, random }) {
+export function drawPair({ packId, difficulty, usedIds, random, avoid = [[], []] }) {
   const pool = packIdentities(packId).filter((c) => DIFFICULTY_POOLS[difficulty].includes(c.difficulty));
   let candidates = dealable(pool, usedIds.map(getIdentity));
   const reshuffled = candidates.length === 0;
   if (reshuffled) candidates = dealable(pool, []);
   if (!candidates.length) throw new Error(`The ${packId} pack is too small to deal two names`);
-  const first = pickOne(candidates, packId, random);
+  const skips = avoid.map((ids) => new Set(Array.isArray(ids) ? ids : []));
+  /** The names of `list` outside the seat's list, or the whole list when none is. */
+  const outside = (list, n) => {
+    if (!skips[n].size) return list;
+    const left = list.filter((c) => !skips[n].has(c.id));
+    return left.length ? left : list;
+  };
+  // The first name leaves the second player a partner outside their own list, where one can.
+  const firstPool = outside(candidates, 0);
+  const fresh = skips[1].size ? candidates.filter((d) => !skips[1].has(d.id)) : candidates;
+  const withPartner = skips[1].size ? firstPool.filter((c) => fresh.some((d) => pairable(c, d))) : firstPool;
+  const first = pickOne(withPartner.length ? withPartner : firstPool, packId, random);
   const second = pickOne(
-    candidates.filter((c) => pairable(c, first)),
+    outside(
+      candidates.filter((c) => pairable(c, first)),
+      1,
+    ),
     packId,
     random,
   );
   return { pair: [first.id, second.id], reshuffled };
+}
+
+/** The id of a name as a page knows it (its pack and its name), or null. */
+const BY_PACK_NAME = new Map(IDENTITIES.map((i) => [`${i.pack}|${i.name}`, i.id]));
+export function idOfShown(pack, name) {
+  return BY_PACK_NAME.get(`${pack}|${name}`) ?? null;
+}
+
+/**
+ * The size of the pool a pack and level deal from (before any are used): how much an avoid list
+ * may narrow it is measured against this.
+ */
+export function poolSize(packId, difficulty) {
+  return packIdentities(packId).filter((c) => DIFFICULTY_POOLS[difficulty].includes(c.difficulty)).length;
 }
 
 /** What a viewer allowed to see a name gets of it: the name, its pack and its picture. Never its id. */

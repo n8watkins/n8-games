@@ -9,6 +9,9 @@
 //   nextDeadline(state), done(state), result(state), standings(state)
 //   decided(state)                     -> optional: true when the match is decided though not done
 //   needs(state, seat)                 -> optional: true while the match waits on that seat (its turn)
+//   carry(state)                       -> optional: what the next match of the same people in the
+//                                         same seats gets, as create's `carry` (the room's own
+//                                         carry, passed through; never sent to a page)
 // and takes these moves from SYSTEM: { t: "tick" } at nextDeadline, { t: "join", seat } for a late
 // joiner, { t: "leave", seat } for a seat gone for good, { t: "host", seat } when the host changes,
 // and, when it exports HEARS_PRESENCE = true, { t: "presence", seat, connected, away } whenever a
@@ -62,10 +65,15 @@ export function tableGame(rules, { id = rules.GAME_ID } = {}) {
     minSeats: rules.MIN_PLAYERS ?? 1,
     maxSeats: rules.MAX_PLAYERS ?? 4,
     tickHz: 0,
-    /** The room's seats, its host (when that is a player), its seed, and a fresh secret for this match. */
-    create({ seats, seed, now, host }) {
+    /**
+     * The room's seats, its host (when that is a player), its seed, and a fresh secret for this
+     * match; for rules that export `carry`, also what the last match of these same people left
+     * (`carry`, or null).
+     */
+    create({ seats, seed, now, host, carry }) {
       const numbers = seats.map((s) => s.seat);
-      const state = rules.create(numbers, numbers.includes(host) ? { host } : {}, seed, now, { secret: matchSecret() });
+      const extra = typeof rules.carry === "function" ? { carry: carry ?? null } : {};
+      const state = rules.create(numbers, numbers.includes(host) ? { host } : {}, seed, now, { secret: matchSecret(), ...extra });
       if (isRefusal(state)) throw new Error(`${id} refused to start: ${state.refused}`);
       return state;
     },
@@ -101,6 +109,10 @@ export function tableGame(rules, { id = rules.GAME_ID } = {}) {
     // Only for rules that export it: true once the match is decided but not yet done (a final
     // screen still up), so the host's "End the game" then ends it as finished, scored once.
     ...(typeof rules.decided === "function" ? { decided: (state) => rules.decided(state) === true } : {}),
+    // Only for rules that export it: what this match leaves for the next one of the same people
+    // in the same seats (GAME-CONTRACT.md, "What a rematch carries"), kept by the room and never
+    // sent to a page, so it may name what the players must not see.
+    ...(typeof rules.carry === "function" ? { carry: (state) => rules.carry(state) } : {}),
     // Never called for a turn-based game: nobody stands in for a player.
     bot: () => [],
   };

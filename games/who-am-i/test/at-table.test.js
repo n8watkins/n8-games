@@ -389,6 +389,44 @@ describe("on the party room, two phones and a big screen", () => {
     expect(r.core().history.filter((h) => h.name === "Who Am I?")).toHaveLength(1);
   });
 
+  it("plays a rematch: both tap Rematch, the match is scored, and the host's next pick begins at once with the loser first and new names", async () => {
+    const r = await party({ players: 2 });
+    const since = from(r.ws.ann, r.ws.bo, r.ws.screen);
+    await play(r);
+    await send(r, "ann", { t: "choose", match: "first-to-3", timer: 60, pack: "video-games" });
+    await send(r, "ann", { t: "begin" });
+    const first = new Set();
+    for (let i = 0; i < 20 && !rules.decided(r.state()); i++) {
+      const s = r.state();
+      if (s.phase === "reveal") await send(r, "ann", { t: "next" });
+      else {
+        for (const id of Object.values(s.round.assign)) first.add(id);
+        await send(r, key(s.turn.seat), { t: "guess" });
+        await send(r, key(1 - s.turn.seat), { t: "confirm" });
+      }
+    }
+    const loser = rules.view(r.state(), 0).rematch.first;
+    expect(await send(r, "screen", { t: "again", how: "same" })).toMatchObject({ t: "error" });
+    expect(await send(r, "bo", { t: "again", how: "same" })).toMatchObject({ t: "ack" });
+    expect(r.core().activity.kind).toBe("game");
+    expect(await send(r, "ann", { t: "again", how: "same" })).toMatchObject({ t: "ack" });
+    // Scored and back at the Table.
+    expect(r.core().activity.kind).toBe("lobby");
+    expect([0, 1].map((s) => r.core().members[s].points).sort()).toEqual([2, 3]);
+    // The host picks Who Am I? again: no setup step, the same choices, the loser guesses first.
+    await play(r);
+    const s = r.state();
+    expect(s.phase).toBe("playing");
+    expect(s.options).toMatchObject({ match: "first-to-3", timer: 60, pack: "video-games" });
+    expect(s.round.order[0]).toBe(loser);
+    for (const id of Object.values(s.round.assign)) expect(first.has(id)).toBe(false);
+    // What the room keeps for a rematch never reaches a page.
+    for (const ws of [r.ws.ann, r.ws.bo, r.ws.screen]) {
+      for (const word of ["firstUp", "usedIds", '"again":"same"', '"seen"']) expect(ws.text()).not.toContain(word);
+    }
+    expect(since(r.ws.bo).filter((m) => m.t === "end")).toHaveLength(1);
+  });
+
   it("still throws away a match that is not decided when the host ends it from the Table", async () => {
     const r = await party({ players: 2 });
     await play(r);

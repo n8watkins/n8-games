@@ -23,7 +23,7 @@
 // seat is here while its phone is connected and its page is shown. Who is here decides when a
 // table is idle, when a guesser may confirm their own guess, and whether a leave can be a forfeit.
 
-import { DIFFICULTIES, PACK_IDS, PACKS, drawPair, getIdentity, publicIdentity } from "./deck.js";
+import { DIFFICULTIES, DIFFICULTY_POOLS, PACK_IDS, PACKS, drawPair, getIdentity, idOfShown, poolSize, publicIdentity } from "./deck.js";
 import { drawsFor, freshSecret, isSecret } from "n8-party-games/table/draws";
 
 const draw = drawsFor("who-am-i");
@@ -71,6 +71,29 @@ export const TIMERS = Object.freeze({
   confirmLapse: 120_000, // a guess unanswered this long lapses, as if rejected
   reveal: 90_000, // the round's reveal; then the next round (or the end) by itself
 });
+
+/**
+ * A rematch. When both players tap Rematch on the reveal that decided the match, the match ends
+ * there (scored as any decided match) and leaves its carry for the room (`carry`): the next match
+ * of the same two in the same seats begins at once, with the same choices, the loser guessing
+ * first and none of this match's names. "Change settings" ends it the same way, and the next match
+ * opens its setup with these choices. Either only counts for a next match started this soon.
+ */
+export const REMATCH_MS = 10 * 60_000;
+/** Names a carry keeps from the match it ends (each round deals two). */
+const CARRY_USED = 40;
+/** A phone's play history (names it was dealt before) as the rules keep it: the newest this many. */
+export const SEEN_MAX = 60;
+/** ...and as a carry keeps it, per seat. */
+const CARRY_SEEN = 20;
+/**
+ * How much of the pool a phone's history may keep from it: a page could send any names at all, and
+ * a list that left only a few would tell its player who they are. Past this share of the pool (for
+ * the match's pack and level) the oldest of the list are dealt again.
+ */
+export const SEEN_SHARE = 0.25;
+/** A name as a page knows it, in a history it sends: at most this long. */
+const SHOWN_MAX = 120;
 
 const NOTES_KEPT = 12;
 /** A turn's log (questions and hints) keeps only its latest entries, in the state and in views. */
@@ -128,6 +151,9 @@ const MESSAGES = {
   bad_secret: "The match needs a secret of at least 128 bits.",
   already_in_game: "That seat is in the game already.",
   full: "The table is full.",
+  not_decided: "The match is not over yet.",
+  voted: "You already asked for a rematch.",
+  bad_history: "That history is not one the game can read.",
 };
 
 const refuse = (code) => ({ refused: code, message: MESSAGES[code] ?? "That cannot be done now." });
@@ -213,8 +239,11 @@ const validSeats = (seats) =>
  * `host` (one of them) and any of the host's choices to start from. `seed` (the room's) is not
  * used. `secret` is the match's own (at least 128 bits, as hex): every draw comes from it, so it
  * must never reach a page. Left out, a fresh one is taken from the platform's secure source.
+ * `carry` is what the last match of these same seats left (`carry`, through the room), or null:
+ * its names are not dealt again, its loser guesses first, and after a rematch vote it begins at
+ * once with the same choices (or opens the setup with them, after "Change settings").
  */
-export function create(seats, options = {}, seed = 0, now = 0, { secret = freshSecret() } = {}) {
+export function create(seats, options = {}, seed = 0, now = 0, { secret = freshSecret(), carry = null } = {}) {
   if (!validSeats(seats)) return refuse("bad_seats");
   if (!options || typeof options !== "object" || Array.isArray(options)) return refuse("bad_option");
   if (!isSecret(secret)) return refuse("bad_secret");
@@ -253,9 +282,67 @@ export function create(seats, options = {}, seed = 0, now = 0, { secret = freshS
     notes: [],
     noteSeq: 0,
     ended: null,
+    // Each seat's play history as its page sent it (ids, newest first), and who guesses first
+    // when the match begins (the last match's loser), or null for a draw.
+    seen: {},
+    firstUp: null,
+    // On the reveal that decided the match: who asked for a rematch; and what the match leaves
+    // for the next one ("same", "settings", or null).
+    votes: {},
+    next: null,
   };
   state.pick = defaultPick(state);
+  const kept = readCarry(carry, pool);
+  if (kept) {
+    state.usedIds = kept.used;
+    state.seen = kept.seen;
+    state.firstUp = kept.firstUp;
+    if (kept.again && now - kept.at >= 0 && now - kept.at <= REMATCH_MS) {
+      state.options = kept.options;
+      if (kept.again === "same") {
+        state.pick = [...pool];
+        begin(state, now, "rematch");
+      }
+    }
+  }
   return state;
+}
+
+/**
+ * A carry as this version reads it, for exactly these seats, or null. It comes from the room's
+ * own storage (never a page), but may have been written by an older version: anything unknown is
+ * dropped rather than trusted.
+ */
+function readCarry(carry, pool) {
+  if (!carry || typeof carry !== "object" || carry.v !== 1) return null;
+  const pair = Array.isArray(carry.pair) ? [...carry.pair].sort((a, b) => a - b) : [];
+  if (pair.length !== PLAYERS_PER_MATCH || pool.length !== PLAYERS_PER_MATCH || pair.some((s, i) => s !== pool[i])) return null;
+  const known = (id) => typeof id === "string" && validId(id);
+  const used = (Array.isArray(carry.used) ? carry.used : []).filter(known).slice(-CARRY_USED);
+  const seen = {};
+  for (const seat of pool) {
+    const list = carry.seen?.[key(seat)];
+    if (Array.isArray(list)) seen[key(seat)] = list.filter(known).slice(0, SEEN_MAX);
+  }
+  const options = cleanOptions(carry.options ?? {});
+  const again = carry.again === "same" || carry.again === "settings" ? carry.again : null;
+  return {
+    used,
+    seen,
+    firstUp: pool.includes(carry.firstUp) ? carry.firstUp : null,
+    again: isRefusal(options) ? null : again,
+    options: isRefusal(options) ? DEFAULT_OPTIONS : options,
+    at: Number.isFinite(carry.at) ? carry.at : -Infinity,
+  };
+}
+
+function validId(id) {
+  try {
+    getIdentity(id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The two who play unless the host picks others: the host and the next seat round the table, or the first two. */
@@ -299,7 +386,10 @@ function begin(state, now, how) {
   state.watchers = [...state.watchers, ...state.pool.filter((s) => s !== a && s !== b)].sort((x, y) => x - y);
   state.pool = [];
   state.pick = null;
-  state.starter = rand(state) < 0.5 ? a : b;
+  // After a match of these two, its loser goes first (after a tie, whoever went second in its
+  // first round); otherwise a draw from the match's secret.
+  const up = state.firstUp;
+  state.starter = up === a || up === b ? up : rand(state) < 0.5 ? a : b;
   note(state, "began", { how });
   startRound(state, now);
 }
@@ -313,7 +403,8 @@ function startRound(state, now) {
   const n = (state.summary?.n ?? 0) + 1;
   const first = firstGuesser(state, n);
   const second = opponentOf(state, first).seat;
-  const { pair, reshuffled } = drawPair({ packId: state.options.pack, difficulty: state.options.difficulty, usedIds: state.usedIds, random: () => rand(state) });
+  const avoid = [avoidFor(state, first), avoidFor(state, second)];
+  const { pair, reshuffled } = drawPair({ packId: state.options.pack, difficulty: state.options.difficulty, usedIds: state.usedIds, random: () => rand(state), avoid });
   if (reshuffled) state.usedIds = [];
   state.usedIds.push(...pair);
   state.round = {
@@ -332,6 +423,22 @@ function startRound(state, now) {
   state.until = null;
   if (reshuffled) note(state, "reshuffled");
   beginTurn(state, first, now);
+}
+
+/**
+ * The names a seat's own history keeps from its deal this round: the newest of its list, as many
+ * as leave at least (1 - SEEN_SHARE) of the pool for the pack and level, so no list, however
+ * made, can narrow a player's own name down to a few.
+ */
+function avoidFor(state, seat) {
+  const list = state.seen?.[key(seat)];
+  if (!Array.isArray(list) || !list.length) return [];
+  const { pack, difficulty } = state.options;
+  const inPool = list.filter((id) => {
+    const i = getIdentity(id);
+    return (pack === "mixed" || i.pack === pack) && DIFFICULTY_POOLS[difficulty].includes(i.difficulty);
+  });
+  return inPool.slice(0, Math.floor(poolSize(pack, difficulty) * SEEN_SHARE));
 }
 
 function beginTurn(state, seat, now) {
@@ -654,6 +761,50 @@ const MOVES = {
     if (!isPlayer(state, seat) && seat !== state.host) return refuse("not_playing");
     nextAfterReveal(state, now);
   },
+
+  /**
+   * On the reveal that decided the match, a player asks for another one: `how: "same"` is a vote
+   * for a rematch (once both have voted, the match ends and the next one of these two begins at
+   * once with the same choices); `how: "settings"` ends the match now, and the next one opens its
+   * setup with these choices.
+   */
+  again(state, seat, move, now) {
+    if (!decided(state)) return refuse("not_decided");
+    if (!isPlayer(state, seat)) return refuse("not_playing");
+    if (move.how === "settings") {
+      state.next = "settings";
+      return endMatch(state, "decided");
+    }
+    if (move.how !== "same") return refuse("bad_move");
+    state.votes ??= {};
+    if (state.votes[key(seat)]) return refuse("voted");
+    state.votes[key(seat)] = true;
+    if (state.players.every((p) => !p.left && state.votes[key(p.seat)])) {
+      state.next = "same";
+      endMatch(state, "decided");
+    }
+  },
+
+  /**
+   * A phone's play history: the names it was dealt in earlier matches, newest first, as its page
+   * knows them (`{ name, pack }`). It is only ever names already revealed to that phone. Each
+   * deal then gives this seat a name outside it where the pool allows (`avoidFor`).
+   */
+  seen(state, seat, move) {
+    if (state.phase === "setup" ? !state.pool.includes(seat) : !isPlayer(state, seat)) return refuse("not_playing");
+    const list = move.names;
+    if (!Array.isArray(list) || list.length > SEEN_MAX * 4) return refuse("bad_history");
+    const ids = [];
+    for (const item of list) {
+      if (!item || typeof item !== "object" || typeof item.name !== "string" || typeof item.pack !== "string") return refuse("bad_history");
+      if (item.name.length > SHOWN_MAX || item.pack.length > SHOWN_MAX) return refuse("bad_history");
+      const id = idOfShown(item.pack, item.name);
+      if (id && !ids.includes(id)) ids.push(id);
+      if (ids.length >= SEEN_MAX) break;
+    }
+    state.seen ??= {};
+    state.seen[key(seat)] = ids;
+  },
 };
 
 /** When the guesser may confirm the waiting guess themselves, or null while the judge's phone is here (or no guess waits). */
@@ -883,7 +1034,12 @@ export function view(state, seat) {
       matchOver: s.matchOver,
       entries: s.entries.map(({ id, ...e }) => ({ ...e, ...publicIdentity(id) })),
     };
+    // The reveal that decided the match: who asked for a rematch, and who would go first in it.
+    if (decided(state)) {
+      out.rematch = { votes: state.players.filter((p) => state.votes?.[key(p.seat)]).map((p) => p.seat), first: rematchFirst(state) };
+    }
   }
+  if (state.phase === "over") out.next = state.next ?? null;
 
   if (state.phase === "over") out.result = result(state);
   return out;
@@ -952,6 +1108,40 @@ export function result(state) {
     row.place = place;
   });
   return rows;
+}
+
+/**
+ * Who guesses first in a rematch: the loser of a decided match, or after a tie whoever went second
+ * in its first round. Null for a match that was not decided.
+ */
+function rematchFirst(state) {
+  if (!(decided(state) || (state.phase === "over" && state.ended?.how === "decided")) || state.players.length !== PLAYERS_PER_MATCH) return null;
+  const [a, b] = state.players;
+  if (a.score !== b.score) return a.score < b.score ? a.seat : b.seat;
+  return opponentOf(state, state.starter)?.seat ?? null;
+}
+
+/**
+ * What this match leaves the room for the next match of the same two in the same seats
+ * (GAME-CONTRACT.md, "What a rematch carries"): its names, so they are not dealt again; who goes
+ * first; each phone's history; and, after a rematch vote or "Change settings", the choices and
+ * whether to begin at once. Never sent to a page. Null for a match that never began.
+ */
+export function carry(state) {
+  if (state.players.length !== PLAYERS_PER_MATCH) return null;
+  const pair = state.players.map((p) => p.seat).sort((a, b) => a - b);
+  const seen = {};
+  for (const seat of pair) if (state.seen?.[key(seat)]?.length) seen[key(seat)] = state.seen[key(seat)].slice(0, CARRY_SEEN);
+  return {
+    v: 1,
+    pair,
+    used: state.usedIds.slice(-CARRY_USED),
+    seen,
+    firstUp: rematchFirst(state),
+    again: state.next ?? null,
+    options: { ...state.options },
+    at: state.now,
+  };
 }
 
 /**
