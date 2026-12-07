@@ -25,7 +25,7 @@
     "fps": "node tools/gpu-fps.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "three": "^0.187.0",
     "vitest": "5.1"
   }
