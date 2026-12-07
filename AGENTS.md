@@ -119,6 +119,8 @@ The interface, part by part, is in `lobby/README.md`, "Characters".
 
 ## Where things live
 
+The map of where to make each kind of change is the README's "Where things are", and adding a game is `ADDING-A-GAME.md`; this section adds only what an agent needs on top.
+
 - `party-kit/`: the room kit (server core, client, tests, `GAME-CONTRACT.md`).
 - `lobby/`: the party room.
 - `games/`: every in-house game, one self-contained folder and npm workspace package each (`games/<id>`, with its own `package.json`, README and tests): Cork & Bell and Tin Derby (the Floor), Paper Masks and Who Am I? (the Table), Hot Potato (one passed-around device, no server; its hearing test in `games/hot-potato/lab/`).
