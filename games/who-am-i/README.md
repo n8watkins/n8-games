@@ -7,7 +7,7 @@ You ask yes/no questions (or listen to clues), guess who you are, and the other 
 This folder is the whole game, a package of the hub's (`games/*`, an npm workspace): the pure rules and the names, the tests, and the page in `public/` (see "At the Table: the page").
 Everything but `public/` is server only: the site's build copies only the files the manifest lists, and refuses anything else here (`scripts/build-public.mjs`, `SERVER_ONLY`).
 The page is served at `/party/games/who-am-i.js`, beside the Table's own pages.
-The game reaches the hub only through its package name (`n8-party-games`: an optional peer dependency, the copy the hosting site has, as Cork & Bell declares it, and a development dependency here): the Table's adapter and the draws (`n8-party-games/table`, `n8-party-games/table/draws`), and in the tests the party room and its test helpers (`@n8games/lobby/*`, `@n8games/lobby/testing/*`: `lobby/package.json`, a workspace that is never published).
+The game reaches the hub only through its package name (`n8-games`: an optional peer dependency, the copy the hosting site has, as Cork & Bell declares it, and a development dependency here): the Table's adapter and the draws (`n8-games/table`, `n8-games/table/draws`), and in the tests the party room and its test helpers (`@n8games/lobby/*`, `@n8games/lobby/testing/*`: `lobby/package.json`, a workspace that is never published).
 Who Am I? first had a site of its own; it lives only here now, at the Table, remade in the shape every Table game keeps (`party-kit/GAME-CONTRACT.md`, "Games at the Table"; Paper Masks set it).
 What players had there and would have lost came along in December 2026: the rematch vote, sounds and vibration with a mute switch, How to play, a result card to share, and a way to report a picture; a play history kept on the phone is new (below, "The rematch" and "At the Table: the page").
 "As live" in the code's comments means as the game played on its own site.
@@ -17,15 +17,15 @@ What players had there and would have lost came along in December 2026: the rema
 | `rules.js` | `create`, `apply`, `view`, `nextDeadline`, `done`, `decided`, `result`, `standings`, `carry`, `cleanOptions` |
 | `deck.js` | The names, the packs, and the rules for dealing two of them |
 | `deck-data.js` | The 245 names with their hints and pictures: the lists' one source, edited by hand |
-| `n8-party-games/table/draws` | The kit's random draws for a match (`party-kit/src/table/draws.js`): SHA-256 of the secret and a count (shared with Paper Masks) |
-| `index.js` | `game` (through the kit's Table adapter, `n8-party-games/table`) and `manifest`, listed in `games.js` (`TURN_GAMES`) |
+| `n8-games/table/draws` | The kit's random draws for a match (`party-kit/src/table/draws.js`): SHA-256 of the secret and a count (shared with Paper Masks) |
+| `index.js` | `game` (through the kit's Table adapter, `n8-games/table`) and `manifest`, listed in `games.js` (`TURN_GAMES`) |
 | `public/` | The page at the Table: `who-am-i.js`, `who-am-i.css`, and `who-am-i/` with the door, the fonts and the page's own modules (`cues.js`, `sound.js`, `history.js`, `card.js`) |
 | `package.json` | The package, with the game's version: bump it in the pull request that changes the game (a feat a minor, a fix a patch; `DEPLOY.md`, "Releases") |
 | `test/` | Whole matches, timers and leaving, every refusal, secrecy properties, the names, the rematch and the play history (`rematch.test.js`, `page-history.test.js`), and the game on the real party room |
 | `test/e2e-who-am-i.mjs` | Whole matches in real browsers with every secret and every phone's storage checked, a rematch, the share card and How to play (`npm run test:who-am-i`, in the pre-deploy gate) |
 
 Everything is a pure function of plain JSON.
-There is no clock and no hidden randomness: the room passes `now`, and every draw comes from the match's secret (`state.secret`) at a position kept in the state (`state.draws`; `n8-party-games/table/draws`).
+There is no clock and no hidden randomness: the room passes `now`, and every draw comes from the match's secret (`state.secret`) at a position kept in the state (`state.draws`; `n8-games/table/draws`).
 It is on the Table's list (`games.js`, `TURN_GAMES`), in place of its "Coming soon" entry (`lobby/wall.js`, `TABLE_SOON`).
 It is a Table game only (the owner's decision of 2026-11-16: the Floor and the Table are separate; it is not on the Floor's wall).
 The front page lists it in the Table's panel, played by starting a party at the Table.

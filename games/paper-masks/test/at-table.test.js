@@ -1,7 +1,7 @@
 // Paper Masks as the Table runs it (at-table.js): the waiting step with the host's choices, the
 // match itself (the rules, untouched), and the curtain with the final standings. Played through
-// the Table's own adapter (the kit's, n8-party-games/table), as the room plays it.
-import { tableGame } from "n8-party-games/table";
+// the Table's own adapter (the kit's, n8-games/table), as the room plays it.
+import { tableGame } from "n8-games/table";
 import { describe, expect, it } from "vitest";
 import * as atTable from "../at-table.js";
 import { CURTAIN_MS, PACKS_FOR_PAGE, SETUP_MS, SYSTEM, apply, create, done, nextDeadline, result, standings, view } from "../at-table.js";

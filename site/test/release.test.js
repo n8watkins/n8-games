@@ -380,7 +380,7 @@ describe("GET /api/version", () => {
   it("answers in Who Am I?'s shape, with the release beside it", () => {
     expect(versionInfo(release, { CF_VERSION_METADATA: meta })).toEqual({
       ok: true,
-      name: "n8-party-games",
+      name: "n8-games",
       version: "0.1.0",
       commit: "e9bcc7bab80f",
       release: "797991e34665",
@@ -420,7 +420,7 @@ describe("GET /api/version", () => {
 
   it("is what the site's Worker answers, with the record it was built with", async () => {
     const { default: site } = await import("../../worker.js");
-    const { RELEASE } = await import("n8-party-games/release");
+    const { RELEASE } = await import("n8-games/release");
     const res = await site.fetch(get(VERSION_PATH), {});
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect((await res.json()).release).toBe(RELEASE.id);

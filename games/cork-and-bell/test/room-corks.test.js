@@ -44,46 +44,62 @@ describe("the room's verdicts", () => {
         return `${s.seat}:${x.score}/${x.shots}/${x.hits}/${x.corksLeft}/${x.best}`;
       })
       .join(" ");
-  const digest = (round) => {
+  // The 48 rounds of each digest are played three seeds to a test, and the digest is taken in a
+  // test of its own once all have run: 48 in one test took 0.4 s on an idle machine and over 5 s
+  // (vitest's limit for a test) at load 55 (docs/test-timing-audit.md, "npm test").
+  const SEEDS = 12;
+  const SEEDS_A_TEST = 3;
+  const seedBatches = Array.from({ length: SEEDS / SEEDS_A_TEST }, (_, k) => [k * SEEDS_A_TEST + 1, (k + 1) * SEEDS_A_TEST]);
+  /** Plays `round` for seeds 1 to 12 and one to four stalls, a batch of seeds to a test; returns what each round gave, by `seed/n`. */
+  const playAll = (what, round) => {
+    const lines = new Map();
+    it.each(seedBatches)(`are main's for ${what}: seeds %i to %i played`, (from, to) => {
+      for (let seed = from; seed <= to; seed++) for (let n = 1; n <= 4; n++) lines.set(`${seed}/${n}`, round(seed, n));
+    });
+    return lines;
+  };
+  /** The digest of every round, in the order the digests were made in (seed by seed, one to four stalls in each); null until all have been played. */
+  const digest = (lines) => {
+    if (lines.size !== SEEDS * 4) return null;
     const h = createHash("sha256");
-    for (let seed = 1; seed <= 12; seed++) for (let n = 1; n <= 4; n++) h.update(round(seed, n) + "\n");
+    for (let seed = 1; seed <= SEEDS; seed++) for (let n = 1; n <= 4; n++) h.update(lines.get(`${seed}/${n}`) + "\n");
     return h.digest("hex").slice(0, 16);
   };
 
+  const botRounds = playAll("bots", (seed, n) => {
+    const seats = Array.from({ length: n }, (_, i) => ({ seat: i, name: `B${i}`, kind: "bot" }));
+    const state = game.create({ seed, seats, now: 0, round: 1 });
+    let now = 0;
+    while (!game.isOver(state) && now < 100000) {
+      now += 33;
+      for (const s of seats) for (const d of game.bot(state, s.seat, now)) game.input(state, s.seat, d, now);
+      game.tick(state, now);
+    }
+    return summary(seats, (s) => state.stalls[s]);
+  });
   it("are main's for bots", () => {
-    const bots = (seed, n) => {
-      const seats = Array.from({ length: n }, (_, i) => ({ seat: i, name: `B${i}`, kind: "bot" }));
-      const state = game.create({ seed, seats, now: 0, round: 1 });
-      let now = 0;
-      while (!game.isOver(state) && now < 100000) {
-        now += 33;
-        for (const s of seats) for (const d of game.bot(state, s.seat, now)) game.input(state, s.seat, d, now);
-        game.tick(state, now);
-      }
-      return summary(seats, (s) => state.stalls[s]);
-    };
     expect(CORKS_PER_ROUND).toBe(35); // the digests are for 35 corks a round
-    expect(digest(bots)).toBe("831ebb17ead17a7e");
+    expect(digest(botRounds)).toBe("831ebb17ead17a7e");
   });
 
-  it("are main's for the solo stall and the demo (LocalSession)", () => {
-    const local = (seed, n) => {
-      const R = rng(seed * 13 + 1);
-      const seats = Array.from({ length: n }, (_, i) => ({ seat: i, name: `L${i}`, kind: i === 0 ? "human" : "bot" }));
-      const ses = new LocalSession({ seed, seats, mySeat: 0 });
-      let wait = 0;
-      for (let k = 0; k < 120 * 100 && !ses.over; k++) {
-        const dt = 1 / 60 + (R() - 0.5) * 0.01;
-        if (ses.canFire() && (wait -= dt) <= 0) {
-          ses.fire((R() - 0.5) * 2.4, 0.5 + R() * 2);
-          wait = R() < 0.6 ? 0 : R() * 0.8;
-        }
-        ses.advance(dt);
+  const localRounds = playAll("the solo stall and the demo (LocalSession)", (seed, n) => {
+    const R = rng(seed * 13 + 1);
+    const seats = Array.from({ length: n }, (_, i) => ({ seat: i, name: `L${i}`, kind: i === 0 ? "human" : "bot" }));
+    const ses = new LocalSession({ seed, seats, mySeat: 0 });
+    let wait = 0;
+    for (let k = 0; k < 120 * 100 && !ses.over; k++) {
+      const dt = 1 / 60 + (R() - 0.5) * 0.01;
+      if (ses.canFire() && (wait -= dt) <= 0) {
+        ses.fire((R() - 0.5) * 2.4, 0.5 + R() * 2);
+        wait = R() < 0.6 ? 0 : R() * 0.8;
       }
-      return summary(seats, (s) => ses.sims[s]);
-    };
+      ses.advance(dt);
+    }
+    return summary(seats, (s) => ses.sims[s]);
+  });
+  it("are main's for the solo stall and the demo (LocalSession)", () => {
     expect(CORKS_PER_ROUND).toBe(35); // the digests are for 35 corks a round
-    expect(digest(local)).toBe("afa860511226d4f0");
+    expect(digest(localRounds)).toBe("afa860511226d4f0");
   });
 
   it("judge the corks of a page with no lag at all by their stamps, as any other page's", () => {
@@ -171,20 +187,27 @@ describe("the room's door", () => {
     expect(refused).toBeGreaterThan(100);
   });
 
-  it("never refuses a cork the stall would fire: honest pages, stalled links and corks out of order", () => {
-    // Whole rounds of one to three pages, each with its own clock offset and an uneven link that
-    // stalls for 2 to 8 s twice a round, some firing faster than they may and some corks arriving
-    // out of order (as from two connections). Every cork the door refuses as not cocked, a copy of
-    // the stall as it was, given the cork as the room would have queued it, refuses too. And a
-    // page that only ever fires cocked corks, in order, has every one of its round's corks counted.
-    // (Each room has two more seats whose players never fire, so the round runs to the bell: it
-    // ends early only when every stall is out of corks, and an honest page's last corks must not
-    // be refused for the round's end, only by the door.)
+  // Whole rounds of one to three pages, each with its own clock offset and an uneven link that
+  // stalls for 2 to 8 s twice a round, some firing faster than they may and some corks arriving
+  // out of order (as from two connections). Every cork the door refuses as not cocked, a copy of
+  // the stall as it was, given the cork as the room would have queued it, refuses too. And a
+  // page that only ever fires cocked corks, in order, has every one of its round's corks counted.
+  // (Each room has two more seats whose players never fire, so the round runs to the bell: it
+  // ends early only when every stall is out of corks, and an honest page's last corks must not
+  // be refused for the round's end, only by the door.)
+  // The rounds are played ten to a test, and a last test checks what they covered together: all
+  // 60 in one test took 0.6 s on an idle machine and up to 5.3 s at load 40, past vitest's 5 s
+  // for a test (docs/test-timing-audit.md, "npm test").
+  const ROUNDS = 60;
+  const BATCH = 10;
+  const tally = { rounds: 0, checked: 0, honestSeats: 0, honestCorks: 0, held: 0 };
+  const batches = Array.from({ length: ROUNDS / BATCH }, (_, k) => [k * BATCH + 1, (k + 1) * BATCH]);
+  it.each(batches)("never refuses a cork the stall would fire: honest pages, stalled links and corks out of order (rounds %i to %i)", (fromSeed, toSeed) => {
     let checked = 0;
     let honestSeats = 0;
     let honestCorks = 0;
     let held = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = fromSeed; seed <= toSeed; seed++) {
       const R = rng(seed);
       const n = 1 + Math.floor(R() * 3);
       const state = game.create({ seed, seats: humans(n + 2), now: 0, round: 1 });
@@ -260,13 +283,23 @@ describe("the room's door", () => {
         honestSeats += 1;
         honestCorks += sent;
       }
+      tally.rounds += 1;
     }
+    tally.checked += checked;
+    tally.honestSeats += honestSeats;
+    tally.honestCorks += honestCorks;
+    tally.held += held;
+  });
+
+  it("never refuses a cork the stall would fire: the rounds above covered refusals, honest pages and stalled links", () => {
+    // Only once every batch above has run whole (a filter that left one out fails here rather than pass on less).
+    expect(tally.rounds).toBe(ROUNDS);
     // (At 35 corks a round: 895 refusals checked, 56 honest pages, 484 of their corks held back.)
-    expect(checked).toBeGreaterThan(400);
-    expect(honestSeats).toBeGreaterThan(40);
-    expect(honestCorks).toBe(honestSeats * CORKS_PER_ROUND);
+    expect(tally.checked).toBeGreaterThan(400);
+    expect(tally.honestSeats).toBeGreaterThan(40);
+    expect(tally.honestCorks).toBe(tally.honestSeats * CORKS_PER_ROUND);
     // Honest corks held back by a stalled link, which came to the room in bursts.
-    expect(held).toBeGreaterThan(honestSeats * 4);
+    expect(tally.held).toBeGreaterThan(tally.honestSeats * 4);
   });
 
   it("refuses a stamp or an aim that is not a number, and relays the aim the stall fires", () => {
@@ -551,11 +584,16 @@ describe("today's page against this room", () => {
     dropped: { own: [0, 13], watcher: [1, 0, 0] },
     uplinkStall: { own: [0, 0], watcher: [7, 0, 5] },
   };
+  // Each link's eight rounds are played two seeds to a test, and summed up in a test of their own:
+  // eight in one test took 0.35 s on an idle machine and over 5 s (vitest's limit for a test) at
+  // load 55 (docs/test-timing-audit.md, "npm test").
+  const ROUND_SEEDS = 8;
+  const SEEDS_A_TEST = 2;
   for (const [link, main] of Object.entries(MAIN)) {
-    it(`pictures corks no worse than against main's room: ${link}`, () => {
-      expect(CORKS_PER_ROUND).toBe(35); // the numbers above are for 35 corks a round
-      const sum = { own: [0, 0], watcher: [0, 0, 0] };
-      for (let seed = 1; seed <= 8; seed++) {
+    const sum = { own: [0, 0], watcher: [0, 0, 0], rounds: 0 };
+    const batches = Array.from({ length: ROUND_SEEDS / SEEDS_A_TEST }, (_, k) => [k * SEEDS_A_TEST + 1, (k + 1) * SEEDS_A_TEST]);
+    it.each(batches)(`pictures corks no worse than against main's room: ${link}, seeds %i to %i played`, (from, to) => {
+      for (let seed = from; seed <= to; seed++) {
         const r = playRound(link, seed);
         expect(r.errors).toEqual([]);
         // A real round: most of a round's corks fired, and most of the ninety seconds played (it
@@ -567,7 +605,13 @@ describe("today's page against this room", () => {
         sum.watcher[0] += r.watcher.missing;
         sum.watcher[1] += r.watcher.extra;
         sum.watcher[2] += r.watcher.leftOff;
+        sum.rounds += 1;
       }
+    });
+    it(`pictures corks no worse than against main's room: ${link}`, () => {
+      expect(CORKS_PER_ROUND).toBe(35); // the numbers above are for 35 corks a round
+      // Only once every round above has been played whole.
+      expect(sum.rounds).toBe(ROUND_SEEDS);
       for (const who of ["own", "watcher"]) sum[who].forEach((v, i) => expect(v, `${who} ${["missing", "extra", "corks left off"][i]}`).toBeLessThanOrEqual(main[who][i]));
     });
   }

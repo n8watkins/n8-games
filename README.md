@@ -1,4 +1,4 @@
-# n8 Party Games
+# n8 Games
 
 Small party games for two to four people that share one room kit.
 You open a room, friends join with a 4-digit PIN or a QR code, and everyone plays from their own phone or laptop.
@@ -79,7 +79,7 @@ This repository is four things: the party kit, the party room (the lobby), the i
   Starting a party is one way in, `/start/`: it makes one party, shows its code, and then asks where it plays, the Floor or the Table (the old `/table/` address sends a visit there).
   `site/test/home.test.js` checks that every game it lists is one the production wall (`lobby/wall.js`) plays, and that every link leads to a page the site serves.
 - [`games/`](games) - every game made in this repository, one self-contained folder each, with its own `package.json`, README and tests (each is an npm workspace).
-  A game reaches the hub only through the kit's contract and the hub's package name (`n8-party-games/...`), never by a path into the hub.
+  A game reaches the hub only through the kit's contract and the hub's package name (`n8-games/...`), never by a path into the hub.
   The folders do not decide the addresses: Cork & Bell is served at `/cork-and-bell/`, Tin Derby at `/tin-derby/`, the Table games' views at `/party/games/`, Hot Potato at `/one-device/hot-potato/` (the front page's Hot Potato demo) and its hearing test at `/lab/hot-potato/`, and `site/test/served-addresses.test.js` pins them.
 - [`landing/`](landing/public/index.html) - not part of the live site: an earlier front page design (last changed 2026-11-16), replaced by the live front page in `site/`; it stays because the room's Blender and scene tools live in it. Only the local build (`--preview`) serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`, and the room's baked picture and the robot's and slime's looks come from its Blender and scene tools.
 - [`preview/`](preview) - not part of the live site: old preview pages, and the tools that fetch and prepare the room's CC0 sounds (`preview/recordings/`, whose `sources.json` a unit test reads).
@@ -109,7 +109,7 @@ Everything runs locally; no Cloudflare account is needed to play or develop.
 See the kit's README for the other commands.
 
 The games in `games/` are npm workspaces, linked into `node_modules/` by `npm install`, and share its one copy of every tool.
-So is this repository itself (`node_modules/n8-party-games`), which is how a game imports the kit by name, and so is the party room's `lobby/` (`node_modules/@n8games/lobby`, private), which is how a game's tests reach the room and the in-house test helpers.
+So is this repository itself (`node_modules/n8-games`), which is how a game imports the kit by name, and so is the party room's `lobby/` (`node_modules/@n8games/lobby`, private), which is how a game's tests reach the room and the in-house test helpers.
 Every hosted game is one of these workspaces; the only git dependency left is release-kit.
 npm 12 refuses those unless told otherwise, so [`.npmrc`](.npmrc) sets `allow-git=root`: the git dependencies this package names itself are allowed, and no others.
 

@@ -28,14 +28,14 @@
   "devDependencies": {
     "@n8games/lobby": "file:../../lobby",
     "esbuild": "^0.28.2",
-    "n8-party-games": "file:../..",
+    "n8-games": "file:../..",
     "vitest": "5.1"
   },
   "peerDependencies": {
-    "n8-party-games": "*"
+    "n8-games": "*"
   },
   "peerDependenciesMeta": {
-    "n8-party-games": {
+    "n8-games": {
       "optional": true
     }
   }

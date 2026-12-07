@@ -17,7 +17,7 @@ const VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * the next deploy reads it to know what to carry in its turn (scripts/carried.mjs in the party site).
  * `worker` is `{id, tag, timestamp}` of the Worker version serving it, or null without the binding.
  */
-export function versionInfo(release, env = {}, name = "n8-party-games") {
+export function versionInfo(release, env = {}, name = "n8-games") {
   const meta = env.CF_VERSION_METADATA;
   const worker = meta && VERSION_ID.test(meta.id ?? "") ? { id: meta.id, tag: meta.tag || null, timestamp: meta.timestamp || null } : null;
   return {

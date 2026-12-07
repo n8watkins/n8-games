@@ -5,7 +5,7 @@
 // profiles, secrets files) can reach the public site, whatever lands in the working tree later.
 // The party site and every game's own site build the same way, so it lives in the kit:
 //
-//   import { buildPublic, kitClientEntry } from "n8-party-games/kit/build";
+//   import { buildPublic, kitClientEntry } from "n8-games/kit/build";
 //   buildPublic({ out, entries: [kitClientEntry(), { from: "/abs/game", to: "my-game/game" }] });
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
