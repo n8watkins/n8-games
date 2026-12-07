@@ -7,9 +7,28 @@ Play it at https://partygames.n8builds.dev.
 
 "n8 Party" is a working name.
 
+## Where things are
+
+Find the thing you want to change in the left column, then open what is on the right.
+
+| To change... | Open |
+| --- | --- |
+| a game's rules, look or sounds | [`games/<name>/`](games) |
+| which games the site offers | [`games.js`](games.js) (the Floor's games in `GAMES`, the Table's in `TURN_GAMES`) |
+| the party room where everyone walks around and votes (the Floor) | [`lobby/`](lobby/README.md) |
+| the plain waiting room for turn-based games (the Table) | [`party/`](party/public/index.html) is the Table's page, served at `/party/`; the room that keeps the party there, and the Table's list of games, are in `lobby/` (`lobby/shared/mode.js`, `lobby/shared/table.js`, `lobby/wall.js`) |
+| the front page | [`site/`](site/index.html) |
+| what every game shares (rooms, PINs, reconnecting, limits) | [`party-kit/`](party-kit/README.md), with its rules in [`party-kit/GAME-CONTRACT.md`](party-kit/GAME-CONTRACT.md) |
+| how the site is built and served | [`worker.js`](worker.js), [`wrangler.jsonc`](wrangler.jsonc), [`scripts/`](scripts/build-public.mjs) |
+| deploying and the gate | [`DEPLOY.md`](DEPLOY.md), [`.github/scripts/`](.github/scripts) |
+| adding a new game | [`ADDING-A-GAME.md`](ADDING-A-GAME.md) |
+| credit to Nick Saraev | [`credits/nick-saraev/`](credits/nick-saraev/README.md) |
+| `landing/` and `preview/` | not part of the live site: a front page waiting for approval, and old previews and tools (see "What is here") |
+
 ## The games
 
-This is the home of every n8games game: each has a folder of its own under [`games/`](games), and Who Am I? also has a repository of its own.
+This is the home of every n8games game: each has a folder of its own under [`games/`](games).
+Who Am I? lives here too, at the Table.
 
 <table>
 <tr>
@@ -22,7 +41,7 @@ Play one stall alone in the browser, or a battle of two to four stalls in the pa
 <tr>
 <td width="120"><img src="site/art/tile-who.webp" alt="Who Am I?" width="120"></td>
 <td>
-<b><a href="https://github.com/n8watkins/who-am-i">Who Am I?</a></b> (its own repository, with its Table version in <a href="games/who-am-i"><code>games/who-am-i</code></a>) - each of two players is dealt a secret name, asks yes or no questions and guesses who they are.
+<b><a href="games/who-am-i">Who Am I?</a></b> - each of two players is dealt a secret name, asks yes or no questions and guesses who they are.
 It is played at the Table, each player on their own phone.
 </td>
 </tr>
@@ -62,7 +81,8 @@ This repository is four things: the party kit, the party room (the lobby), the i
 - [`games/`](games) - every game made in this repository, one self-contained folder each, with its own `package.json`, README and tests (each is an npm workspace).
   A game reaches the hub only through the kit's contract and the hub's package name (`n8-party-games/...`), never by a path into the hub.
   The folders do not decide the addresses: Cork & Bell is served at `/cork-and-bell/`, Tin Derby at `/tin-derby/`, the Table games' views at `/party/games/`, Hot Potato at `/one-device/hot-potato/` (the front page's Hot Potato demo) and its hearing test at `/lab/hot-potato/`, and `site/test/served-addresses.test.js` pins them.
-- [`landing/`](landing/public/index.html) - a new front page that is waiting for approval. Only the local build serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`.
+- [`landing/`](landing/public/index.html) - not part of the live site: a new front page that is waiting for approval. Only the local build (`--preview`) serves it, at `/preview/landing/`; its pictures are made by the scripts in `landing/tools/`, and the room's baked picture and the robot's and slime's looks come from its Blender and scene tools.
+- [`preview/`](preview) - not part of the live site: old preview pages, and the tools that fetch and prepare the room's CC0 sounds (`preview/recordings/`, whose `sources.json` a unit test reads).
 - [`party-kit/GAME-CONTRACT.md`](party-kit/GAME-CONTRACT.md) - what a game must export for the site to host it.
 - [`DEPLOY.md`](DEPLOY.md) - the checklist for every deploy.
 
@@ -72,7 +92,7 @@ It is built with three.js and light baked in Blender.
 Cork & Bell and Tin Derby hang on the party room's wall and are played inside the room: when one wins the vote it starts for the party's seats, and the places go on the Tonight board.
 The wall's last frame is a poster asking for game ideas, which opens the contact form on n8builds.dev; it is not a game and has no light.
 Paper Masks and Who Am I? are Table games, not on the Floor's wall: the host picks them from the Table's list.
-Who Am I? also plays on its own site, from its own repository.
+Who Am I? lives here, at the Table (`games/who-am-i`).
 Coin Flip and Count to ten, placeholders marked as tests, hang only in local play and the test runs.
 
 ## Run it

@@ -1,14 +1,14 @@
 // The games this site hosts. Each is a package that keeps the game contract
 // (party-kit/GAME-CONTRACT.md): it exports `game` (the server definition) and `manifest` (id,
-// name, path, players, devices, public files). Cork & Bell is its own repository, a git
-// dependency; the rest are folders of this repository (games/<id>, npm workspaces).
+// name, path, players, devices, public files). Every game is a folder of this repository
+// (games/<id>), an npm workspace package.
 //
 // To host another game: give it a folder of its own under games/ (a package by its own name,
-// declared in the root package.json's devDependencies as "file:games/<id>"), or add it to
-// devDependencies as a git dependency pinned to a tag or a commit; import it here by its package
-// name, and add it to the list. The build and the Worker read this list.
+// declared in the root package.json's devDependencies as "file:games/<id>"); import it here by
+// its package name, and add it to the list. The build and the Worker read this list.
+// ADDING-A-GAME.md has every step.
+// Cork & Bell, Tin Derby, Paper Masks and Who Am I? are folders of this repository (games/<id>), workspace packages.
 import * as corkAndBell from "cork-and-bell";
-// Tin Derby, Paper Masks and Who Am I? are folders of this repository (games/<id>), workspace packages.
 import * as paperMasks from "paper-masks";
 import * as tinDerby from "tin-derby";
 import * as whoAmI from "who-am-i";
