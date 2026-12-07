@@ -69,7 +69,7 @@ const scriptsIn = (dir) =>
 
 /**
  * The packages `file` imports by bare name (static imports, re-exports and import() of a plain
- * string), read with a real lexer: "vitest", "@n8games/lobby", "n8-party-games". Relative paths, site
+ * string), read with a real lexer: "vitest", "@n8games/lobby", "n8-games". Relative paths, site
  * paths ("/x.js") and the runtimes' own modules (node:, cloudflare:) are not packages.
  */
 function bareImports(file) {

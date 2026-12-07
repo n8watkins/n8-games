@@ -54,7 +54,7 @@ describe("the production configuration", () => {
 
   it("hands the Worker the build's release record and its own version id, in both environments", () => {
     for (const config of [prod, read("local")]) {
-      expect(config.alias["n8-party-games/release"]).toBe("./dist/release.js");
+      expect(config.alias["n8-games/release"]).toBe("./dist/release.js");
       expect(config.version_metadata).toEqual({ binding: "CF_VERSION_METADATA" });
     }
     // The local build never refuses a dirty tree: only the deploy's does.

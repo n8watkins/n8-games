@@ -19,7 +19,7 @@
 
 import { QUESTION_BY_ID, QUESTIONS, PACKS } from "./questions.js";
 import { ANSWER_MAX, matchKey, tidyAnswer } from "./text.js";
-import { drawsFor, freshSecret, isSecret, keyedHex } from "n8-party-games/table/draws";
+import { drawsFor, freshSecret, isSecret, keyedHex } from "n8-games/table/draws";
 
 const draw = drawsFor("paper-masks");
 
@@ -110,7 +110,7 @@ export function hashSeed(value) {
   return h >>> 0;
 }
 
-/** The next draw from the match's secret (n8-party-games/table/draws), in [0, 1). */
+/** The next draw from the match's secret (n8-games/table/draws), in [0, 1). */
 function rand(state) {
   const n = state.draws;
   state.draws += 1;

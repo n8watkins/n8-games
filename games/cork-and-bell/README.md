@@ -8,7 +8,7 @@ His prompt is not reproduced here.
 The battle mode and all the code in this repository were made for this project.
 [Credit](#credit) has more about Nick and where to get Nick's prompt pack.
 
-This folder is the whole game, one of the games of [n8 Party Games](../../README.md) (an npm workspace, `games/cork-and-bell`).
+This folder is the whole game, one of the games of [n8 Games](../../README.md) (an npm workspace, `games/cork-and-bell`).
 The rooms (PINs, seats, reconnecting, the waiting room) come from the party kit in this same repository ([`party-kit/`](../../party-kit)).
 The party site hosts this game beside the others through [`party.js`](party.js), at `/cork-and-bell/`, where it also plays on its own: alone, or in a battle.
 It used to be a repository of its own (n8watkins/cork-and-bell); its history came along into this folder.
@@ -213,7 +213,7 @@ Kept from his prompt:
 Added for this project:
 
 - The battle: two to four stalls side by side, attacks that jam, blind or black out a rival's stall, and blocks that send them back.
-- The party room: join from a phone with a PIN or a QR code, keep your seat when you drop, and play it inside the [n8 Party Games](https://github.com/n8watkins/n8-party-games) room.
+- The party room: join from a phone with a PIN or a QR code, keep your seat when you drop, and play it inside the [n8 Games](https://github.com/n8watkins/n8-games) party room.
 - Phone controls, a server for the high score board, the chalked challenges, and every line of code.
 
 Where to find Nick:
@@ -225,7 +225,7 @@ Where to find Nick:
 - [Maker School](https://www.skool.com/makerschool/about), his paid community on Skool.
 
 The text of his cork gallery prompt is not in this repository.
-It is kept unchanged, with where it came from, in [n8-party-games, under `credits/nick-saraev/`](https://github.com/n8watkins/n8-party-games/tree/main/credits/nick-saraev).
+It is kept unchanged, with where it came from, in [n8-games, under `credits/nick-saraev/`](https://github.com/n8watkins/n8-games/tree/main/credits/nick-saraev).
 The MIT License here covers this project's own code and assets; Nick's prompts and the wording taken from them remain his and are not licensed by this repository.
 This project is not affiliated with Nick Saraev or endorsed by him.
 

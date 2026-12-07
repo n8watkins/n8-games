@@ -12,7 +12,7 @@ import { releaseModule } from "../../scripts/release.mjs";
 const A = { id: "aaaaaaaaaaaa", commit: "111111111111" };
 const B = { id: "bbbbbbbbbbbb", commit: "222222222222" };
 const C = { id: "cccccccccccc", commit: "333333333333" };
-const live = (release, carries) => ({ ok: true, name: "n8-party-games", release: release.id, commit: release.commit, ...(carries && { carries }) });
+const live = (release, carries) => ({ ok: true, name: "n8-games", release: release.id, commit: release.commit, ...(carries && { carries }) });
 const made = [];
 afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });

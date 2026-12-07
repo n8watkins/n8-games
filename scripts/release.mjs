@@ -1,7 +1,7 @@
 // The release record: which build of the site a page or a room is running.
 //
 // scripts/build-public.mjs writes it from one object: as dist/release.js, which the Worker imports
-// by the name "n8-party-games/release" (an alias in wrangler.jsonc), the same at /release.js for
+// by the name "n8-games/release" (an alias in wrangler.jsonc), the same at /release.js for
 // anyone who looks, and, cut down to its id and the site's version (pageRecord), as release.js in
 // the release's own folder, which the pages import. So a page and the room it talks to agree on
 // what a release is by construction, and /api/version answers with the whole record.

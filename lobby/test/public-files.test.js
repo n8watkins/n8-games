@@ -73,7 +73,7 @@ describe("what the site serves", () => {
       // address; /party/games/... on the site is party/public/games and the Table games' public/
       // folders, the views), or of a Table game's package or the kit's Table code by name.
       if (/(?:\bfrom|\bimport)\s*\(?\s*["'][^"']*(?:\.\.\/party\/games\/|lobby\/server\/|questions\.js|\/wall\.js|\.\.\/games\.js)/.test(text)) bad.push(relative(ROOT, file));
-      if (/(?:\bfrom|\bimport)\s*\(?\s*["'](?:n8-party-games\/table|(?:paper-masks|who-am-i)(?:["']|\/))/.test(text)) bad.push(`${relative(ROOT, file)} imports server code by package name`);
+      if (/(?:\bfrom|\bimport)\s*\(?\s*["'](?:n8-games\/table|(?:paper-masks|who-am-i)(?:["']|\/))/.test(text)) bad.push(`${relative(ROOT, file)} imports server code by package name`);
       // A relative import, however many ../ it takes, resolved against the file's own folder.
       for (const spec of importsOf(text)) {
         if (!spec.startsWith("./") && !spec.startsWith("../")) continue;
