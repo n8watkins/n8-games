@@ -207,6 +207,7 @@ It played 60 whole rounds in one test: 0.6 s on an idle machine, 3.2 to 5.3 s wi
 Nothing in it is timed; the only clock is vitest's own limit for a test, which a test of that size meets as soon as the machine is busy.
 Fix: the rounds are played ten to a test (`it.each`), and a last test checks what they covered together (and that all 60 were played).
 After: 10 of 10 runs of `npm test` passed with the batches at 0.6 to 1.9 s each, at load 37 to 56.
+With every split below in place, 10 more runs at load 29 to 44 had the batches at 0.4 to 1.4 s; 9 of the 10 passed, and the tenth failed only on the tests listed as not fixed here.
 
 The same file's other whole-round tests were split the same way, a few seeds to a test, with the digest or the sums taken in a test of their own: "are main's for bots" and "for the solo stall" (48 rounds each, 5.1 to 5.7 s at load 55) and "today's page against this room" (eight rounds a link, 5.1 to 5.6 s at load 55).
 
@@ -228,7 +229,7 @@ The check is judged only when those prove the jump reached the room by `strikeIn
 A jump that Ada's socket hears relayed after the verdict reached the room after it judged the hook, so it is late without a ping (one socket hears the room's words in order).
 The miss that follows and its drawn chain are judged only after a jump the room took.
 
-Reproduction: the load alone did not bring it back (13 runs of the unchanged check at load 22 to 70, both looks or 3D alone, up to two at a time beside another agent's gate; the fixed check's clock showed the jump in at most 56 to 88 ms of the 330).
+Reproduction: the load alone did not bring it back (13 runs of the unchanged check at load 22 to 70, both looks or 3D alone, up to two at a time beside another agent's gate; the fixed check's clock showed the jump in at most 33 to 166 ms of the 330 over 11 runs).
 Holding Pat's jump back 400 ms on its way to the room (the test's own `__late`) gives the gate's three lines exactly (`{"o":"pull","to":3}`, "flies on ... (pull)", "0 frames in the flight"); with the fix the same delay is tried again and not seen, and a 100 ms delay passes as a jump.
 
 ### `test:moves`: "Sam's phone draws the chain out while the hook flies on past Pat"
@@ -246,7 +247,9 @@ But the page keeps that start only while its drawn kick (390 ms) is still on whe
 On a busy machine the word came 400 ms after the key: the page drew the stone from then, about 230 ms later than the check expected, and no page can draw the stone before it has heard of it.
 The page is right; the check had one of the page's two rules.
 Fix (`lobby/test/e2e-counters.mjs`, `drewDuring` with `ownKick`): the test's listener reads the kick's start from the page itself (`attack.at` of the kicker's piece, once the page has handled the word) and times from there, as the page does (a plain kick: no earlier than `IMPACT_MS` before the word); and frames drawn before the page heard the word are not judged.
-Reproduced the same way under load: "3d: Pat's phone draws Bo knocked flying, eyes shut (3 of 4 frames from 250 to 590 ms ... (not at 277ms:1431))", the charged kick into Bo, on the same `ownKick` timing.
+Reproduced the same way under load: "3d: Pat's phone draws Bo knocked flying, eyes shut (3 of 4 frames from 250 to 590 ms ... (not at 277ms:1431))", the charged kick into Bo, on the same `ownKick` timing (1 of 8 runs of the unchanged step at load 22 to 70).
+
+After (this and the big scare below): 10 of 10 runs of the fixed `test:counters` passed at load 27 to 54, one after another, beside 10 of 10 of the fixed `test:moves`.
 
 ### `test:counters`: "the room keeps him down for a big scare's time"
 
