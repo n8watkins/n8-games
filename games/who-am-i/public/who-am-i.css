@@ -986,6 +986,251 @@
   cursor: progress;
 }
 
+/* ------------------------------------------------------------ the bar's button, and the end of a match */
+.wa-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.wa-bar .wa-tools {
+  margin: -4px -8px -4px -2px;
+}
+@media (hover: hover) {
+  .wa-icon:hover {
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+  .wa-report:hover,
+  .wa-link:hover {
+    color: var(--brand-ink);
+  }
+}
+.wa-banner {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--mint-soft);
+  color: var(--mint-ink);
+  font-weight: 800;
+  text-align: center;
+}
+.wa-row.two > .wa-btn {
+  min-width: 0;
+  padding-inline: 10px;
+}
+.wa-report {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 44px;
+  justify-self: start;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
+}
+.wa-rev-words .wa-credit + .wa-report {
+  margin-top: -14px;
+}
+
+/* ------------------------------------------------------------ the dialog: How to play, the share card */
+.wa-dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+.wa-dialog:not([open]) {
+  display: none;
+}
+.wa-dialog::backdrop {
+  background: rgba(22, 20, 31, 0.55);
+}
+.wa-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 26px);
+}
+.wa-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.wa-sheet-title {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.wa-close {
+  font-size: 28px;
+  line-height: 1;
+}
+.wa-sheet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 18px max(18px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wa-sheet-part {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.wa-sheet-part h3 {
+  margin: 0;
+}
+.wa-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--card);
+}
+.wa-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wa-steps li {
+  display: flex;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.wa-step-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-weight: 900;
+}
+.wa-steps b {
+  font-weight: 900;
+}
+.wa-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.wa-switch-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.wa-switch-title {
+  font-weight: 900;
+}
+.wa-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 84px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
+.wa-switch.on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.wa-played {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.wa-played li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--card);
+}
+.wa-played-name {
+  min-width: 0;
+  font-weight: 800;
+}
+.wa-played-pack {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.wa-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand-ink);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.wa-card-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1200 / 630;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.wa-card-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wa-dialog.share .wa-row.two {
+  grid-template-columns: 1fr;
+}
+
 /* ------------------------------------------------------------ narrow phones, wider phones, a phone sideways */
 @container wa (max-width: 340px) {
   /* The bar takes two lines: the round and the scores, then what has been asked and the timer. */
@@ -996,7 +1241,12 @@
   .wa-bar > .wa-logo {
     display: none;
   }
+  /* How to play stays on the first line, beside the scores. */
+  .wa-bar .wa-tools {
+    order: 1;
+  }
   .wa-bar-end:not(:empty) {
+    order: 2;
     flex-basis: 100%;
     justify-content: space-between;
   }

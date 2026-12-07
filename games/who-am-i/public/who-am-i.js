@@ -4,9 +4,9 @@
 // (party-kit/GAME-CONTRACT.md, "In the browser"): mount(container, ctx) returns {snapshot, events,
 // unmount}, plus room(next) for the room view as it changes (names of players who join).
 //
-// The look is the live game's own (whoami.n8builds.dev, n8watkins/who-am-i): its purple, its
+// The look is the one Who Am I? had on its own site before it moved here: its purple, its
 // question-mark mark, Nunito, round cards, the "Answer as" headband card, chat bubbles for the
-// questions and amber rows for the hints. It follows the phone's light or dark setting, as live.
+// questions and amber rows for the hints. It follows the phone's light or dark setting.
 //
 // Secrecy, as the rules' README asks of the page:
 //   - A player's view never holds their own name during a round, so this page cannot show it; it
@@ -16,12 +16,24 @@
 //     names go into attributes only as the picture's alt text, on the phone allowed to see them.
 //   - Pictures load from upload.wikimedia.org with no referrer, as live; any other address is not
 //     loaded at all (initials instead).
-//   - Nothing is stored on the device: no names, no hints, no questions, no draft. A half-typed
-//     question lives in its box only, which survives redraws but not a reload.
+//   - Before a round's reveal nothing of it is stored on the device: no names, no hints, no
+//     questions, no draft (a half-typed question lives in its box only, which survives redraws but
+//     not a reload). At a reveal, a player's phone keeps its own revealed name in its play history
+//     (who-am-i/history.js), and nothing else; a watcher and the big screen keep nothing.
+//
+// Also here, from the live game: sound and buzz cues with a mute switch (who-am-i/sound.js), a
+// "How to play" dialog with the names this phone has played, a rematch vote and a result card to
+// share at the end (who-am-i/card.js), and a way to report a picture.
+import { cuesFor } from "./who-am-i/cues.js";
+import { clearHistory, namesPlayed, readHistory, recordReveal, seenMove } from "./who-am-i/history.js";
+import { canShareFiles, headline, paintResultCard, shareCard } from "./who-am-i/card.js";
+import { createCues } from "./who-am-i/sound.js";
 
 // Beside this module (in its release's folder), never at a site path: site/site-path.js says why.
 const CSS = new URL("./who-am-i.css", import.meta.url).href;
 const PICTURE_HOST = "https://upload.wikimedia.org/";
+/** A picture that is wrong, unkind or someone's own: a new issue on the games' repository, its title naming the card. */
+const REPORT_PICTURE_URL = "https://github.com/n8watkins/n8-games/issues/new";
 
 // The rules' timers (TIMERS on the server), used only to draw how much of a step is left; the
 // deadlines themselves always come from the view.
@@ -198,6 +210,27 @@ export function mount(container, ctx) {
   let errorTimer = null;
   /** The question box, kept across redraws so a half-typed question and its focus survive. */
   let askBox = null;
+  // Sound and buzz cues, on a player's phone only (a watcher and the big screen stay quiet).
+  // (Nothing here redraws when the sound player changes: it changes on a tap's pointerdown, when
+  // sound is first allowed, and a redraw then would swap the button out from under that tap.)
+  const cues = me >= 0 && !bigScreen ? createCues() : null;
+  // This match, for the play history: the party's code and the room's count of games.
+  const matchKey = `${room?.code ?? "party"}:${room?.game?.round ?? 0}`;
+  /** Whether this phone's history has gone to the rules for this match (once a mount). */
+  let seenSent = false;
+  /** The share card while its dialog is open: {blob, url}, or a promise of it. */
+  let card = null;
+  // The one dialog (How to play, the share card), in the stage so it takes the game's colors.
+  const dialog = el("dialog", "wa-dialog", "", root);
+  dialog.addEventListener("close", () => {
+    dialog.textContent = "";
+    if (card?.url) URL.revokeObjectURL(card.url);
+    card = null;
+  });
+  // A tap on the backdrop (outside the sheet) closes it, as Escape and the phone's back do.
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
 
   const nameOf = (seat) => names.get(seat) ?? `Seat ${Number(seat) + 1}`;
   const playerOf = (seat) => v?.players?.find((p) => p.seat === seat) ?? null;
@@ -253,6 +286,7 @@ export function mount(container, ctx) {
       case "host_passed":
         return `${nameOf(n.to)} hosts now.`;
       case "began":
+        if (n.how === "rematch") return "Rematch: the same choices, new names.";
         return n.how === "time" ? "The game started by itself with the choices as they were." : null;
       default:
         return null;
@@ -264,7 +298,10 @@ export function mount(container, ctx) {
     const newest = notes.length ? notes[notes.length - 1].n : 0;
     if (lastNote === null) {
       lastNote = newest;
-      return;
+      // A rematch starts with its first round already dealt: say so as the page opens on it.
+      const last = notes.at(-1);
+      if (!(last?.k === "began" && last.how === "rematch" && v.phase === "playing" && v.round === 1)) return;
+      lastNote = newest - 1;
     }
     const fresh = notes.filter((n) => n.n > lastNote);
     lastNote = Math.max(lastNote, newest);
@@ -357,6 +394,7 @@ export function mount(container, ctx) {
     if (v.phase === "setup") {
       el("span", "wa-bar-title", "Who Am I?", bar);
       if (v.until) countdown(el("span", "wa-bar-end", "", bar), v.until, "Starts in {t}", { cls: "wa-pill" });
+      tools(bar);
       return;
     }
     const round = el("span", "wa-round", `R${v.round}`, bar);
@@ -393,6 +431,161 @@ export function mount(container, ctx) {
         p.setAttribute("role", "timer");
       }
     }
+    tools(bar);
+  }
+
+  // ---------------------------------------------------------------- the bar's own buttons
+
+  const ICONS = {
+    on: ["M11 5 6 9H3v6h3l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"],
+    off: ["M11 5 6 9H3v6h3l5 4z", "m16 9 6 6m0-6-6 6"],
+    help: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5", "M12 17.5h.01"],
+    share: ["M12 3v12", "M7 8l5-5 5 5", "M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"],
+    flag: ["M5 21V4", "M5 4h11l-2 4 2 4H5"],
+  };
+
+  function icon(parent, name, size = 22) {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    for (const d of ICONS[name]) {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", d);
+      if (d.startsWith("M11 5")) path.setAttribute("fill", "currentColor");
+      svg.append(path);
+    }
+    parent.append(svg);
+    return svg;
+  }
+
+  /**
+   * At the bar's end on every phone: one button for How to play, the sound switch (a player's
+   * phone) and the names played. One, not three: the bar of a 320-pixel phone has no room for more.
+   */
+  function tools(parent) {
+    if (bigScreen) return;
+    const h = button("wa-icon wa-tools", "", parent, () => openHelp());
+    icon(h, "help");
+    h.setAttribute("aria-label", cues ? "How to play, sound and your names" : "How to play");
+    h.setAttribute("aria-haspopup", "dialog");
+    h.title = "How to play";
+  }
+
+  /** The sound and vibration switch, in the How to play dialog. */
+  function soundSwitch(parent) {
+    if (!cues) return;
+    const row = el("div", "wa-switch-row", "", parent);
+    const words = el("div", "", "", row);
+    el("p", "wa-switch-title", "Sound and vibration", words);
+    el("p", "wa-note", "Your turn, a question for you, a guess to confirm, a right guess, and the end. Off on this phone mutes the party's sounds too.", words);
+    const sw = button(`wa-switch${cues.muted ? "" : " on"}`, "", row);
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(!cues.muted));
+    sw.setAttribute("aria-label", "Sound and vibration");
+    icon(sw, cues.muted ? "off" : "on", 20);
+    el("span", "", cues.muted ? "Off" : "On", sw);
+    sw.addEventListener("click", () => {
+      cues.setMuted(!cues.muted);
+      const fresh = el("div");
+      soundSwitch(fresh);
+      row.replaceWith(...fresh.childNodes);
+      parent.querySelector(".wa-switch")?.focus();
+    });
+  }
+
+  // ---------------------------------------------------------------- dialogs
+
+  /** Opens the dialog with a title; returns its body. Its content is made afresh each time and emptied on close. */
+  function openDialog(title, cls = "") {
+    dialog.textContent = "";
+    dialog.className = `wa-dialog ${cls}`.trim();
+    const sheet = el("div", "wa-sheet", "", dialog);
+    const head = el("div", "wa-sheet-head", "", sheet);
+    const h = el("h2", "wa-sheet-title", title, head);
+    h.id = "wa-dialog-title";
+    dialog.setAttribute("aria-labelledby", h.id);
+    const x = button("wa-icon wa-close", "", head, () => dialog.close());
+    x.setAttribute("aria-label", "Close");
+    x.textContent = "×";
+    const body = el("div", "wa-sheet-body", "", sheet);
+    if (!dialog.open) {
+      try {
+        dialog.showModal();
+      } catch {
+        dialog.setAttribute("open", "");
+      }
+    }
+    return body;
+  }
+
+  const STEPS = [
+    ["Get a secret name.", "Each of you is dealt a famous person, a character or a mascot. Your phone shows the other player's name, never your own."],
+    ["Take turns guessing.", "Ask yes/no questions (Ask) or listen to the other player describe you (Clues). In trade turns each move is one question and one guess, and the first right guess wins the round."],
+    ["Say your guess out loud.", "Then tap I Guessed It. The other player confirms it, and a right guess scores a point."],
+    ["Win the match.", "First to 3 or 5 points, or the best score after 5 or 10 rounds, as the host chose."],
+  ];
+
+  /** How to play, the names this phone has played, and where the pictures come from. */
+  function openHelp() {
+    const body = openDialog("How to play", "help");
+    soundSwitch(body);
+    const ol = el("ol", "wa-steps", "", body);
+    STEPS.forEach(([title, text], i) => {
+      const li = el("li", "", "", ol);
+      el("span", "wa-step-n", String(i + 1), li).setAttribute("aria-hidden", "true");
+      const p = el("p", "", "", li);
+      el("b", "", title, p);
+      p.append(` ${text}`);
+    });
+    el("p", "wa-note wa-box", "Play side by side, each on your own phone. Keep your phone to yourself during a round.", body);
+    historySection(body);
+    const pics = el("div", "wa-sheet-part", "", body);
+    el("h3", "wa-lab", "The pictures", pics);
+    el("p", "wa-note", "Pictures load from Wikimedia Commons and Wikipedia, credited under each one. Pictures of characters and mascots belong to their owners.", pics);
+    const report = el("p", "wa-note", "A picture that is wrong, unkind or yours? ", pics);
+    const a = el("a", "wa-link", "Report it on GitHub", report);
+    a.href = `${REPORT_PICTURE_URL}?title=${encodeURIComponent("Picture: ")}`;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    report.append(" and it comes down. Each picture has its own link after the round.");
+  }
+
+  /** "Names you've played", from this phone's history, with a way to forget them. */
+  function historySection(parent) {
+    const part = el("div", "wa-sheet-part", "", parent);
+    el("h3", "wa-lab", "Names you've played", part);
+    const list = namesPlayed(readHistory());
+    if (!list.length) {
+      el("p", "wa-note", "None yet. After each round, the name you were is kept on this phone, so the game can deal you new ones.", part);
+      return;
+    }
+    el("p", "wa-note", `${plural(list.length, "name")}, kept only on this phone. The game deals you names you have not had where it can.`, part);
+    const ul = el("ul", "wa-played", "", part);
+    for (const n of list.slice(0, 60)) {
+      const li = el("li", "", "", ul);
+      el("span", "wa-played-name", n.name, li);
+      el("span", "wa-played-pack", `${PACK_NAMES[n.pack] ?? n.pack}${n.times > 1 ? `, ${n.times} times` : ""}`, li);
+    }
+    if (list.length > 60) el("p", "wa-note quiet", `And ${list.length - 60} more.`, part);
+    const clear = button("wa-btn secondary block", "Clear history", part, () => {
+      if (clear.dataset.sure !== "1") {
+        clear.dataset.sure = "1";
+        clear.textContent = "Tap again to forget every name";
+        return;
+      }
+      clearHistory();
+      const fresh = el("div");
+      historySection(fresh);
+      part.replaceWith(...fresh.childNodes);
+    });
   }
 
   // ---------------------------------------------------------------- setup: the host's choices
@@ -402,6 +595,7 @@ export function mount(container, ctx) {
     logo(hero, 64);
     el("h2", "wa-title", "Who Am I?", hero);
     el("p", "wa-sub", "Ask yes/no questions and guess who you are. Your phone shows the other player's name, never your own.", hero);
+    if (!bigScreen) button("wa-textbtn", "How to play", hero, () => openHelp());
     const pick = v.setup?.pick ?? [];
     const pool = v.setup?.pool ?? [];
     const playing = el("div", "wa-card wa-who", "", main);
@@ -532,6 +726,24 @@ export function mount(container, ctx) {
     a.rel = "noopener noreferrer";
     a.referrerPolicy = "no-referrer";
     a.textContent = pic.free ? `Picture: ${[pic.author, pic.license].filter(Boolean).join(" · ")}` : "Image: © its owner, via Wikipedia";
+  }
+
+  /**
+   * "Report picture": a new issue on GitHub about this card's picture, its title and body naming
+   * it. Shown on the reveal only, where both names are public, and only under a picture shown.
+   */
+  function reportLink(parent, who) {
+    const pic = who.picture;
+    if (!pic || typeof pic.imageUrl !== "string" || !pic.imageUrl.startsWith(PICTURE_HOST)) return;
+    const params = new URLSearchParams({ title: `Picture: ${who.name}`, body: `The picture shown for ${who.name} in Who Am I?:\n${pic.filePage ?? pic.imageUrl}\n\nWhat is wrong with it:\n` });
+    const a = el("a", "wa-report", "", parent);
+    a.href = `${REPORT_PICTURE_URL}?${params}`;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.referrerPolicy = "no-referrer";
+    icon(a, "flag", 14);
+    a.append("Report picture");
+    a.setAttribute("aria-label", `Report the picture of ${who.name}`);
   }
 
   function resultPill(parent, result) {
@@ -804,11 +1016,76 @@ export function mount(container, ctx) {
     if (v.until) countdown(el("p", "wa-note", "", head), v.until, r.matchOver ? "Back to the Table by itself in {t}." : "The next round starts by itself in {t}.");
     revealCards(r, main);
     scoreboard(main);
+    if (r.matchOver && amPlayer()) return finalActions();
     if (amPlayer() || v.you?.host) {
       const b = button("wa-btn lg block", r.matchOver ? "Back to the Table" : "Next round", act, () => send({ t: "next" }, "next"));
       b.disabled = !!sending;
       el("p", "wa-note center", r.matchOver ? "Either player can go back." : "Either player can continue.", act);
     } else el("p", "wa-act-line", r.matchOver ? "The players go back to the Table." : "The players start the next round.", act);
+  }
+
+  /**
+   * A player's end of the match: Rematch (both must tap it), Change settings, Share result, and
+   * Back to the Table. A rematch ends this match (scored) and the host starts the next one from the
+   * Table: it begins at once, with these choices and new names, the loser first.
+   */
+  function finalActions() {
+    const rm = v.rematch ?? { votes: [], first: null };
+    const opp = other(me);
+    const iWant = rm.votes.includes(me);
+    const theyWant = opp !== null && rm.votes.includes(opp);
+    if (theyWant && !iWant) el("p", "wa-banner", `${nameOf(opp)} wants a rematch.`, act).setAttribute("role", "status");
+    const go = button("wa-btn lg block", iWant ? `Waiting for ${nameOf(opp)}...` : theyWant ? "Accept rematch" : "Rematch", act, () => send({ t: "again", how: "same" }, "again"));
+    go.disabled = !!sending || iWant;
+    const row = el("div", "wa-row two", "", act);
+    button("wa-btn secondary", "Change settings", row, () => send({ t: "again", how: "settings" }, "again")).disabled = !!sending;
+    const share = button("wa-btn secondary", "", row, () => openShare());
+    icon(share, "share", 18);
+    share.append("Share result");
+    share.disabled = !!sending;
+    const starter = rm.first === null ? "" : rm.first === me ? " You go first." : ` ${nameOf(rm.first)} goes first.`;
+    const host = v.host === me ? "you start it" : `${nameOf(v.host)} starts it`;
+    el("p", "wa-note center", `Rematch: same choices, new names.${starter} Then ${host} from the Table.`, act);
+    button("wa-textbtn", "Back to the Table", act, () => send({ t: "next" }, "next")).disabled = !!sending;
+  }
+
+  /** The result card, painted on this phone, with Share (or Save) and nothing sent anywhere. */
+  function openShare() {
+    const players = [...v.players].sort((a, b) => a.seat - b.seat).map((p) => ({ name: nameOf(p.seat), score: p.score }));
+    const result = { players, pack: PACK_NAMES[v.options.pack] ?? v.options.pack, rounds: v.round };
+    const body = openDialog("Share your result", "share");
+    const frame = el("div", "wa-card-preview", "", body);
+    const wait = el("span", "wa-note", "Making your card...", frame);
+    const status = el("p", "wa-note", "Made on your phone. Nothing is uploaded and no link is made.", body);
+    status.setAttribute("role", "status");
+    const row = el("div", "wa-row two", "", body);
+    const files = canShareFiles();
+    const go = button("wa-btn", "", row);
+    icon(go, "share", 18);
+    go.append(files ? "Share" : "Save image");
+    go.disabled = true;
+    const job = paintResultCard(result);
+    card = job;
+    job.then(
+      (made) => {
+        if (card !== job) return URL.revokeObjectURL(made.url);
+        card = made;
+        wait.remove();
+        const img = el("img", "", "", frame);
+        img.src = made.url;
+        img.alt = `Result card: ${headline(players)}`;
+        go.disabled = false;
+      },
+      () => {
+        wait.textContent = "Could not draw the card on this phone.";
+      },
+    );
+    go.addEventListener("click", async () => {
+      if (!card?.blob) return;
+      const out = await shareCard(card.blob, `${headline(players)} Our Who Am I? result.`);
+      status.textContent =
+        out === "shared" ? "Shared." : out === "saved" ? "Saved to your phone as who-am-i-result.png." : out === "cancelled" ? "Not shared. Nothing was sent." : "Could not share or save the card.";
+    });
   }
 
   function revealCards(r, parent) {
@@ -823,6 +1100,7 @@ export function mount(container, ctx) {
       el("p", "wa-lab", isMe(e.seat) ? "You were" : `${nameOf(e.seat)} was`, words);
       el("p", "wa-name", e.name, words);
       credit(words, e);
+      reportLink(words, e);
       const foot = el("div", "wa-rev-foot", "", card);
       resultPill(foot, e.result);
       el("span", "wa-note", `${e.hints === 0 ? "No hints" : plural(e.hints, "hint")}${v.options.mode === "twenty_questions" ? `, ${plural(e.questions, "question")}` : ""}`, foot);
@@ -897,7 +1175,17 @@ export function mount(container, ctx) {
     if (!s || s.game !== "who-am-i") return;
     // A new round or turn: the half-typed question was for the last one.
     if (v && askBox && (v.phase !== s.phase || v.round !== s.round || v.turn?.seat !== s.turn?.seat)) askBox.value = "";
+    const before = v;
     v = s;
+    if (cues) for (const cue of cuesFor(before, v)) cues.play(cue);
+    // The round's reveal: both names are public now, so this player's own goes into the history.
+    recordReveal(v, matchKey);
+    // This phone's history, once a match, to the rules (only names already revealed to it).
+    if (!seenSent && v.you?.role === "player" && (v.phase === "setup" || v.phase === "playing")) {
+      seenSent = true;
+      const move = seenMove();
+      if (move.names.length) ctx.send(move, { id: ctx.inputId() }).catch(() => {});
+    }
     // On the reveal that decided the match the Table's own "End the game" steps aside for ours.
     ctx.decided?.(v.phase === "reveal" && v.reveal?.matchOver === true);
     showNotes();
@@ -917,6 +1205,8 @@ export function mount(container, ctx) {
       draw();
     },
     unmount() {
+      if (dialog.open) dialog.close();
+      cues?.stop();
       clearInterval(interval);
       clearTimeout(toastTimer);
       clearTimeout(errorTimer);

@@ -24,15 +24,22 @@
 //      a stand-in, granted unless the test refuses it.
 //   3. Cy and Di leave; Ann and Bo play Clues, and Bo leaves the party mid-round: he forfeits and
 //      Ann is first.
+//   At the end of match 1: How to play (with the sound switch and the names played), the result
+//   card (saved as a file on Ann's phone, handed to a stand-in share sheet on Bo's, nothing
+//   uploaded), the report links under the pictures, then the rematch vote: the match is scored,
+//   Ann picks Who Am I? again and it begins at once, the same choices, the loser first, new
+//   names; Ann ends it from the Table.
 // Every tap is a real click. Every message any page receives, and after every step each page's
 // whole document and its storage, is checked: no player ever has their own name (the name, an
 // alias as a whole word, its picture's address or its file page) before the round's reveal, and
-// no watcher or big screen has either; no storage holds a name, a hint or a question; typed text
-// is rendered as text only. A player's screen in the same role in two rounds (two different own
+// no watcher or big screen has either; typed text is rendered as text only. Storage: before a
+// round's reveal nothing of it is stored on any phone; after it, a player's phone holds only its
+// own revealed names (its play history), never the other player's name, a hint or a question; a
+// watcher's and the big screen's storage hold no name at all. A player's screen in the same role in two rounds (two different own
 // names) is compared element for element and box for box, outside the other player's card.
 // Pictures are served by the test in place of upload.wikimedia.org, which the page must load with
 // no referrer and the site's CSP must allow. Captioned stills of every phase go to --out.
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BACK_NOTE_MS, clockText } from "@n8games/lobby/connection";
 import { launchBrowser } from "@n8games/lobby/testing/browser";
@@ -61,7 +68,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const GAME = "who-am-i";
 
 // What the server keeps and a page must never be sent.
-const SECRET_KEYS = new Set(["secret", "draws", "assign", "usedIds", "sends", "here", "goneSince", "idSeq", "tracks", "starter", "deck", "id"]);
+const SECRET_KEYS = new Set(["secret", "draws", "assign", "usedIds", "sends", "here", "goneSince", "idSeq", "tracks", "starter", "deck", "id", "seen", "firstUp"]);
 const BY_NAME = new Map(IDENTITIES.map((i) => [i.name, i]));
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -127,6 +134,11 @@ function watchWire(p) {
         p.views.push({ s: msg.s, raw: JSON.stringify(msg.s), match: matchNo, checked: false });
         p.view = msg.s;
         learn(msg.s);
+        // A round's reveal on a player's phone: from now on its own name there may be in its history.
+        if (msg.s.phase === "reveal" && msg.s.you?.role === "player") {
+          const mine = msg.s.reveal.entries.find((e) => e.seat === msg.s.you.seat);
+          if (mine && mine.result !== "unfinished") p.ownRevealed.add(mine.name);
+        }
       }
     });
   });
@@ -165,8 +177,14 @@ async function open(name, { width = 390, height = 844, screen = false } = {}) {
     };
     Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
   });
+  // The cues the page played (who-am-i/sound.js says each one).
+  await context.addInitScript(() => {
+    window.__cues = [];
+    addEventListener("who-am-i:cue", (e) => window.__cues.push(e.detail));
+  });
   const page = await context.newPage();
-  const p = { name, page, context, seat: null, views: [], view: null, screen, gone: false };
+  const p = { name, page, context, seat: null, views: [], view: null, screen, gone: false, ownRevealed: new Set(), requests: [] };
+  page.on("request", (r) => p.requests.push(r.url()));
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message} (${(e.stack ?? "").split("\n").slice(1, 3).join(" ").trim()})`));
   page.on("console", (m) => m.type() === "error" && !/WebSocket|net::ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
   watchWire(p);
@@ -286,11 +304,26 @@ async function audit(label) {
       } catch {
         return; // navigating (a reload, or back at the Table)
       }
-      // Storage: nothing of the game at all, in any round, ever.
+      // Storage: before a round's reveal nothing of it; after it, on a player's phone, only that
+      // player's own revealed names (its play history). Never the other player's name, a hint, a
+      // question; on a watcher's phone or the big screen, no name at all.
       for (const [k, value] of dom.store) {
         const text = `${k} ${value}`;
-        for (const round of dealt.values()) for (const name of Object.values(round)) pass(!holds(text, name), `${label}: ${p.name}'s storage holds the name ${name} (${k})`);
+        for (const round of dealt.values()) {
+          for (const name of Object.values(round)) {
+            if (p.ownRevealed.has(name)) continue;
+            pass(!holds(text, name), `${label}: ${p.name}'s storage holds ${name}, not a name of its own revealed to it (${k})`);
+          }
+        }
         for (const t of typed) pass(!text.includes(t), `${label}: ${p.name}'s storage holds "${t}" (${k})`);
+      }
+      // And the history holds every own name this phone has seen revealed, and nothing else.
+      const kept = dom.store.find(([k]) => k === "who-am-i:history");
+      if (p.ownRevealed.size || kept) {
+        const names = kept ? JSON.parse(kept[1]).rounds.map((r) => r.name) : [];
+        pass(names.every((n) => p.ownRevealed.has(n)), `${label}: ${p.name}'s history holds a name not revealed to it as its own (${names.join(", ")})`);
+        // (A reveal's frame may reach the test a moment before the page writes it.)
+        if (dom.phase !== "reveal") pass([...p.ownRevealed].every((n) => names.includes(n)), `${label}: ${p.name}'s history is missing a name revealed to it (${[...p.ownRevealed].filter((n) => !names.includes(n)).join(", ")})`);
       }
       if (!dom.phase || !p.view) return;
       const s = p.view;
@@ -378,12 +411,14 @@ async function fits(p, label, { screen = p.screen } = {}) {
       })
       .map((e) => `${e.className || e.tagName}: ${(e.textContent ?? "").slice(0, 24)}`);
     // Anything wider than the stage, apart from the suggestions' own row, which slides sideways by design (as live).
-    // The stage itself, and everything in it, inside the screen's width too.
+    // The stage itself, and everything in it, inside the screen's width too. An open dialog sits
+    // over the whole screen, not in the stage: it and everything in it must be inside the screen.
     const stage = root.closest(".stage") ?? root;
     const wide = [stage, ...stage.querySelectorAll("*")]
       .filter((e) => !e.closest(".wa-suggest") && e.checkVisibility())
       .filter((e) => {
         const r = e.getBoundingClientRect();
+        if (e.closest(".wa-dialog")) return r.width && (r.right > innerWidth + 1 || r.left < -1);
         return r.width && (r.right > Math.min(frame.right, innerWidth) + 1 || r.left < -1);
       })
       .map((e) => e.className || e.tagName);
@@ -578,6 +613,161 @@ async function backToTable(p) {
   await Promise.all(all().map((x) => x.page.waitForSelector(".card:not([hidden]) .card-rows li, .card:not([hidden]) .card-early", { timeout: 15000 })));
 }
 
+// ------------------------------------------------------------------ the end of a match: how to play, the card, a rematch
+
+/** The page's own words in its open dialog, or null when none is open. */
+const dialogOf = (p) =>
+  p.page.evaluate(() => {
+    const d = document.querySelector(".wa-dialog[open]");
+    if (!d) return null;
+    const r = d.getBoundingClientRect();
+    return { title: d.querySelector(".wa-sheet-title")?.textContent, text: d.textContent, inside: r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5 };
+  });
+
+/** How to play: the steps, the sound switch (which mutes and unmutes), the names this phone has played; Escape closes it. */
+async function howToPlay(p, label) {
+  await p.page.locator(".wa-bar .wa-tools").click();
+  await p.page.waitForSelector(".wa-dialog[open] .wa-steps li", { timeout: 5000 });
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await p.page.setViewportSize({ width: w, height: h });
+    await wait(300);
+    const d = await dialogOf(p);
+    check(d?.title === "How to play" && d.inside, `How to play ${label}: open, and inside a ${w}x${h} screen`);
+    await fits(p, `How to play ${label}, ${p.name} at ${w}x${h}`, { screen: false });
+    await still(p, `how-to-play-${p.name.toLowerCase()}-${w}x${h}`, `How to play on ${p.name}'s phone at ${w}x${h}: the sound switch, the four steps, the names this phone has played, the pictures.`);
+  }
+  const d = await dialogOf(p);
+  check((await p.page.locator(".wa-dialog[open] .wa-steps li").count()) === 4, `How to play ${label}: four steps`);
+  const played = await p.page.locator(".wa-dialog[open] .wa-played-name").allTextContents();
+  check(played.length > 0 && played.every((n) => p.ownRevealed.has(n)) && [...p.ownRevealed].every((n) => played.includes(n)), `How to play ${label}: "Names you've played" lists exactly ${p.name}'s own revealed names (${played.join(", ")})`);
+  check(/Report it on GitHub/.test(d.text), `How to play ${label}: says how to report a picture`);
+  // The switch: off mutes this phone's sounds (the party's own setting), on again unmutes them.
+  const sw = p.page.locator(".wa-dialog[open] .wa-switch");
+  check((await sw.getAttribute("aria-checked")) === "true", `How to play ${label}: sound is on to begin with`);
+  await sw.click();
+  const off = await p.page.evaluate(() => JSON.parse(localStorage.getItem("party-kit:sound") ?? "{}").muted);
+  check((await p.page.locator(".wa-dialog[open] .wa-switch").getAttribute("aria-checked")) === "false" && off === true, `How to play ${label}: the switch turns sound and vibration off, kept as the party's own mute (${off})`);
+  await p.page.locator(".wa-dialog[open] .wa-switch").click();
+  check((await p.page.locator(".wa-dialog[open] .wa-switch").getAttribute("aria-checked")) === "true", `How to play ${label}: and on again`);
+  await p.page.keyboard.press("Escape");
+  await wait(200);
+  check((await dialogOf(p)) === null && (await p.page.locator(".wa-dialog *").count()) === 0, `How to play ${label}: Escape closes it, and nothing of it stays in the page`);
+}
+
+/** Http(s) requests a page made from `mark` on (an index into its list). */
+const fetchedSince = (p, mark) => p.requests.slice(mark).filter((u) => /^https?:/.test(u));
+
+/**
+ * The result card: painted on the phone, 1200x630; on Ann's phone (no share sheet for files) it
+ * is saved as a file, on Bo's handed to a stand-in share sheet. Nothing is uploaded.
+ */
+async function shareCard(a, b) {
+  await a.page.evaluate(() => Object.defineProperty(navigator, "share", { configurable: true, value: undefined }));
+  await b.page.evaluate(() => {
+    window.__shared = null;
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: (d) => Array.isArray(d?.files) && d.files.every((f) => f.type === "image/png") });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (d) => {
+        window.__shared = { title: d.title, text: d.text, files: d.files.map((f) => ({ name: f.name, type: f.type, size: f.size })) };
+      },
+    });
+  });
+  for (const p of [a, b]) {
+    const mark = p.requests.length;
+    await tap(p, "Share result");
+    await p.page.waitForFunction(() => document.querySelector(".wa-dialog[open] .wa-card-preview img")?.complete, null, { timeout: 15000 });
+    const size = await p.page.evaluate(() => {
+      const img = document.querySelector(".wa-dialog[open] .wa-card-preview img");
+      return { w: img.naturalWidth, h: img.naturalHeight, src: img.src.slice(0, 5), alt: img.alt };
+    });
+    check(size.w === 1200 && size.h === 630 && size.src === "blob:", `${p.name}'s result card is a 1200x630 picture made on the phone (${size.w}x${size.h}, ${size.src}, "${size.alt}")`);
+    const label = await p.page.locator(".wa-dialog[open] .wa-row .wa-btn").textContent();
+    if (p === a) {
+      check(label === "Save image", `${p.name}'s phone cannot share files, so it offers "Save image" ("${label}")`);
+      await still(p, "share-card-390x844", "The result card, made on Ann's phone; her browser cannot share files, so Save image.");
+      const [download] = await Promise.all([p.page.waitForEvent("download", { timeout: 10000 }), p.page.locator(".wa-dialog[open] .wa-row .wa-btn").click()]);
+      const file = `${out}/who-am-i-result.png`;
+      await download.saveAs(file);
+      const png = readFileSync(file);
+      check(download.suggestedFilename() === "who-am-i-result.png" && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630, `Save image downloads who-am-i-result.png, 1200x630 (${download.suggestedFilename()}, ${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`);
+    } else {
+      check(label === "Share", `${p.name}'s phone can share files, so it offers "Share" ("${label}")`);
+      await p.page.locator(".wa-dialog[open] .wa-row .wa-btn").click();
+      await p.page.waitForFunction(() => window.__shared !== null, null, { timeout: 5000 }).catch(() => {});
+      const shared = await p.page.evaluate(() => window.__shared);
+      check(shared?.files?.length === 1 && shared.files[0].type === "image/png" && shared.files[0].name === "who-am-i-result.png" && shared.files[0].size > 10_000 && !/https?:/.test(shared.text ?? ""), `Share hands the share sheet the card as a PNG file, with no link (${JSON.stringify(shared)})`);
+      await still(p, "share-card-shared-390x844", "Bo shared the card through the share sheet.");
+    }
+    const status = await p.page.locator(".wa-dialog[open] [role=status]").textContent();
+    check(/Saved|Shared/.test(status), `${p.name}'s card says what happened ("${status}")`);
+    check(fetchedSince(p, mark).length === 0, `nothing was fetched or uploaded for ${p.name}'s card (${fetchedSince(p, mark).join(", ")})`);
+    await p.page.keyboard.press("Escape");
+    await wait(200);
+  }
+}
+
+/** The cues each phone played: the moments of a match, as names. */
+const cuesOf = (p) => p.page.evaluate(() => window.__cues.map((c) => c.cue));
+
+/**
+ * The rematch vote: Bo taps Rematch, Ann sees it and accepts; the match is scored and both are at
+ * the Table; Ann picks Who Am I? and it begins at once with the same choices, the loser first and
+ * none of match 1's names. Then Ann ends it from the Table.
+ */
+async function rematch(a, b) {
+  const loser = a.view.rematch.first;
+  const before = new Set([...dealt.entries()].filter(([k]) => k.startsWith(`${matchNo}:`)).flatMap(([, r]) => Object.values(r)));
+  const options = { ...a.view.options };
+  await tap(b, "Rematch");
+  await a.page.waitForSelector(".wa-banner", { timeout: 10000 });
+  const banner = await a.page.locator(".wa-banner").textContent();
+  check(banner === `${b.name} wants a rematch.`, `${a.name} sees the vote: "${banner}"`);
+  const waiting = await b.page.locator(".wa-act .wa-btn.lg").textContent();
+  check(waiting === `Waiting for ${a.name}...` && (await b.page.locator(".wa-act .wa-btn.lg").isDisabled()), `${b.name} waits: "${waiting}"`);
+  await still(a, "rematch-asked-390x844", `${b.name} asked for a rematch: ${a.name} can accept it.`);
+  await still(b, "rematch-waiting-390x844", `${b.name} waits for ${a.name}.`);
+  await audit("a rematch asked");
+  await tap(a, "Accept rematch");
+  await Promise.all([a, b].map((x) => x.page.waitForSelector(".card:not([hidden]) .card-rows li", { timeout: 15000 })));
+  const title = await b.page.locator(".card-head h3").textContent();
+  check(/^Who Am I\?: (Ann|Bo) won$/.test(title), `the rematch vote ends the match, scored: "${title}"`);
+  await still(b, "back-at-table-390x844", "Both voted for a rematch: back at the Table with the card.");
+  await audit("back at the Table after match 1");
+  for (const x of [a, b]) await x.page.click(".card-done").catch(() => {});
+  // Ann picks it again: it begins at once.
+  await a.page.locator(".game button.game-row", { hasText: "Who Am I?" }).click();
+  matchNo += 1;
+  await allAt("playing", [a, b], 20000);
+  await wait(400);
+  check(a.view.round === 1 && JSON.stringify(a.view.options) === JSON.stringify(options), `the rematch begins at once with the same choices (${JSON.stringify(a.view.options)})`);
+  check(a.view.turn.seat === loser, `the loser guesses first (seat ${loser})`);
+  const now = Object.values(dealt.get(`${matchNo}:1`) ?? {});
+  check(now.length === 2 && now.every((n) => !before.has(n)), `the rematch deals none of the last match's names (${now.join(", ")})`);
+  const toast = await a.page.locator(".wa-toast").textContent();
+  check(/Rematch/.test(toast), `the page says it is a rematch ("${toast}")`);
+  await still(a, "rematch-begins-390x844", "The rematch begins at once: the same choices, new names, the loser guesses first.");
+  await audit("the rematch begins");
+  // Clear history, on Bo's phone: the first tap asks, the second forgets every name.
+  await b.page.locator(".wa-bar .wa-tools").click();
+  const clear = b.page.locator(".wa-dialog[open] .wa-btn", { hasText: /Clear history|Tap again/ });
+  await clear.click();
+  check((await clear.textContent()) === "Tap again to forget every name", "Clear history asks for a second tap");
+  await clear.click();
+  const left = await b.page.evaluate(() => JSON.parse(localStorage.getItem("who-am-i:history") ?? '{"rounds":[]}').rounds.length);
+  const empty = await b.page.locator(".wa-dialog[open] .wa-sheet-part .wa-note").first().textContent();
+  check(left === 0 && /None yet/.test(empty), `Clear history forgets every name on the phone (${left} left; "${empty}")`);
+  b.ownRevealed = new Set();
+  await b.page.keyboard.press("Escape");
+  await audit("Bo cleared his history");
+  // Ann ends it from the Table's bar: no points.
+  await a.page.locator(".stop").click();
+  await a.page.locator(".confirm button.button:not(.quiet)", { hasText: "End the game" }).click();
+  await Promise.all([a, b].map((x) => x.page.waitForSelector(".card:not([hidden]) .card-early, .card:not([hidden]) .card-rows", { timeout: 15000 })));
+  await audit("the rematch ended from the Table");
+  for (const x of [a, b]) await x.page.click(".card-done").catch(() => {});
+}
+
 // ================================================================== the run
 
 try {
@@ -699,14 +889,29 @@ try {
     check(inMatch()[0].view.reveal?.matchOver === true, "the match is decided at first to 3");
     await wait(600);
     check(await ann.page.locator(".stage-head .stop").isHidden(), "on the reveal that decided the match the Table's own End the game is hidden");
-    await still(ann, "final-390x844", "The match is decided: who won, both last names, the final scores, Back to the Table.");
-    await backToTable(ann);
-    const title = await bo.page.locator(".card-head h3").textContent();
-    check(/^Who Am I\?: (Ann|Bo) won$/.test(title), `back at the Table with the card: "${title}"`);
-    await still(bo, "back-at-table-390x844", "Back at the Table with the card.");
-    await audit("back at the Table after match 1");
-    await bo.page.click(".card-done").catch(() => {});
-    await ann.page.click(".card-done").catch(() => {});
+    await still(ann, "final-390x844", "The match is decided: who won, both last names, the final scores, Rematch, Change settings, Share result, Back to the Table.");
+    for (const [w, h] of [[320, 568], [375, 667], [844, 390]]) {
+      await ann.page.setViewportSize({ width: w, height: h });
+      await wait(350);
+      await fits(ann, `final, Ann at ${w}x${h}`, { screen: false });
+      await still(ann, `final-${w}x${h}`, `The decided match at ${w}x${h}.`);
+    }
+    await ann.page.setViewportSize({ width: 390, height: 844 });
+    // Every picture on the reveal has its own report link, to a new issue naming the card.
+    const reports = await ann.page.evaluate(() => [...document.querySelectorAll(".wa-rev")].map((c) => ({ pic: !!c.querySelector(".wa-pic img"), href: c.querySelector(".wa-report")?.href ?? null, name: c.querySelector(".wa-name")?.textContent })));
+    check(
+      reports.every((r) => (r.pic ? r.href?.startsWith("https://github.com/n8watkins/n8-games/issues/new?") && new URL(r.href).searchParams.get("title") === `Picture: ${r.name}` : r.href === null)),
+      `each picture on the reveal has a report link to a new n8-games issue titled with its name (${reports.map((r) => r.href ?? "none").join(" | ")})`,
+    );
+    // The cues: each phone heard its turns, questions and guesses for it, the right guesses, and how the match ended for it.
+    for (const p of [ann, bo]) {
+      const heard = await cuesOf(p);
+      const won = p.view.players.find((x) => x.seat === p.view.you.seat).score === Math.max(...p.view.players.map((x) => x.score));
+      check(heard.includes("attention") && heard.includes("success") && heard.at(-1) === (won ? "victory" : "defeat"), `${p.name}'s phone marked the match's moments (${heard.join(", ")})`);
+    }
+    await howToPlay(bo, "at the end of match 1");
+    await shareCard(ann, bo);
+    await rematch(ann, bo);
   }
 
   // ---------------------------------------------------------------- match 2: five rounds, watchers and the big screen
@@ -777,6 +982,14 @@ try {
     await sizes(ann, "final");
     await still(tv, "final-screen-1280x720", "The decided match on the big screen.");
     await audit("match 2 decided");
+    // Only the two players get Share result and the rematch; a watcher and the big screen do not, and stay quiet.
+    for (const p of [cy, di, tv]) {
+      const buttons = await p.page.locator(".wa button").allTextContents();
+      check(!buttons.some((t) => /Share result|Rematch|Change settings/.test(t)), `${p.name} at the end of match 2 has no Share result or Rematch (${buttons.join(", ") || "no buttons"})`);
+      check((await cuesOf(p)).length === 0, `${p.name}'s page played no cue`);
+    }
+    for (const p of [ann, bo]) check((await p.page.locator(".wa button", { hasText: "Share result" }).count()) === 1, `${p.name} has Share result at the end of match 2`);
+    await still(cy, "final-watcher-390x844", "The decided match on a watcher's phone: no Share result, no Rematch.");
     await backToTable(bo);
     await audit("back at the Table after match 2");
     for (const p of all()) await p.page.click(".card-done").catch(() => {});
@@ -1030,6 +1243,13 @@ try {
   check(pictureRequests.every((r) => r.referer === null), `no picture request carried a referrer${pictureRequests.some((r) => r.referer) ? `: ${pictureRequests.find((r) => r.referer).referer}` : ""}`);
   // (Matches 1 and 2 compare them; a run of other matches alone, such as --only=4, compares none.)
   if (only.has(1) || only.has(2)) check(compared.same >= 4, `a player's screen in the same role was compared across rounds with different own names (${compared.same} times)`);
+} catch (err) {
+  // A step that threw: what the pages said before it, and the problems so far, then the throw.
+  if (errors.length) console.log(`page errors:\n  ${errors.join("\n  ")}`);
+  if (problems.length) console.log(`problems so far:\n  ${problems.join("\n  ")}`);
+  for (const p of all()) await p.page.screenshot({ path: `${out}/failed-${p.name.toLowerCase()}.png` }).catch(() => {});
+  console.log(`each page as the step failed: ${out}/failed-*.png`);
+  throw err;
 } finally {
   await browser.close();
 }
