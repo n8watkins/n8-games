@@ -171,20 +171,27 @@ describe("the room's door", () => {
     expect(refused).toBeGreaterThan(100);
   });
 
-  it("never refuses a cork the stall would fire: honest pages, stalled links and corks out of order", () => {
-    // Whole rounds of one to three pages, each with its own clock offset and an uneven link that
-    // stalls for 2 to 8 s twice a round, some firing faster than they may and some corks arriving
-    // out of order (as from two connections). Every cork the door refuses as not cocked, a copy of
-    // the stall as it was, given the cork as the room would have queued it, refuses too. And a
-    // page that only ever fires cocked corks, in order, has every one of its round's corks counted.
-    // (Each room has two more seats whose players never fire, so the round runs to the bell: it
-    // ends early only when every stall is out of corks, and an honest page's last corks must not
-    // be refused for the round's end, only by the door.)
+  // Whole rounds of one to three pages, each with its own clock offset and an uneven link that
+  // stalls for 2 to 8 s twice a round, some firing faster than they may and some corks arriving
+  // out of order (as from two connections). Every cork the door refuses as not cocked, a copy of
+  // the stall as it was, given the cork as the room would have queued it, refuses too. And a
+  // page that only ever fires cocked corks, in order, has every one of its round's corks counted.
+  // (Each room has two more seats whose players never fire, so the round runs to the bell: it
+  // ends early only when every stall is out of corks, and an honest page's last corks must not
+  // be refused for the round's end, only by the door.)
+  // The rounds are played ten to a test, and a last test checks what they covered together: all
+  // 60 in one test took 0.6 s on an idle machine and up to 5.3 s at load 40, past vitest's 5 s
+  // for a test (docs/test-timing-audit.md, "npm test").
+  const ROUNDS = 60;
+  const BATCH = 10;
+  const tally = { rounds: 0, checked: 0, honestSeats: 0, honestCorks: 0, held: 0 };
+  const batches = Array.from({ length: ROUNDS / BATCH }, (_, k) => [k * BATCH + 1, (k + 1) * BATCH]);
+  it.each(batches)("never refuses a cork the stall would fire: honest pages, stalled links and corks out of order (rounds %i to %i)", (fromSeed, toSeed) => {
     let checked = 0;
     let honestSeats = 0;
     let honestCorks = 0;
     let held = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = fromSeed; seed <= toSeed; seed++) {
       const R = rng(seed);
       const n = 1 + Math.floor(R() * 3);
       const state = game.create({ seed, seats: humans(n + 2), now: 0, round: 1 });
@@ -260,13 +267,23 @@ describe("the room's door", () => {
         honestSeats += 1;
         honestCorks += sent;
       }
+      tally.rounds += 1;
     }
+    tally.checked += checked;
+    tally.honestSeats += honestSeats;
+    tally.honestCorks += honestCorks;
+    tally.held += held;
+  });
+
+  it("never refuses a cork the stall would fire: the rounds above covered refusals, honest pages and stalled links", () => {
+    // Only once every batch above has run whole (a filter that left one out fails here rather than pass on less).
+    expect(tally.rounds).toBe(ROUNDS);
     // (At 35 corks a round: 895 refusals checked, 56 honest pages, 484 of their corks held back.)
-    expect(checked).toBeGreaterThan(400);
-    expect(honestSeats).toBeGreaterThan(40);
-    expect(honestCorks).toBe(honestSeats * CORKS_PER_ROUND);
+    expect(tally.checked).toBeGreaterThan(400);
+    expect(tally.honestSeats).toBeGreaterThan(40);
+    expect(tally.honestCorks).toBe(tally.honestSeats * CORKS_PER_ROUND);
     // Honest corks held back by a stalled link, which came to the room in bursts.
-    expect(held).toBeGreaterThan(honestSeats * 4);
+    expect(tally.held).toBeGreaterThan(tally.honestSeats * 4);
   });
 
   it("refuses a stamp or an aim that is not a number, and relays the aim the stall fires", () => {
