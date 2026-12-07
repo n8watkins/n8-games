@@ -17,12 +17,12 @@ First decide where the game is played, because it decides which list it goes in.
 
 1. Make `games/<id>/`, with `<id>` in lower case with dashes.
 2. Add `games/<id>/package.json`: a private, `"type": "module"` package named `<id>`, with `exports` (`"."` is the module that exports `game` and `manifest`, plus `./package.json`), a `files` list, and the two scripts `"test": "cd ../.. && vitest run games/<id>"` and `"test:e2e": "cd ../.. && node games/<id>/test/<your e2e script>"`.
-   Its `devDependencies` hold `@n8games/lobby` as `file:../../lobby` and `n8-party-games` as `file:../..`, plus each tool it imports with the root's range (`site/test/packages.test.js` checks this).
+   Its `devDependencies` hold `@n8games/lobby` as `file:../../lobby` and `n8-games` as `file:../..`, plus each tool it imports with the root's range (`site/test/packages.test.js` checks this).
 3. The game is an npm workspace (`"workspaces": ["lobby", "games/*"]` in the root `package.json` already covers it).
    It has no `package-lock.json` and no `node_modules` of its own: there is one root lockfile and one root `node_modules`.
    Never run `vitest` or `npm install` from inside the game's folder.
 4. Add the game to the root `package.json`'s `devDependencies` as `"<id>": "file:games/<id>"`, then run `npm install` from the root so the lockfile and `node_modules/<id>` follow.
-5. Import the kit by name (`n8-party-games/kit/...`, `n8-party-games/table`), never by a `../` path into the hub.
+5. Import the kit by name (`n8-games/kit/...`, `n8-games/table`), never by a `../` path into the hub.
 
 ## 2. The manifest and `games.js`
 

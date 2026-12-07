@@ -5,7 +5,7 @@
 // Server only but for public/: the build copies only the files the manifest lists (the view, its
 // stylesheet, its door and fonts), and refuses anything else in this folder
 // (scripts/build-public.mjs, SERVER_ONLY), so the names and their hints (deck-data.js) stay here.
-import { tableGame } from "n8-party-games/table";
+import { tableGame } from "n8-games/table";
 import * as rules from "./rules.js";
 
 export const { TIMERS, DEFAULT_OPTIONS, CHOICES } = rules;

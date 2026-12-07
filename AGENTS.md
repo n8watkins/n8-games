@@ -1,4 +1,4 @@
-# Agent notes for n8-party-games
+# Agent notes for n8-games
 
 The party site and the room kit behind it, live at https://partygames.n8builds.dev on Cloudflare Workers.
 Read `README.md` for what is here and `DEPLOY.md` before any deploy or rollback.
@@ -124,7 +124,7 @@ The map of where to make each kind of change is the README's "Where things are",
 - `party-kit/`: the room kit (server core, client, tests, `GAME-CONTRACT.md`).
 - `lobby/`: the party room.
 - `games/`: every in-house game, one self-contained folder and npm workspace package each (`games/<id>`, with its own `package.json`, README and tests): Cork & Bell and Tin Derby (the Floor), Paper Masks and Who Am I? (the Table), Hot Potato (one passed-around device, no server; its hearing test in `games/hot-potato/lab/`).
-  A game reaches the hub only by package name, never by a `../` path: the kit by `n8-party-games/...` (the root `package.json`'s exports, the hub's public surface, which a unit test pins), and the party room and the in-house test helpers by `@n8games/lobby/...` (`lobby/package.json`, a private workspace that is never published).
+  A game reaches the hub only by package name, never by a `../` path: the kit by `n8-games/...` (the root `package.json`'s exports, the hub's public surface, which a unit test pins), and the party room and the in-house test helpers by `@n8games/lobby/...` (`lobby/package.json`, a private workspace that is never published).
   Each game declares what it imports in its own `package.json`, each tool with the root's range, so there is one root `node_modules` (`site/test/packages.test.js`); the served addresses (`/tin-derby/`, `/party/games/<id>.js`, `/one-device/hot-potato/`, `/lab/hot-potato/`) do not follow the folders and are pinned by `site/test/served-addresses.test.js`.
 - `games.js`: the hosted games, each a package in `games/` (a game from its own repository would be a dependency pinned in `package.json`; none is today).
   Cork & Bell's history from its old repository (n8watkins/cork-and-bell) came along with it: `git log games/cork-and-bell` shows the move's merge, and its second parent holds the older commits at the old repository's root paths.

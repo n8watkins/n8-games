@@ -173,7 +173,7 @@ describe("the games to play solo", () => {
       expect(
         g.links.filter(isSource).map((l) => l.href),
         g.id,
-      ).toEqual([`https://n8builds.dev/builds/n8games/${g.id}`, `https://github.com/n8watkins/n8-party-games/tree/main/games/${g.id}`]);
+      ).toEqual([`https://n8builds.dev/builds/n8games/${g.id}`, `https://github.com/n8watkins/n8-games/tree/main/games/${g.id}`]);
     }
   });
 });
@@ -364,14 +364,14 @@ describe("every way out of the front page", () => {
   it("says all of n8games is open source: first the whole, its one build page and its code, with its parts under it, then each game", () => {
     const open = part('<section class="open"');
     expect(open).toContain("All of n8games is open source");
-    const tree = "https://github.com/n8watkins/n8-party-games/tree/main/";
+    const tree = "https://github.com/n8watkins/n8-games/tree/main/";
     const [whole, games] = [...open.matchAll(/<div class="credit source-card"/g)].map((m) => part(m[0], "div", open.slice(m.index)));
     // The whole comes first: its name, How n8games is made and the repository, then its parts,
     // which that one build page covers, so each has only its code.
     expect(whole).toMatch(/<div class="source-top">\s*<h3>All of n8games<\/h3>/);
     expect(linksIn(whole).map((l) => [l.cls, l.href])).toEqual([
       ["how", "https://n8builds.dev/builds/n8games"],
-      ["gh", "https://github.com/n8watkins/n8-party-games"],
+      ["gh", "https://github.com/n8watkins/n8-games"],
       ...["lobby", "party", "party-kit", "site"].map((dir) => ["gh", tree + dir]),
     ]);
     expect(whole.indexOf("</h3>")).toBeLessThan(whole.indexOf('class="source-list source-parts"'));
@@ -388,7 +388,7 @@ describe("every way out of the front page", () => {
     const brand = linksIn(footer).find((l) => l.cls === "n8-brand");
     expect([brand.text, brand.href]).toEqual(["n8builds", "https://n8builds.dev"]);
     expect(footer).toContain('src="/art/n8builds-mark.webp"');
-    expect(linksIn(footer).map((l) => l.href)).toEqual(expect.arrayContaining(["https://n8builds.dev/builds/n8games", "https://portfolio.n8builds.dev/", "https://github.com/n8watkins/n8-party-games"]));
+    expect(linksIn(footer).map((l) => l.href)).toEqual(expect.arrayContaining(["https://n8builds.dev/builds/n8games", "https://portfolio.n8builds.dev/", "https://github.com/n8watkins/n8-games"]));
     expect(footer).toContain('id="releaseLine"');
     expect(footer).toMatch(/© \d{4} n8builds\.dev/);
   });

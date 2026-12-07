@@ -124,11 +124,11 @@ function buildFor(salt, { flat = false, carry = [] } = {}) {
 function configFor({ dir }, vars = {}) {
   const abs = (path) => resolve(ROOT, path);
   const config = {
-    name: "n8-party-games-release-test",
+    name: "n8-games-release-test",
     main: abs(local.main ?? "worker.js"),
     compatibility_date: local.compatibility_date,
     compatibility_flags: local.compatibility_flags,
-    alias: { ...Object.fromEntries(Object.entries(local.alias ?? {}).map(([k, v]) => [k, abs(v)])), "n8-party-games/release": join(dir, "release.js") },
+    alias: { ...Object.fromEntries(Object.entries(local.alias ?? {}).map(([k, v]) => [k, abs(v)])), "n8-games/release": join(dir, "release.js") },
     assets: { directory: join(dir, "public"), binding: local.assets.binding, run_worker_first: local.assets.run_worker_first },
     version_metadata: local.version_metadata,
     durable_objects: local.durable_objects,

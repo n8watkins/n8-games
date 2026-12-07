@@ -7,7 +7,7 @@ You ask yes/no questions (or listen to clues), guess who you are, and the other 
 This folder is the whole game, a package of the hub's (`games/*`, an npm workspace): the pure rules and the names, the tests, and the page in `public/` (see "At the Table: the page").
 Everything but `public/` is server only: the site's build copies only the files the manifest lists, and refuses anything else here (`scripts/build-public.mjs`, `SERVER_ONLY`).
 The page is served at `/party/games/who-am-i.js`, beside the Table's own pages.
-The game reaches the hub only through its package name (`n8-party-games`: an optional peer dependency, the copy the hosting site has, as Cork & Bell declares it, and a development dependency here): the Table's adapter and the draws (`n8-party-games/table`, `n8-party-games/table/draws`), and in the tests the party room and its test helpers (`@n8games/lobby/*`, `@n8games/lobby/testing/*`: `lobby/package.json`, a workspace that is never published).
+The game reaches the hub only through its package name (`n8-games`: an optional peer dependency, the copy the hosting site has, as Cork & Bell declares it, and a development dependency here): the Table's adapter and the draws (`n8-games/table`, `n8-games/table/draws`), and in the tests the party room and its test helpers (`@n8games/lobby/*`, `@n8games/lobby/testing/*`: `lobby/package.json`, a workspace that is never published).
 It is the live game at whoami.n8builds.dev (`n8watkins/who-am-i`, `src/worker/engine.ts` and `src/worker/content`) remade in the shape every Table game keeps (`party-kit/GAME-CONTRACT.md`, "Games at the Table"; Paper Masks set it).
 Where it departs from the live game, the departure is listed under "Differences from the live game".
 
@@ -16,16 +16,16 @@ Where it departs from the live game, the departure is listed under "Differences 
 | `rules.js` | `create`, `apply`, `view`, `nextDeadline`, `done`, `decided`, `result`, `standings`, `cleanOptions` |
 | `deck.js` | The names, the packs, and the live game's rules for dealing two of them (with one more, below) |
 | `deck-data.js` | The live game's 245 names with their hints and pictures. Generated: do not edit |
-| `n8-party-games/table/draws` | The kit's random draws for a match (`party-kit/src/table/draws.js`): SHA-256 of the secret and a count (shared with Paper Masks) |
+| `n8-games/table/draws` | The kit's random draws for a match (`party-kit/src/table/draws.js`): SHA-256 of the secret and a count (shared with Paper Masks) |
 | `tools/copy-deck.mjs` | Copies the names from a who-am-i checkout again: `node games/who-am-i/tools/copy-deck.mjs [checkout]` |
-| `index.js` | `game` (through the kit's Table adapter, `n8-party-games/table`) and `manifest`, listed in `games.js` (`TURN_GAMES`) |
+| `index.js` | `game` (through the kit's Table adapter, `n8-games/table`) and `manifest`, listed in `games.js` (`TURN_GAMES`) |
 | `public/` | The page at the Table: `who-am-i.js`, `who-am-i.css`, and `who-am-i/` with the door and the fonts |
 | `package.json` | The package, with the game's version: bump it in the pull request that changes the game (a feat a minor, a fix a patch; `DEPLOY.md`, "Releases") |
 | `test/` | Whole matches, timers and leaving, every refusal, secrecy properties, the names, and the game on the real party room |
 | `test/e2e-who-am-i.mjs` | Three whole matches in real browsers with every secret checked (`npm run test:who-am-i`, in the pre-deploy gate) |
 
 Everything is a pure function of plain JSON.
-There is no clock and no hidden randomness: the room passes `now`, and every draw comes from the match's secret (`state.secret`) at a position kept in the state (`state.draws`; `n8-party-games/table/draws`).
+There is no clock and no hidden randomness: the room passes `now`, and every draw comes from the match's secret (`state.secret`) at a position kept in the state (`state.draws`; `n8-games/table/draws`).
 It is on the Table's list (`games.js`, `TURN_GAMES`), in place of its "Coming soon" entry (`lobby/wall.js`, `TABLE_SOON`).
 It is a Table game only (the owner's decision of 2026-11-16: the Floor and the Table are separate; it is not on the Floor's wall).
 The front page lists it in the Table's panel, played by starting a party at the Table.

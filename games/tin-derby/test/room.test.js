@@ -4,7 +4,7 @@
 // house and back (room-drops.test.js), a phone that stalls (room-stalls.test.js), late and silent pages
 // (room-silent.test.js), what a phone shows and the end (room-end.test.js).
 import { describe, expect, it } from "vitest";
-import { RoomCore } from "n8-party-games/kit/core";
+import { RoomCore } from "n8-games/kit/core";
 import { game, manifest, testGame } from "../party.js";
 import { BTN, DT, rules } from "../shared/rules.js";
 import { makeReplica } from "../shared/replica.js";

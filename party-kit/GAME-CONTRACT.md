@@ -46,7 +46,7 @@ export const manifest = {
 
 ## Rules a game keeps
 
-- **Server code names no kit.** `game` and everything it imports is plain JavaScript with no import from the kit, so a site's bundle holds one copy of the kit: the site's own. A game's own `worker.js` imports the kit as `n8-party-games/kit`; the party site resolves that name to its local folder (the `alias` in `wrangler.jsonc` and `vitest.config.js`).
+- **Server code names no kit.** `game` and everything it imports is plain JavaScript with no import from the kit, so a site's bundle holds one copy of the kit: the site's own. A game's own `worker.js` imports the kit as `n8-games/kit`; the party site resolves that name to its local folder (the `alias` in `wrangler.jsonc` and `vitest.config.js`).
 - **Browser code takes the kit by site path.** The kit's browser files are served at `/party-kit/client/` on every site: `import { PartyClient } from "/party-kit/client/party-client.js"`, `<link rel="stylesheet" href="/party-kit/client/lobby.css">`. The game never bundles or copies them into its own folder.
 - **The game's own files stay under its path.** Pages and scripts refer to each other with relative addresses, and to the API as `/api/party/...`.
 - **A script names a file beside itself, from the module.** `new URL("./baked/set.glb", import.meta.url)`, never an address read from the page (`"game/baked/set.glb"`) and never a site path (`"/my-game/baked/set.glb"`).
@@ -54,7 +54,7 @@ export const manifest = {
   An address built from the module lands in that folder, and its media is sent on to a copy shared by every release; an address read from the page lands where no file is.
   A page's own tags (`script`, `link`, `img`), a stylesheet's `url()` and imports by site path are rewritten by the site's build, so those may stay as they are.
   A game that still names media from the page is kept working by a line in the party site's `STABLE_MEDIA` (`scripts/build-public.mjs`), at the cost of one request for each such file on every load.
-- **Everything served is listed.** The site's build copies `manifest.public` and the kit's client and nothing else (`buildPublic` in `n8-party-games/kit/build`).
+- **Everything served is listed.** The site's build copies `manifest.public` and the kit's client and nothing else (`buildPublic` in `n8-games/kit/build`).
 - **The package has no `prepare` script** and its `files` list holds what a host needs: `party.js`, the public files, and the tools a host may run.
 - **Secrets stay in the views.** A game that hides something from some seats does it in `snapshot(state, now, viewer)` and with `only` on its events (the kit's README, "Per-seat views"); anything else it hands the room (`result`, `standings`) goes to everyone. An unknown viewer is treated as a screen. The room never sends its seed, and a game with secrets does not draw them from its round seed.
 
@@ -62,7 +62,7 @@ export const manifest = {
 
 ```js
 // worker.js of a site (the party site, or a game's own)
-import { createPartyRoom, PinDirectory, RateLimiter, RoomBudget, handlePartyApi } from "n8-party-games/kit";
+import { createPartyRoom, PinDirectory, RateLimiter, RoomBudget, handlePartyApi } from "n8-games/kit";
 import { game, manifest } from "cork-and-bell";   // a game's own site: "./party.js"
 
 export const PartyRoom = createPartyRoom(game);
@@ -423,7 +423,7 @@ A Table game keeps the same contract as any turn-based game ("Turn-based games",
   The room sends its own moves as `SYSTEM`, and `apply` must refuse them from a player (`not_system`):
   `{ t: "tick" }` at `nextDeadline` (a Durable Object alarm: nothing ticks in memory, and the room sleeps between moves), `{ t: "join", seat }` when someone in the party who is not in the match is here (a late joiner; the game makes them a watcher, or refuses, and then they wait at the Table), `{ t: "leave", seat }` when a seat is gone for good (it left the party, or its phone was gone past the grace; the game goes on without it, or ends by itself), and `{ t: "host", seat }` when the host's controls pass to another player.
   `create` gets `seed`, a fresh seed per match from the platform's secure source; the room's own seed, which pages may learn, is never used.
-  The kit's Table adapter, `n8-party-games/table` (`party-kit/src/table/table-game.js`, `tableGame(rules)`), turns the module into the kit's turn-based `game`: the room's `join`, `leave` and `host` hooks (`lobby/server/lobby-core.js`, `turnUpkeep`) are those three moves, and a refusal is the answer to the input.
+  The kit's Table adapter, `n8-games/table` (`party-kit/src/table/table-game.js`, `tableGame(rules)`), turns the module into the kit's turn-based `game`: the room's `join`, `leave` and `host` hooks (`lobby/server/lobby-core.js`, `turnUpkeep`) are those three moves, and a refusal is the answer to the input.
   A seat taken in by `join` is the game's from then on (it may send moves, and gets `view` for its seat); a seat gone by `leave` is kept out of the party until the match ends, so nobody new sits in it.
   Rules may also export `needs(state, seat)` (the adapter passes it on as `game.needs`, "One clock for a missing seat"): Who Am I? does, for the guesser whose turn it is and, in trade turns, for the other player while a typed question waits on them, so a player who hides their page then forfeits at the grace (two minutes at the Table), and everyone sees the time left on the stage; the page keeps the screen awake meanwhile ("A screen kept awake").
   Paper Masks and Count to ten do not: a hidden page there costs nothing.
@@ -432,7 +432,7 @@ A Table game keeps the same contract as any turn-based game ("Turn-based games",
   A game from a package of another repository goes in `TURN_GAMES` the same way.
   A game may also live in `party/games/<id>/` with no package, its view in `party/public/games/` (one of the party's pages) and `public: []`, so the build looks up no package for it: Count to ten has that shape, and is added by `lobby/wall.js` only where `PARTY_TEST_GAMES` is on.
   Nothing in `party/games`, `lobby/server`, `worker.js` or `games.js`, and nothing in a Table game's package but the public files its manifest lists, can reach the site: `scripts/build-public.mjs` refuses to copy them (`SERVER_ONLY`), and `lobby/test/public-files.test.js` fails if a served file imports them, so server-only data such as Paper Masks' `questions.js` stays on the server.
-  The rules take the adapter and the match's draws from the kit by name (`n8-party-games/table`, `n8-party-games/table/draws`), never by a path into the hub.
+  The rules take the adapter and the match's draws from the kit by name (`n8-games/table`, `n8-games/table/draws`), never by a path into the hub.
 - **What it is to the wall.** The game must be turn-based (`tickHz: 0`) and must not have `settings` yet: the Table has no settings step, so a rules module's `options` are its defaults (and `host`).
   The manifest adds `table: { view }`, the module under `manifest.path` whose `mount` shows the game at the Table ("In the browser"), and may add `pitch` (one line about the game) and `art` (the address of its door picture).
   `buildTurnWall` in `lobby/wall.js` refuses a game that breaks any of this when the Worker loads, not when a party picks it.

@@ -54,7 +54,7 @@ Everything else is already in the repository.
 
 ## Releases
 
-Every build writes a release record (`scripts/release.mjs`): `dist/release.js`, which the Worker imports as `n8-party-games/release` (an alias in `wrangler.jsonc`), the same at `/release.js` for anyone who looks, and, cut down to its id and the site's version, `release.js` in the release's own folder (`/r/<id>/release.js`), which the pages import, so a page and the room agree on what a release is.
+Every build writes a release record (`scripts/release.mjs`): `dist/release.js`, which the Worker imports as `n8-games/release` (an alias in `wrangler.jsonc`), the same at `/release.js` for anyone who looks, and, cut down to its id and the site's version, `release.js` in the release's own folder (`/r/<id>/release.js`), which the pages import, so a page and the room agree on what a release is.
 
 - `id` is a 12-digit hash of every file of the built site as it is served (the `_headers` file with the CSP and the cache rules, and the `_redirects` file, included) and of the site's version, so rebuilding the same code keeps it and any change a browser could see makes a new one.
   A version bump alone is therefore a new release too: the pages show the version.

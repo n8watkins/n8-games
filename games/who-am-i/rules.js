@@ -8,7 +8,7 @@
 // Everything here is a pure function of plain JSON: no clock, no platform APIs, no hidden
 // randomness. Every draw (the names, who starts) comes from the match's secret (`state.secret`,
 // at least 128 bits the Table's adapter takes from the platform's secure source) through
-// the kit's draws (n8-party-games/table/draws), at a position kept in the state (`state.draws`). The room's `seed` is not used: a page
+// the kit's draws (n8-games/table/draws), at a position kept in the state (`state.draws`). The room's `seed` is not used: a page
 // may learn it. The state is server only: a page gets `view(state, seat)` and nothing else.
 //
 //   create(seats, options, seed, now, { secret })  -> state | refusal
@@ -24,7 +24,7 @@
 // table is idle, when a guesser may confirm their own guess, and whether a leave can be a forfeit.
 
 import { DIFFICULTIES, PACK_IDS, PACKS, drawPair, getIdentity, publicIdentity } from "./deck.js";
-import { drawsFor, freshSecret, isSecret } from "n8-party-games/table/draws";
+import { drawsFor, freshSecret, isSecret } from "n8-games/table/draws";
 
 const draw = drawsFor("who-am-i");
 

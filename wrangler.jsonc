@@ -11,11 +11,11 @@
   "routes": [{ "pattern": "partygames.n8builds.dev", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
-  // A game's server code may name the kit as a package ("n8-party-games/kit"). Here the kit is
+  // A game's server code may name the kit as a package ("n8-games/kit"). Here the kit is
   // this repository's own folder, so the name resolves to it and the bundle holds one copy.
   // The release record (scripts/release.mjs) is written by the build to dist/release.js, beside
   // the public folder's copy the pages import, so the Worker and the pages hold the same record.
-  "alias": { "n8-party-games/kit": "./party-kit/src/worker/index.js", "n8-party-games/release": "./dist/release.js" },
+  "alias": { "n8-games/kit": "./party-kit/src/worker/index.js", "n8-games/release": "./dist/release.js" },
   "compatibility_date": "2026-10-01",
   // Only dist/public is served, and it is rebuilt from an allowlist (scripts/build-public.mjs)
   // before every `wrangler dev` and `wrangler deploy`, and on changes while `wrangler dev` runs.

@@ -8,7 +8,7 @@
 // so the simulation uses these, built from the exact operations only: the same inputs give the same
 // bits in the room, in Node, in Chrome, in Firefox and in Safari.
 //
-// Copied from n8-party-games floor/games/tin-derby/shared/dmath.js (sin and cos only). The polynomials
+// Copied from n8-games floor/games/tin-derby/shared/dmath.js (sin and cos only). The polynomials
 // are the classic fdlibm ones; they agree with Math.sin and Math.cos to about 1e-15 (test/dmath.test.js).
 
 const TWO_OVER_PI = 0.6366197723675814;

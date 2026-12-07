@@ -6,7 +6,7 @@
 // Server only but for public/: the build copies only the files the manifest lists (the view, its
 // stylesheet, its pictures and fonts), and refuses anything else in this folder
 // (scripts/build-public.mjs, SERVER_ONLY), so the deck and its ghost answers (questions.js) stay here.
-import { tableGame } from "n8-party-games/table";
+import { tableGame } from "n8-games/table";
 import * as rules from "./at-table.js";
 
 export const game = tableGame(rules);

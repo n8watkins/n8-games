@@ -227,7 +227,7 @@ for (const { from } of entries) {
 
 /** Every site path that is served: the kit's browser files, the site's pages, each game's public files and the release record. */
 export const SERVED = [...entries.map((entry) => entry.to), RELEASE_FILE];
-/** Where the Worker's copy of the release record is written (wrangler.jsonc's alias "n8-party-games/release" names it). */
+/** Where the Worker's copy of the release record is written (wrangler.jsonc's alias "n8-games/release" names it). */
 export const WORKER_RELEASE = join(ROOT, "dist", RELEASE_FILE);
 /** Where each served path is copied from. */
 export const SOURCES = entries.map((entry) => entry.from);

@@ -33,18 +33,18 @@ The kit is not its own repository.
 A game in its own repository takes it from this one as a development dependency, pinned to a tag:
 
 ```json
-"devDependencies": { "n8-party-games": "github:n8watkins/n8-party-games#v0.1.0" }
+"devDependencies": { "n8-games": "github:n8watkins/n8-games#v0.1.0" }
 ```
 
 Only the kit is installed that way (the `files` list in this repository's `package.json`): the worker code, the browser files, the build helper and the end-to-end checks.
 
 | Import | What it is |
 | --- | --- |
-| `n8-party-games/kit` | The Worker side: `createPartyRoom`, `PinDirectory`, `RateLimiter`, `RoomBudget`, `handlePartyApi`. |
-| `n8-party-games/kit/core`, `/kit/rng`, `/kit/http` | The room as plain logic, the seeded generator, and the HTTP helpers (no Workers runtime needed, so tests can use them). |
-| `n8-party-games/kit/build` | `buildPublic` and `kitClientEntry`: builds a site's public folder from an allowlist. Its `botCheck` option lists the site paths whose pages may load Turnstile (every page by default; `"room-making"` finds the pages that load the kit's bot check in what was built, as the party site does). |
-| `n8-party-games/kit/build/folders` | `foldTree`, `writePlan`, `carriedFrom` and `withCarried`: lays a built public folder out in release folders, so that a returning browser asks for almost nothing (the file's header says how, and what a page script must keep to). `headersFile` in `/kit/build` takes the cache rules (`immutable`, `mirrors`), and `assetOr404` in `/kit/http` keeps a missing file from being kept. The party site's `scripts/build-public.mjs` shows the whole of it, with the release id and the releases a deploy carries. |
-| `n8-party-games/kit/client/*` | The browser files. A site serves them at `/party-kit/client/`; a game imports them by that site path. |
+| `n8-games/kit` | The Worker side: `createPartyRoom`, `PinDirectory`, `RateLimiter`, `RoomBudget`, `handlePartyApi`. |
+| `n8-games/kit/core`, `/kit/rng`, `/kit/http` | The room as plain logic, the seeded generator, and the HTTP helpers (no Workers runtime needed, so tests can use them). |
+| `n8-games/kit/build` | `buildPublic` and `kitClientEntry`: builds a site's public folder from an allowlist. Its `botCheck` option lists the site paths whose pages may load Turnstile (every page by default; `"room-making"` finds the pages that load the kit's bot check in what was built, as the party site does). |
+| `n8-games/kit/build/folders` | `foldTree`, `writePlan`, `carriedFrom` and `withCarried`: lays a built public folder out in release folders, so that a returning browser asks for almost nothing (the file's header says how, and what a page script must keep to). `headersFile` in `/kit/build` takes the cache rules (`immutable`, `mirrors`), and `assetOr404` in `/kit/http` keeps a missing file from being kept. The party site's `scripts/build-public.mjs` shows the whole of it, with the release id and the releases a deploy carries. |
+| `n8-games/kit/client/*` | The browser files. A site serves them at `/party-kit/client/`; a game imports them by that site path. |
 
 What a game must export so the party site can host it is in [GAME-CONTRACT.md](GAME-CONTRACT.md).
 
@@ -266,7 +266,7 @@ A game that wants its clients to have a seed puts one in its own snapshot, as Co
 `game.privateSeed` is therefore not needed: the kit keeps every room's seed private.
 
 A game that ignores `viewer` and puts no `only` on its events gets the same frames on every socket as before this existed.
-The helpers are plain logic in `src/core/views.js`, also exported from `n8-party-games/kit/core` (`viewerFor`, `viewerKey`, `eventsFor`, `fanOut`), so another kind of room can shape its messages the same way.
+The helpers are plain logic in `src/core/views.js`, also exported from `n8-games/kit/core` (`viewerFor`, `viewerKey`, `eventsFor`, `fanOut`), so another kind of room can shape its messages the same way.
 
 ### Turn-based games
 

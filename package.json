@@ -1,5 +1,5 @@
 {
-  "name": "n8-party-games",
+  "name": "n8-games",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/n8watkins/n8-party-games.git"
+    "url": "git+https://github.com/n8watkins/n8-games.git"
   },
   "exports": {
     "./kit": "./party-kit/src/worker/index.js",

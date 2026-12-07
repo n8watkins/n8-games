@@ -39,13 +39,13 @@ export default defineConfig({
   // The kit by its package name is this repository's own folder (the same alias as wrangler.jsonc).
   resolve: {
     alias: [
-      { find: /^n8-party-games\/kit$/, replacement: kit("src/worker/index.js") },
-      { find: /^n8-party-games\/kit\/core$/, replacement: kit("src/core/room-core.js") },
-      { find: /^n8-party-games\/kit\/rng$/, replacement: kit("src/core/rng.js") },
-      { find: /^n8-party-games\/kit\/http$/, replacement: kit("src/worker/http.js") },
-      { find: /^n8-party-games\/kit\/build$/, replacement: kit("build/public.mjs") },
+      { find: /^n8-games\/kit$/, replacement: kit("src/worker/index.js") },
+      { find: /^n8-games\/kit\/core$/, replacement: kit("src/core/room-core.js") },
+      { find: /^n8-games\/kit\/rng$/, replacement: kit("src/core/rng.js") },
+      { find: /^n8-games\/kit\/http$/, replacement: kit("src/worker/http.js") },
+      { find: /^n8-games\/kit\/build$/, replacement: kit("build/public.mjs") },
       // The Worker's release record is written by a build (wrangler.jsonc's alias); the tests use a fixed stand-in.
-      { find: /^n8-party-games\/release$/, replacement: here("./scripts/release-stub.js") },
+      { find: /^n8-games\/release$/, replacement: here("./scripts/release-stub.js") },
       // The pages' copy at its site path (site/release-line.js imports it): the same stand-in.
       { find: /^\/release\.js$/, replacement: here("./scripts/release-stub.js") },
       // The room's shared rules by their site path, as a site page imports them (site/start/plan.js).
