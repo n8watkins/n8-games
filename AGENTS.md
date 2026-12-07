@@ -48,7 +48,7 @@ The global rules file (branches, pull requests, no merging without the owner's w
 - Some browsers stay on software even with `TEST_GPU=1`: the still tools (`shoot*.mjs`, `weigh-baked.mjs`), whose pictures are for a person or compared with earlier ones; the browsers that stand for a device without hardware 3D (`e2e-feel`, `e2e-emotes`, the plain browser in `e2e-leave-rooms`), since a card gets the 3D look instead of the flat one; and `party-kit/test/e2e-turnstile.mjs`, which ships to game repos.
   GPU pixels differ from software ones and can change with a driver update, so any stored-image comparison must run on software.
 - `npm run gate` runs the full gate on any tree: the unit tests, then every end-to-end step in `STEPS` in `.github/scripts/predeploy-steps.mjs`, each against a local Worker.
-  That list is the one place that says what the gate runs (16 steps on 2026-11-30); read it rather than a copy here.
+  That list is the one place that says what the gate runs (18 steps); read it rather than a copy here.
   The GitHub workflow `predeploy-gate` is not this gate as run here: it runs the same script one step after another in software, which no longer fits in its time limit (it last ran on 2026-11-25).
 - One gate runs at a time on this machine: a second one waits for the first and says so (a flock on `$TMPDIR/n8-party-games-predeploy.lock`), so two gates never pick the same port.
 - On this PC the fastest safe way is `TEST_GPU=1 npm run gate` (or `TEST_GPU=1 npm run deploy`): the unit tests run first, then the steps run side by side, each against a local Worker of its own with empty storage.

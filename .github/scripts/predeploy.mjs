@@ -15,8 +15,7 @@
 //
 // Needs `npm ci` first, and Playwright's Chromium for the browser steps
 // (`npx playwright install chromium`). The Windows-Chrome playtest (`npm run playtest:battle`)
-// and the production-settings check in DEPLOY.md stay manual: they need the owner's PC and a
-// second server.
+// stays manual: it needs the owner's PC.
 //
 // Two ways to run the end-to-end steps:
 //

@@ -9,13 +9,18 @@ const ROOT = resolve(import.meta.dirname, "..", "..");
 const scripts = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).scripts;
 
 describe("the pre-deploy gate's steps", () => {
-  it("include the room, the party room, Cork & Bell, Hot Potato, the Table's suites, Paper Masks, the front page's, Tin Derby's, the robot's and slime's moves, the characters' counters, Who Am I?'s, Cork & Bell's switches and a new build's", () => {
-    expect(STEPS.map(([, script]) => script)).toEqual(["test:counters", "test:moves", "test:release", "test:who-am-i", "test:paper-masks", "test:cork", "test:hot-potato", "test:home", "test:tin-derby", "test:lobby", "test:hearing", "test:two-rooms", "test:cork:switches", "test:table", "test:mode", "test:room"]);
+  it("include the room, the party room, Cork & Bell, Hot Potato, the Table's suites, Paper Masks, the front page's, Tin Derby's, the robot's and slime's moves, the characters' counters, Who Am I?'s, Cork & Bell's switches, a new build's, the room's feel and the production settings", () => {
+    expect(STEPS.map(([, script]) => script)).toEqual(["test:counters", "test:moves", "test:release", "test:who-am-i", "test:paper-masks", "test:cork", "test:hot-potato", "test:home", "test:tin-derby", "test:lobby", "test:hearing", "test:two-rooms", "test:cork:switches", "test:table", "test:mode", "test:room", "test:feel", "test:production"]);
   });
 
-  it("run Cork & Bell's test switches against a Worker of their own with the production settings, and every other step on the local ones", () => {
+  it("run Cork & Bell's test switches and the production check against Workers of their own with the production settings, and every other step on the local ones", () => {
     const own = STEPS.filter(([, , options]) => options?.env !== undefined).map(([, script, { env }]) => [script, env]);
-    expect(own).toEqual([["test:cork:switches", ""]]);
+    expect(own).toEqual([["test:cork:switches", ""], ["test:production", ""]]);
+  });
+
+  it("give the production check its Worker the way the gate gives every step one: --base=<url>", () => {
+    const source = readFileSync(resolve(ROOT, "party-kit/test/e2e-production.mjs"), "utf8");
+    expect(source).toContain('startsWith("--base=")');
   });
 
   it("let only test:release run a Worker of its own, which it restarts for each deploy, on a port the gate gives it", () => {
@@ -41,7 +46,7 @@ describe("the pre-deploy gate's steps", () => {
   it("each get a port of their own side by side, with test:cork alone on its server", () => {
     const ports = STEPS.map((_, i) => stepPort(8853, i));
     expect(new Set(ports).size).toBe(STEPS.length);
-    expect(ports).toEqual([8853, 8855, 8856, 8857, 8858, 8859, 8860, 8861, 8862, 8863, 8864, 8865, 8866, 8867, 8868, 8869]);
+    expect(ports).toEqual([8853, 8855, 8856, 8857, 8858, 8859, 8860, 8861, 8862, 8863, 8864, 8865, 8866, 8867, 8868, 8869, 8870, 8871]);
   });
 });
 

@@ -90,11 +90,11 @@ try {
     ["sideways phone", PHONE],
   ]) {
     // The front page (site/, its own suite is site/test/e2e-home.mjs): joining with a code comes
-    // first, above the Floor and the Table; Start on the Floor leads to the way in below.
+    // first, above the games; Start a party leads to the way in below.
     const front = await open("front", ...device);
     await front.goto(base + "/");
     await front.waitForSelector("body[data-ready]");
-    const [join, firstPlace] = [await top(front, "#joinCode"), await top(front, ".place")];
+    const [join, firstPlace] = [await top(front, "#joinCode"), await top(front, ".game")];
     check(join !== null && firstPlace !== null && join < firstPlace, `${label}, front page: joining with a code comes first, above the games`);
     await shot(front, label === "upright phone" ? "f01-upright-front-page" : "f02-sideways-front-page");
     await front.context().close();
@@ -102,7 +102,7 @@ try {
   const wideFront = await open("front", { width: 1280, height: 800 });
   await wideFront.goto(base + "/");
   await wideFront.waitForSelector("body[data-ready]");
-  check((await wideFront.locator(".place").count()) === 2 && (await wideFront.locator("#joinCode").isVisible()), "a wide screen's front page shows the Floor, the Table and the way to join");
+  check((await wideFront.locator(".game").count()) > 0 && (await wideFront.locator("#start").isVisible()) && (await wideFront.locator("#joinCode").isVisible()), "a wide screen's front page shows the way to join, the way to start a party and the games");
   await shot(wideFront, "f03-wide-front-page");
   await wideFront.context().close();
   {
@@ -475,8 +475,6 @@ try {
   const [vic, ada, bea] = gang.map(connect);
   await Promise.all([vic, ada, bea].map((c) => c.opened));
   await vic.wait((m) => m.room?.members.filter((x) => x?.connected).length === 3, 8000, 0);
-  vic.goto(960);
-  await sleep(200);
   /** Stands an attacker a little way off the victim, facing her, and says so only when she has moved. */
   const close = (c, side) => {
     const want = Math.min(ROOM.maxX, Math.max(ROOM.minX, vic.x + side * 110));
@@ -484,6 +482,24 @@ try {
     c.goto(want);
     face(c, vic.x >= want ? 1 : -1);
   };
+  // The pieces start from where the room spawned them, and a walk worked out from a guess at where
+  // they stand can be refused or land beside the wrong player: so set them out first, waiting for
+  // the room's word that each stands where it was sent, and only then start the spam. (Without
+  // this, one run in a dozen had the first bump land on Bea instead of Vic and no knock on Vic.)
+  const gangCode = gang[0].code;
+  const placedBy = async (spots, what) => {
+    let at = (await debug(gangCode)).room.view.members;
+    for (const [c] of spots) [c.x, c.rev] = [Math.round(at[c.seat].x), at[c.seat].rev];
+    for (const [c, x] of spots) c.goto(x);
+    for (let i = 0; i < 40; i++) {
+      at = (await debug(gangCode)).room.view.members;
+      if (spots.every(([c, x]) => Math.abs(at[c.seat].x - x) <= 8 && !(at[c.seat].down > 0))) return true;
+      await sleep(100);
+    }
+    console.log(`  (${what}: not all placed: ${spots.map(([c, x]) => `${c.seat} at ${Math.round(at[c.seat].x)}${at[c.seat].down > 0 ? " down" : ""}, asked ${x}`).join("; ")})`);
+    return false;
+  };
+  await placedBy([[vic, 960], [ada, 850], [bea, 1070]], "spam start");
   const spamFor = 9000;
   const from = Date.now();
   const sinceSpam = vic.seen.length;
@@ -510,19 +526,6 @@ try {
   // that without a word, so a client can be wrong about where it stands; a move worked out from
   // there is refused, and Bea, left in Vic's way, was once knocked over with her and was then out of
   // reach of everything after.
-  const gangCode = gang[0].code;
-  const placedBy = async (spots, what) => {
-    let at = (await debug(gangCode)).room.view.members;
-    for (const [c] of spots) [c.x, c.rev] = [Math.round(at[c.seat].x), at[c.seat].rev];
-    for (const [c, x] of spots) c.goto(x);
-    for (let i = 0; i < 40; i++) {
-      at = (await debug(gangCode)).room.view.members;
-      if (spots.every(([c, x]) => Math.abs(at[c.seat].x - x) <= 8 && !(at[c.seat].down > 0))) return true;
-      await sleep(100);
-    }
-    console.log(`  (${what}: not all placed: ${spots.map(([c, x]) => `${c.seat} at ${Math.round(at[c.seat].x)}${at[c.seat].down > 0 ? " down" : ""}, asked ${x}`).join("; ")})`);
-    return false;
-  };
   await sleep(BUMP_COOLDOWN_MS + 200);
   await placedBy([[vic, 700], [ada, 590], [bea, 1500]], "set out");
   face(ada, 1);
