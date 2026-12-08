@@ -24,7 +24,7 @@ import { modelOf } from "./characters.js";
 import { RIG_UNIT } from "./emote-arms.js";
 import { Life } from "./life.js";
 import { Hooks3D } from "./moves3d.js";
-import { dropStilts, facingOf, heardCannon, heardCharge, heardChargedKick, heardCut, heardEmpty, heardKickCounters, heardTouch, heardHook, heardShove, heardSlime, heardStilts, heardVerdict, hookNow, hookStop, netOf, refusedOwn, resumeMoves, startCharge, startGoo, startHook, startRelease, startStilts } from "../move-state.js";
+import { dropStilts, easeToward, facingOf, heardCannon, heardCharge, heardChargedKick, heardCut, heardEmpty, heardKickCounters, heardTouch, heardHook, heardShove, heardSlime, heardStilts, heardVerdict, hookNow, hookStop, netOf, refusedOwn, resumeMoves, startCharge, startGoo, startHook, startRelease, startStilts } from "../move-state.js";
 import { ART_IMAGES, boxArt, boxSide, canvasOf } from "./paint.js";
 import { PAWN_HEIGHT, resumeKnock, startAttack, startFright, startKnock } from "./pieces.js";
 import { SKINS, liveSkin } from "./skins.js";
@@ -33,8 +33,6 @@ import * as THREE from "./three.js";
 import { Words } from "./words.js";
 import { REACH } from "../reach.js";
 
-/** How quickly another player's piece closes on where it should be (per second). The flat drawing's number. */
-const EASE = 14;
 /** How bright a lamp burns for 0, 1, 2, 3 and 4 players standing under it. */
 const LEVELS = [0.16, 0.6, 1.2, 1.4, 1.55];
 /** Painted walls and floors: pixels per metre. */
@@ -1190,8 +1188,7 @@ export class Room3D {
       } else {
         // At its character's own speed, a floaty one easing as the room has it (shared/world.js).
         const target = posAt(p.net, now, p.kind.id);
-        p.rx += (target - p.rx) * (1 - Math.exp(-dt * EASE));
-        if (Math.abs(target - p.rx) < 0.3) p.rx = target;
+        easeToward(p, target, now);
         walking = (p.net.d !== 0 && target > ROOM.minX && target < ROOM.maxX) || Math.abs(target - p.rx) > 6;
       }
       // A faded ghost (shared/ghost.js): its own player sees it more clearly than everyone else does.

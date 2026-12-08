@@ -58,6 +58,24 @@ export function landing(rec, state) {
 /** A piece's place as the room last said it, for posAt (shared/world.js): at `x` now, walking `d`, and for a floaty one still easing, going at `v`. */
 export const netOf = (x, d, now, v) => (v === undefined || v === null ? { x, d, t: now } : { x, d, t: now, v, vt: now });
 
+/** How quickly another player's piece closes on where it should be (per second). */
+export const EASE = 14;
+
+/**
+ * Another player's piece, a frame later, either look: its drawn place (`p.rx`) closes on `target`,
+ * where it should be at `now`, by the time really gone since its last frame. Not by the page's
+ * frame step, which is capped at 0.1 s: on a page drawing fewer than ten frames a second that
+ * closed only three quarters of the gap a frame, so a walking piece trailed a third of a frame
+ * behind (160 ms of walk at two frames a second), and was drawn too fast or too slow whenever the
+ * page's pace changed. A clock that steps back closes nothing.
+ */
+export function easeToward(p, target, now) {
+  const dt = Math.max(0, now - (p.easedAt ?? now)) / 1000;
+  p.easedAt = now;
+  p.rx += (target - p.rx) * (1 - Math.exp(-dt * EASE));
+  if (Math.abs(target - p.rx) < 0.3) p.rx = target;
+}
+
 /** How a piece's kick has it now, either look (shared/bump.js: attackPose, chargePose), or null; the record goes once it is over. */
 export function attackDrawn(p, now, calm) {
   const a = p.attack;

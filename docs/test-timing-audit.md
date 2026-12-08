@@ -308,6 +308,15 @@ The failure in the pre-deploy gate at load near 33 was not kept, so it was looke
 No line of the speeds section failed in any of 19 whole runs (18 in both looks and one in 3D alone, 37 parties) at load 5 to 56: "draws each walking at its own speed", "the ghost floats on", "the pawn stops where it is" and "draws the ghost come to rest" all passed.
 Nothing was changed there blind.
 
+Found on 2026-12-08, from a failure on GitHub's runners (run 48151989398, the 3D look drawn in software): "the screen draws each walking at its own speed (pawn 568 of 473, slime 413 of 344, ghost 491 of 409)", all three 20% fast alike, their shares of each other right.
+The cause was in the page, not the test.
+Another player's piece closes on where it should be by `1 - exp(-dt * 14)` a frame, and `dt` is the page's frame step, capped at 0.1 s (`main.js`).
+On a page drawing fewer than ten frames a second that closes only three quarters of the gap a frame, so a walking piece trails a third of a frame behind: 160 ms of walk with frames half a second apart.
+When the frames then come quicker, the piece catches up, and over the 0.9 s the test measures that reads as 20% fast (frames 500 ms apart, then 100 ms: 1.20 in a calculation of the same steps).
+Fix (`lobby/public/move-state.js`, `easeToward`, used by both looks): the piece closes by the time really gone since its own last frame.
+The same frame gaps then read within 6% of the speed, and a slow page draws a piece no further behind than a quick one does.
+`lobby/test/ease-toward.test.js` holds it; the check in `test:counters` and its limits are unchanged.
+
 ### Not reproduced: the 10 s wait in match 2 of `test:paper-masks`
 
 The gate's failure text was not kept.
