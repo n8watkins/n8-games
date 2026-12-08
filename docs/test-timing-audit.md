@@ -211,9 +211,19 @@ With every split below in place, 10 more runs at load 29 to 44 had the batches a
 
 The same file's other whole-round tests were split the same way, a few seeds to a test, with the digest or the sums taken in a test of their own: "are main's for bots" and "for the solo stall" (48 rounds each, 5.1 to 5.7 s at load 55) and "today's page against this room" (eight rounds a link, 5.1 to 5.6 s at load 55).
 
-Not fixed here, each past 5 s only at load 47 to 56 (24 busy loops, `npm test` and a second Worker's build) and never at 28 to 41:
+Three more were past 5 s only at load 47 to 56 (24 busy loops, `npm test` and a second Worker's build) and never at 28 to 41; each did several pieces of work in one test:
 `games/paper-masks/test/secrecy.test.js` (the two swaps of 8 seats, the spread over many seeds: in 5 of the 10 runs), `games/who-am-i/test/secrecy.test.js` ("never holds the secret ... in any view": twice) and `site/test/release.test.js` ("a build that carries the releases before it", which also builds: 3 runs).
-They are outside this branch's folders.
+Measured again at load 60 to 78 on main (one run), "carries the release from before the folders at its old addresses" failed at 5.3 s (one build and a comparison of its files), "goes on carrying it one release later" took 15 s (three builds, under an explicit 60 s limit), and the two "two builds of one tree" tests took 12 and 15 s (under explicit 120 s limits).
+In Who Am I?'s file the walk over 300 matches took 69 s in one test (explicit 120 s limit) and the two 120-seed comparisons 9 and 11 s (explicit 60 s limits).
+Fix, the same as for `room-corks.test.js`: no limit is raised and nothing is retried or skipped, and each check covers what it covered.
+Paper Masks: each swap run is a test of its own per seed (3 seeds, 3 seeds and 2 seeds a seat pair), and the 1500 seeds of the spread are dealt 150 to a test, with a last test checking the counts of all of them together.
+Who Am I?: "never holds the secret" is a test per seed, and looks for the secret's pieces with one plain `includes` each instead of an `expect` for each (hundreds a view); the walk over 300 matches is a test per seed (the heaviest take about a second on an idle PC) with a last test checking the matches, states, rounds and hints it covered together; the two 120-seed comparisons are 20 seeds to a test (each seed has a random stream of its own, so the work is the same) with a last test checking how many views they compared.
+The release test: every build a test looks at is made once with the others when the file is read, not inside the test (a build is 1.4 s on an idle PC and 2 to 5 s under load, and several tests built two or three), so no test builds more than once; the "two builds of one tree" tests are a test to a set of flags, each compared with one plain build made first, and "goes on carrying it one release later" is two tests (what it carries, and that the third release lets go of the first).
+The build code was not changed: most of a build is copying files (`copyFile` was 3.2 s of 12 s in a profile of four builds, esbuild 2.3 s), which a test cannot do less of.
+Measured at the PC's normal load (25 to 37 with other sessions' work, no busy loops: the owner stopped the artificial load), `npm test` over 5 runs of the final version: the slowest test of the three files was 2.8 s ("3 seats, room mode" of Paper Masks, a test the change left as it was), and the slowest changed one 2.6 s (seed 17 of the 300-match walk, the heaviest seed).
+Four of the five runs passed whole; the fifth failed one test of `games/cork-and-bell/test/run.test.js`, which also failed in the run on main under load (8 s) and is not one of these three.
+A run of the final version under load 47 to 56 was not made.
+A first version of the walk in batches of 15 and then 5 seeds failed at load 40 (6.0 s and 5.2 s for a batch), because the seeds are uneven (0.1 to 1.1 s each on an idle PC), which is why it is a test a seed.
 
 `lobby/test/public-files.test.js`, "holds none of Who Am I?'s names" (once, 5.5 s), is in them: it searched the served files (7.7 MB, three.js among them) for each of 929 names in turn, 1 to 3 s at load 40.
 Fix: one pattern for them all searches each file once, and the names are listed one by one only for a file that holds one (0.5 s at load 40); the same for Paper Masks' deck.
