@@ -24,7 +24,7 @@
 //                      once), plant (Cy up on his legs as the hook lands), the empty hook (Bo, now a
 //                      ghost, fades in the air)
 import { mkdirSync } from "node:fs";
-import { BUMP_COOLDOWN_MS, CHARGE_HOLD_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
+import { BUMP_COOLDOWN_MS, CHARGE_HOLD_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, WINDUP_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, FADE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS } from "../shared/slime.js";
@@ -381,7 +381,10 @@ try {
       // The dash: from where he stood to where the room put him, within the kick's wind-up: from
       // the room's word on another page, from the release on Pat's own (it dashes at once).
       const dashFrom = page === pat ? await page.evaluate(() => window.__keyUpAt ?? null) : heardB;
-      const dashing = dashFrom === null ? [] : path.filter((f) => f.t > dashFrom + 5 && f.t < dashFrom + 100);
+      // Judged only in the middle of the dash: it eases in and out over the wind-up (attackPose,
+      // smooth(u)), so a frame 6 ms in rightly shows him 1 unit along (a gate at load, Pat's phone).
+      // From 15% to 85% of the wind-up the rule has him at least 6% of the way from either end.
+      const dashing = dashFrom === null ? [] : path.filter((f) => f.t > dashFrom + WINDUP_MS * 0.15 && f.t < dashFrom + WINDUP_MS * 0.85);
       const between = (f) => f.x > Math.min(at[P].x, b.kx) + 3 && f.x < Math.max(at[P].x, b.kx) - 3;
       // (A tenth of a second: a page starved of frames may draw none in it. Judged on whichever pages did.)
       seen(heardB === null || dashFrom === null || !b ? false : dashing.length === 0 ? null : dashing.some(between), `${look}: Pat is drawn dashing (${name}: from ${at[P].x} to ${b?.kx}: ${dashing.map((f) => `${Math.round(f.t - dashFrom)}ms:${Math.round(f.x)}`).join(", ")})`);
