@@ -404,6 +404,15 @@ The page was right.
 Fix (`site/test/e2e-home.mjs`): whether an animation is endless is read from the element's own style (`animation-name` and `animation-iteration-count`), which does not change when the animation ends.
 Run alone twice after: 7 parts on the phone, the laptop and with reduced motion, as before.
 
+### `test:counters`: "flat: Pat's phone draws the pawn jumping highest (0 against the slime's 0)"
+
+Run 7 of this batch; on the big screen the same check was not seen ("no frame fell inside it": under 3 frames in its whole 2.7 s watch).
+The pages were short of frames at that moment, and a jump lasts 520 ms (`JUMP_MS`): a page drawing a frame every second or so can draw the whole jump between two frames.
+The check took the highest frame of the whole watch against the lowest, so a jump drawn between frames read as no jump, and failed.
+Fix (`lobby/test/e2e-counters.mjs`): each page's height of each jump is read only from frames it drew near the top of that jump, from 35% to 65% of it (at least 91% of the top) by the page's own start of it (`jumpAt`, now read from the piece), against the frames where it stands.
+A jump with no frame near its top on a page is jumped again (up to three times), then not seen; a page that drew frames after it heard the jump and never began it fails, and so does a room that did not pass the jumps on.
+Run alone twice after, both looks: every page had 18 to 20 frames near each top, and drew 136 against 110 in the flat look.
+
 ### Not seen in this batch
 
 The walking speeds in `test:counters` and the 10 s wait in match 2 of `test:paper-masks` (both under "Not reproduced" above) did not fail in any run of this batch, and nothing was changed for them.
@@ -418,7 +427,7 @@ The check's messages there now say what the room answered to the change of room,
 
 ### After
 
-Whole gate runs at the PC's normal load (load average 0.4 to 6.1), one after another: run 1 failed the pull in `test:moves`, runs 2 to 5 passed with the fixes as they came in, and run 6 failed the hero in `test:home` (both fixed above).
+Whole gate runs at the PC's normal load (load average 0.4 to 6.1), one after another: run 1 failed the pull in `test:moves`, runs 2 to 5 passed with the fixes as they came in, run 6 failed the hero in `test:home` and run 7 the jump in `test:counters` (all three fixed above).
 Then three whole runs in a row on the final commit, reported in its pull request.
 `test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
 The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.
