@@ -394,6 +394,16 @@ On a GitHub-hosted runner the test ran 10.7 s against vitest's 5 s.
 Fix (`site/test/release.test.js`): every build of the group (the plain one, the local and production flags, and each flag alone) is made once at collection, and the tests only compare their release ids; the command line's complaint about a set of flags is kept with its build and checked in its test.
 No limit was raised.
 
+### `test:home`: "an upright phone: the hero comes in part by part (0 parts, done at 6570 ms)"
+
+Run 6 of this batch, the step started after waiting over a minute for a card token, beside the other steps.
+The hero's parts came in, but the page drew no frame for longer than they take (done at 6.6 s, against about 1.4 s in a run alone).
+The recorder put in the page (`recordEntrances`) counted a part at its `animationstart` only when that animation was still among the element's live ones and not endless, to leave out the endless shine.
+A page that draws no frame for longer than an entrance dispatches its start and its end together, and an entrance that has finished, filled `backwards`, is no longer among its live animations: every part was left out.
+The page was right.
+Fix (`site/test/e2e-home.mjs`): whether an animation is endless is read from the element's own style (`animation-name` and `animation-iteration-count`), which does not change when the animation ends.
+Run alone twice after: 7 parts on the phone, the laptop and with reduced motion, as before.
+
 ### Not seen in this batch
 
 The walking speeds in `test:counters` and the 10 s wait in match 2 of `test:paper-masks` (both under "Not reproduced" above) did not fail in any run of this batch, and nothing was changed for them.
@@ -408,7 +418,7 @@ The check's messages there now say what the room answered to the change of room,
 
 ### After
 
-Four whole gate runs at the PC's normal load (load average 0.4 to 5.4), one after another: run 1 failed the pull in `test:moves` (fixed above), runs 2 to 4 passed with the fixes as they came in.
+Whole gate runs at the PC's normal load (load average 0.4 to 6.1), one after another: run 1 failed the pull in `test:moves`, runs 2 to 5 passed with the fixes as they came in, and run 6 failed the hero in `test:home` (both fixed above).
 Then three whole runs in a row on the final commit, reported in its pull request.
 `test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
 The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.
