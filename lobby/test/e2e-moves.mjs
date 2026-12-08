@@ -1331,8 +1331,12 @@ try {
       // The next view's files are held back until the test lets them go (after the hook, the legs
       // and Ada's charge), however busy the machine: the view stands in for as long as that takes.
       let hold = null;
+      const heldBack = [];
       await pat.route("**/lobby/**", async (route) => {
-        if (hold && route.request().resourceType() !== "websocket") await hold.promise;
+        if (hold && route.request().resourceType() !== "websocket") {
+          heldBack.push(route.request().url().replace(/^.*\/lobby\//, ""));
+          await hold.promise;
+        }
         // (A request still held when the route is taken away is the page's no longer.)
         await route.continue().catch(() => {});
       });
@@ -1355,7 +1359,7 @@ try {
       );
       // (What the room said to the pick, for a check that fails: the change, or why not.)
       const picked = ada.seen.slice(mark).find((m) => m.t === "pick" || m.t === "pick-no") ?? null;
-      check(standing, `Pat's view stands in while the next one loads (the room said ${JSON.stringify(picked && { t: picked.t, v: picked.v, why: picked.why })}; Pat's page shows ${await pat.evaluate(() => globalThis.__partyRoom?.view?.look ?? "?")})`);
+      check(standing, `Pat's view stands in while the next one loads (the room said ${JSON.stringify(picked && { t: picked.t, v: picked.v, why: picked.why })}; Pat's page shows ${await pat.evaluate(() => globalThis.__partyRoom?.view?.look ?? "?")}; held back: ${heldBack.join(", ") || "nothing"})`);
       // Every frame Pat's page draws from here (none while it stands in), Rob's, Pat's and Ada's,
       // and what the new view has of their moves the moment it takes over.
       await pat.evaluate(([r, p, a]) => (window.watchMoves(r, 15000), window.watchMoves(p, 15000), window.watchMoves(a, 15000), window.watchSwap([r, p, a])), [R, P, A]);
@@ -1410,7 +1414,8 @@ try {
       );
       check(drewAgain.ok, `Pat's new view draws again after the swap (${drewAgain.frames} frames in ${drewAgain.ms} ms; at most ${SWAP_DRAWS_MS} ms for two)`);
       await sleep(2000);
-      check(stillStanding && caught && legsUp, `the hook (${caught?.o}) and the legs (${!!legsUp}) came while Pat's view stood in (${stillStanding})`);
+      const said = ada.seen.slice(mark).filter((m) => ["pick", "pick-no", "hook", "hook-no", "hk", "stilts", "stilts-no", "kc"].includes(m.t)).map((m) => [m.t, m.s, m.o ?? m.v ?? m.why].filter((v) => v !== undefined).join(":")).join(" ");
+      check(stillStanding && caught && legsUp, `the hook (${caught?.o}) and the legs (${!!legsUp}) came while Pat's view stood in (${stillStanding}; the room said ${said || "nothing"}; held back: ${heldBack.join(", ") || "nothing"})`);
       // The new view draws what was heard while it loaded (the stand-in hands it on: view-api.js,
       // replay): Pat pulled and still safe from it, Rob's legs up, for as long as each lasts. Judged
       // on its first frames, on the page's clock, against when the page heard each.

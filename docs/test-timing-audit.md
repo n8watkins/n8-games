@@ -393,3 +393,22 @@ On a GitHub-hosted runner the test ran 10.7 s against vitest's 5 s.
 #144 made the plain build once at collection, but each of these tests still built the tree once more inside the test with its own flags, and a build is over a second on an idle PC and far more on a small runner.
 Fix (`site/test/release.test.js`): every build of the group (the plain one, the local and production flags, and each flag alone) is made once at collection, and the tests only compare their release ids; the command line's complaint about a set of flags is kept with its build and checked in its test.
 No limit was raised.
+
+### Not seen in this batch
+
+The walking speeds in `test:counters` and the 10 s wait in match 2 of `test:paper-masks` (both under "Not reproduced" above) did not fail in any run of this batch, and nothing was changed for them.
+In every whole run that reached them, each page drew each walk within 1% of its speed.
+
+### A failure that was the method's own: a Worker rebuilt in the middle of a run
+
+One single-step run of `test:moves` (3D) failed its last section: Pat's view never stood in, Rob's hook and legs never reached the room.
+`wrangler dev` watches the whole working tree, and a test file was edited while the step ran: the local Worker rebuilt ("... changed, restarting build"), its build had another release id, and every page reloaded itself in the middle of the section.
+Nothing in the game or the check was wrong; no file may change in the tree while a step's local Worker serves it.
+The check's messages there now say what the room answered to the change of room, what Pat's page showed and which of the next view's files were held back, so that a real failure there says which it was.
+
+### After
+
+Four whole gate runs at the PC's normal load (load average 0.4 to 5.4), one after another: run 1 failed the pull in `test:moves` (fixed above), runs 2 to 4 passed with the fixes as they came in.
+Then three whole runs in a row on the final commit, reported in its pull request.
+`test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
+The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.
