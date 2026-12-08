@@ -11,6 +11,7 @@
 import { KNOCK_MIN, STUN_MS, knockLanding } from "../shared/bump.js";
 import { boxCentre, lightHalf, spawnX } from "../shared/world.js";
 import { partyApi, sleep } from "./client.mjs";
+import { HELLO_MS } from "../../party-kit/src/worker/hello-logic.js";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.find((a) => a.startsWith("--" + k + "=")) ?? "--" + k + "=" + d).split("=").slice(1).join("=");
@@ -315,21 +316,41 @@ check(!S.seen.slice(mark).some((m) => m.t === "m" || m.t === "b"), "a screen can
   // Someone who knows the code opens 300 silent sockets from 40 addresses of their own while Bo's
   // hello is on its way, more than the room lets wait at once: Bo's phone is still seated, and
   // none of them hears anything.
-  const phone = connect(b, { hello: false, from: "203.0.113.70" });
-  await phone.opened;
-  const flood = Array.from({ length: 300 }, (_, i) => connect(a, { hello: false, from: `2001:db8:${(100 + (i % 40)).toString(16)}::1` }));
-  await Promise.all(flood.map((c) => c.opened));
-  // Until the room has let all but the most it may keep go (up to 15 s), then a moment for anything more.
-  await until(async () => (await inner()).unknown === 128, ROOM_WAIT_MS);
-  await sleep(250);
-  const full = (await inner()).unknown;
-  phone.ws.send(JSON.stringify({ t: "hello", token: b.token }));
-  // (Up to 15 s: with 300 sockets open, a busy machine's local server took over 4 s to answer.)
-  const seated = await phone.wait((m) => m.t === "hello", 15000, 0).catch(() => null);
-  check(full === 128 && seated?.you?.seat === b.seat && flood.every((c) => c.seen.length === 0), `a phone whose hello lands after 300 silent sockets from 40 other addresses (${full} waiting, the most there may be) is still seated, and none of them heard anything`);
-  phone.ws.close();
-  for (const c of flood) c.ws.close();
-  await until(async () => (await inner()).unknown === 0, ROOM_WAIT_MS);
+  // The phone has HELLO_MS from its opening to say hello, and the room rightly closes it "hello_late"
+  // after that (hello-logic.js, unit-tested). Opening 300 sockets and waiting for the room to let
+  // all but 128 go took longer than that once, in a gate with its steps side by side: the room
+  // closed the phone as late before its hello, and the check failed. A phone closed as late has
+  // not been put to the test, so it is all set up again (TRIES times); a phone closed for any
+  // other reason, or not seated, fails, and so does never once getting the hello out in time.
+  const TRIES = 3;
+  let full = null;
+  let seated = null;
+  let flood = [];
+  let late = 0;
+  let unheard = true;
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    const phone = connect(b, { hello: false, from: "203.0.113.70" });
+    let phoneClosed = null;
+    phone.closed.then((e) => (phoneClosed = e));
+    await phone.opened;
+    flood = Array.from({ length: 300 }, (_, i) => connect(a, { hello: false, from: `2001:db8:${(100 + (i % 40)).toString(16)}::1` }));
+    await Promise.all(flood.map((c) => c.opened));
+    // Until the room has let all but the most it may keep go (up to 15 s), then a moment for anything more.
+    await until(async () => (await inner()).unknown === 128, ROOM_WAIT_MS);
+    await sleep(250);
+    full = (await inner()).unknown;
+    phone.send({ t: "hello", token: b.token });
+    // (Up to 15 s: with 300 sockets open, a busy machine's local server took over 4 s to answer.)
+    seated = await phone.wait((m) => m.t === "hello", 15000, 0).catch(() => null);
+    unheard = flood.every((c) => c.seen.length === 0);
+    const wasLate = !seated && phoneClosed?.reason === "hello_late";
+    phone.ws.close();
+    for (const c of flood) c.ws.close();
+    await until(async () => (await inner()).unknown === 0, ROOM_WAIT_MS);
+    if (!wasLate) break;
+    late += 1;
+  }
+  check(full === 128 && seated?.you?.seat === b.seat && unheard, `a phone whose hello lands after 300 silent sockets from 40 other addresses (${full} waiting, the most there may be) is still seated (${seated ? `seat ${seated.you?.seat}` : "not seated"}), and none of them heard anything (${unheard ? "none did" : "one did"})${late ? `; ${late} setup(s) took longer than the phone's ${HELLO_MS} ms to say hello, and the room rightly closed it as late` : ""}`);
   check((await inner()).unknown === 0 && A.ws.readyState === 1 && B.ws.readyState === 1, "closed, they are forgotten, and Ann's and Bo's own sockets were not disturbed");
 }
 
