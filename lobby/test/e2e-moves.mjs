@@ -70,7 +70,9 @@ function pageHelpers() {
         }
         for (const m of Array.isArray(msg) ? msg : [msg]) {
           // (And whether the page's view was standing in for the next one as it heard it: view-api.js.)
-          if (m && (["hook", "hk", "stilts", "slime", "shove", "hook-no", "stilts-no", "slime-no", "kc"].includes(m.t) || (m.t === "m" && m.j))) window.__heard.push({ t: m.t, s: m.s, to: m.to, o: m.o, k: m.k, why: m.why, wait: m.wait, at: performance.now(), paused: globalThis.__partyRoom?.view?.paused === true });
+          // `at`: when this listener ran, after the page's own (party-client.js, onmessage), so after
+          // the page has handled the word; `ev`: the message event's own time, before the page did.
+          if (m && (["hook", "hk", "stilts", "slime", "shove", "hook-no", "stilts-no", "slime-no", "kc"].includes(m.t) || (m.t === "m" && m.j))) window.__heard.push({ t: m.t, s: m.s, to: m.to, o: m.o, k: m.k, why: m.why, wait: m.wait, at: performance.now(), ev: e.timeStamp, paused: globalThis.__partyRoom?.view?.paused === true });
           // Told to (__jumpOnHookOf: a robot's seat), this page jumps the moment it hears that robot
           // throw, as a player who sees it coming does: the jump is timed by the page, not the test.
           if (m?.t === "hook" && m.s === window.__jumpOnHookOf) {
@@ -582,11 +584,19 @@ try {
       const { path, from, ...pawn } = await seenOn(page, P);
       // Each frame the page drew, by its own clock, against where the room's pull has Pat then:
       // standing before the page heard the verdict, sliding (eased, PULL_MS) after, then landed.
-      const heardAt = (await page.evaluate(() => window.__heard ?? [])).find((h) => h.t === "hk" && h.s === R)?.at ?? null;
+      const verdict = (await page.evaluate(() => window.__heard ?? [])).find((h) => h.t === "hk" && h.s === R) ?? null;
+      const heardAt = verdict?.at ?? null;
+      // The page starts the slide as it handles the verdict, on its own clock (the pull's fright
+      // `at`), which comes before this watch's listener stamps it: by as long as the page's own
+      // handling took (85 ms once, in 3D in a gate run). It is taken from the page when it lies
+      // between the message's arrival (`ev`) and that stamp, the only moments it can be; a busy page
+      // only widens that bracket. Outside it, the slide is timed from the stamp, and fails.
+      const begun = path.find((f) => f[6] === "pull" && f[9] != null)?.[9] ?? null;
+      const slideAt = heardAt !== null && begun !== null && begun >= (verdict.ev ?? heardAt) - 1 && begun <= heardAt + 1 ? begun : heardAt;
       const start = at[P].x;
       const end = pulled?.x ?? 0;
       const due = (t) => {
-        const u = (t - heardAt) / PULL_MS;
+        const u = (t - slideAt) / PULL_MS;
         return u <= 0 ? start : u >= 1 ? end : start + (end - start) * pullEase(u);
       };
       // On the path within a frame either way: the page starts the slide as it handles the verdict
@@ -597,8 +607,9 @@ try {
         return x >= Math.min(a, b) - 6 && x <= Math.max(a, b) + 6;
       };
       const wrong = heardAt === null ? [] : path.filter(([t, x]) => !onPath(t, x));
-      const inSlide = heardAt === null ? [] : path.filter(([t]) => t > heardAt && t < heardAt + PULL_MS);
-      const story = `${path.length} frames from ${heardAt === null ? "?" : Math.round(from - heardAt)} ms, ${inSlide.length} in the slide (${inSlide.map(([t, x]) => `${Math.round(t - heardAt)}ms:${Math.round(x)}`).join(", ")}); ${wrong.length ? `off the room's path: ${wrong.map((f) => `${Math.round(f[0] - heardAt)}ms:${Math.round(f[1])} (due ${Math.round(due(f[0]))}; fright ${f[6] ?? "none"}${f[9] != null ? ` begun ${Math.round(f[9] - heardAt)} ms after it heard the verdict, from ${Math.round(f[10])}` : ""})`).join(", ")}` : "every frame on the room's path"}; ${JSON.stringify({ frights: pawn.frights, knocked: pawn.knocked })}`;
+      const inSlide = heardAt === null ? [] : path.filter(([t]) => t > slideAt && t < slideAt + PULL_MS);
+      const began = heardAt === null || begun === null ? "" : `the page began the slide ${Math.round(heardAt - begun)} ms before this watch heard the verdict, which reached the page ${Math.round(heardAt - (verdict.ev ?? heardAt))} ms before; timed from ${slideAt === begun ? "the page's start" : "this watch's stamp"}; `;
+      const story = `${began}${path.length} frames from ${heardAt === null ? "?" : Math.round(from - heardAt)} ms, ${inSlide.length} in the slide (${inSlide.map(([t, x]) => `${Math.round(t - heardAt)}ms:${Math.round(x)}`).join(", ")}); ${wrong.length ? `off the room's path: ${wrong.map((f) => `${Math.round(f[0] - heardAt)}ms:${Math.round(f[1])} (due ${Math.round(due(f[0]))}; fright ${f[6] ?? "none"}${f[9] != null ? ` begun ${Math.round(f[9] - heardAt)} ms after it heard the verdict, from ${Math.round(f[10])}` : ""})`).join(", ")}` : "every frame on the room's path"}; ${JSON.stringify({ frights: pawn.frights, knocked: pawn.knocked })}`;
       const ok = heardAt === null || wrong.length || pawn.knocked ? false : inSlide.length === 0 ? null : pawn.frights.includes("pull");
       seen(ok, `${name}'s phone draws Pat pulled across the floor from ${start} to ${end}, upright, never knocked (${story})`);
     }
