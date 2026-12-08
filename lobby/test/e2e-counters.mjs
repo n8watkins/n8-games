@@ -24,7 +24,7 @@
 //                      once), plant (Cy up on his legs as the hook lands), the empty hook (Bo, now a
 //                      ghost, fades in the air)
 import { mkdirSync } from "node:fs";
-import { BUMP_COOLDOWN_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
+import { BUMP_COOLDOWN_MS, CHARGE_HOLD_MS, GETUP_MS, IMMUNE_MS, IMPACT_MS, KICK_CONTACT, STUN_MS, chargeBounce, chargeDash, chargeThrow, knockLanding, landingGround } from "../shared/bump.js";
 import { LOOK_COOLDOWN_MS } from "../shared/characters.js";
 import { BIG_SCARE_FREEZE_MS, BIG_SCARE_MS, FADE_MS, SCARE_FREEZE_MS, SCARE_MS, SCARE_START_MS, SPOOK_REACH } from "../shared/ghost.js";
 import { ABSORB_MS, ABSORB_TURN_MS, HARDEN_MS } from "../shared/slime.js";
@@ -400,10 +400,16 @@ try {
     // harden and letting go", which a busy machine's late key or late word broke.) When the pings
     // cannot prove the release came in time, it is set up again (TRIES times), after which it is
     // not seen, which fails the run.
+    // And it is a charged kick only if the release reaches the room within CHARGE_HOLD_MS of the
+    // press: the room keeps a charge no longer (LobbyCore.charging), and a later release is a plain
+    // kick. A ping on Ada's socket before the key goes down is the earliest the room can have had
+    // the press. (In a run at load 40 the release of the fade below reached the room more than
+    // 3.2 s after the press: a plain kick, which went through Ada as a plain scare.)
     let hard = null;
     let bounceInTime = false;
     let bounceSaid = "";
-    for (let attempt = 1; attempt <= TRIES && !(b?.bo === C || bounceInTime); attempt++) {
+    const bouncedCharged = () => b?.bo === C && b.c !== undefined;
+    for (let attempt = 1; attempt <= TRIES && !(bouncedCharged() || bounceInTime); attempt++) {
       if (attempt > 1) {
         console.log(`     (the charged kick into the harden again: ${bounceSaid})`);
         await sleep(1200);
@@ -416,6 +422,7 @@ try {
       at = await where();
       await watchAll([P, C], 7000);
       const mark = ada.seen.length;
+      const pressFrom = await roomClock(ada);
       await pat.keyboard.down("KeyX");
       kc = await after((m) => m.t === "kc" && m.s === P, ROOM_WAIT_MS, mark);
       // A strong charge, so a long bounce (shared/bump.js, chargeBounce): Cy hardens late in it
@@ -429,19 +436,19 @@ try {
       await pat.keyboard.up("KeyX");
       b = await after((m) => m.t === "b" && m.s === P, ROOM_WAIT_MS, mark);
       const [hardAt, kickBy] = await Promise.all([hardFrom, b ? roomClock(ada) : null]);
-      const clocked = hardAt !== null && kickBy !== null;
-      bounceInTime = !!hard && clocked && kickBy < hardAt + HARDEN_MS;
-      bounceSaid = `the kick bounces off: Pat is knocked back himself (${JSON.stringify(b && { bo: b.bo, c: b.c, ke: b.ke, x: b.x, kx: b.kx })}; ${clocked ? `the room had the release at most ${kickBy - hardAt} ms after the earliest it can have had Cy's harden, which lasts ${HARDEN_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
+      const clocked = pressFrom !== null && hardAt !== null && kickBy !== null;
+      bounceInTime = !!hard && clocked && kickBy < hardAt + HARDEN_MS && kickBy < pressFrom + CHARGE_HOLD_MS;
+      bounceSaid = `the kick bounces off: Pat is knocked back himself (${JSON.stringify(b && { bo: b.bo, c: b.c, ke: b.ke, x: b.x, kx: b.kx })}; ${clocked ? `the room had the release at most ${kickBy - hardAt} ms after the earliest it can have had Cy's harden, which lasts ${HARDEN_MS}, and at most ${kickBy - pressFrom} ms after the press, a charge lasts ${CHARGE_HOLD_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
       // A picture of him thrown back, or lying where he landed (the frames are judged below, not the picture).
       await still("charge-bounced-off-a-hard-slime");
     }
     check(!!hard, "Cy hardens while Pat charges");
     const bounce = b?.c === undefined ? null : chargeBounce(b.c);
     const bounced = bounce === null ? null : knockLanding(b.kx, -1, (await wallNow()).wall, (await wallNow()).lit, bounce.reach);
-    if (b?.bo === C || bounceInTime) {
+    if (bouncedCharged() || bounceInTime) {
       check(b?.bo === C && b.ke > 0 && Math.abs(b.ke - bounce.down) <= 6, `${bounceSaid}; down ${b?.ke} ms longer (the rule has ${bounce?.down})`);
       check(b && Math.abs(b.x - bounced) <= 3 && b.kx - b.x > 230, `thrown back from ${b?.kx} to ${b?.x}, further than a kick's bounce (the rule has ${bounced}); Cy stays at ${at[C].x}`);
-    } else seen(null, bounceSaid, "the room may have had the release after the harden was over");
+    } else seen(null, bounceSaid, "the room may have had the release after the harden or the charge was over");
     if (b?.bo === C) await drawnPast([P], (m) => m.t === "b" && m.bo !== undefined, STUN_MS + (b?.ke ?? 0) - GETUP_MS);
     for (const [name, page] of pages) {
       // Still lying down, eyes shut, after a plain knock would have had him up.
@@ -456,12 +463,14 @@ try {
     // both judged on the room's clock (see roomClock). (On this machine's clock the time left was
     // set against how long ago this process heard the kick, which a busy machine's late hearing
     // made look short.) When the pings cannot prove the release came in time, it is set up again
-    // (TRIES times), after which it is not seen, which fails the run.
+    // (TRIES times), after which it is not seen, which fails the run. A charged kick only if the
+    // release reached the room within CHARGE_HOLD_MS of the press, as the bounce above.
     let scareInTime = false;
     let scareSaid = "";
     let kickFrom = null;
     let kickBy = null;
-    for (let attempt = 1; attempt <= TRIES && !(b?.sc === A || scareInTime); attempt++) {
+    const scaredCharged = () => b?.sc === A && b.c !== undefined;
+    for (let attempt = 1; attempt <= TRIES && !(scaredCharged() || scareInTime); attempt++) {
       if (attempt > 1) {
         console.log(`     (the charged kick into the fade again: ${scareSaid})`);
         await sleep(1200);
@@ -474,6 +483,7 @@ try {
       at = await where();
       await watchAll([P, A], 7000);
       const mark = ada.seen.length;
+      const pressFrom = await roomClock(ada);
       await pat.keyboard.down("KeyX");
       kc = await after((m) => m.t === "kc" && m.s === P, ROOM_WAIT_MS, mark);
       const fadeFrom = await roomClock(ada);
@@ -484,13 +494,13 @@ try {
       await pat.keyboard.up("KeyX");
       b = await after((m) => m.t === "b" && m.s === P, ROOM_WAIT_MS, mark);
       kickBy = b ? await roomClock(ada) : null;
-      const clocked = fadeFrom !== null && kickFrom !== null && kickBy !== null;
-      scareInTime = clocked && kickBy < fadeFrom + FADE_MS;
-      scareSaid = `the kick passes through Ada and Pat is scared off (${JSON.stringify(b && { sc: b.sc, c: b.c, x: b.x })}; ${clocked ? `the room had the release at most ${kickBy - fadeFrom} ms after the earliest it can have had her fade, which lasts ${FADE_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
+      const clocked = pressFrom !== null && fadeFrom !== null && kickFrom !== null && kickBy !== null;
+      scareInTime = clocked && kickBy < fadeFrom + FADE_MS && kickBy < pressFrom + CHARGE_HOLD_MS;
+      scareSaid = `the kick passes through Ada and Pat is scared off (${JSON.stringify(b && { sc: b.sc, c: b.c, x: b.x })}; ${clocked ? `the room had the release at most ${kickBy - fadeFrom} ms after the earliest it can have had her fade, which lasts ${FADE_MS}, and at most ${kickBy - pressFrom} ms after the press, a charge lasts ${CHARGE_HOLD_MS}` : "not clocked"}; the room said ${saidSince(mark)}; try ${attempt})`;
     }
-    if (b?.sc === A || scareInTime) check(b?.sc === A && b.c > 0, scareSaid);
-    else seen(null, scareSaid, "the room may have had the release after the fade was over");
-    if (b?.sc === A) {
+    if (scaredCharged() || scareInTime) check(b?.sc === A && b.c > 0, scareSaid);
+    else seen(null, scareSaid, "the room may have had the release after the fade or the charge was over");
+    if (scaredCharged()) {
       // How long the room keeps him down in all, from one look at the room: the time he has left
       // down, and the time since the room took his kick, which is what his kick's cooldown has
       // run (LobbyCore.bump: `bumpAt` and the scare's `stunUntil` from one moment; bumpView gives
@@ -509,12 +519,12 @@ try {
     }
     // A picture of him frozen with fright (a long freeze: well inside it).
     await still("charge-through-a-faded-ghost");
-    if (b?.sc === A) await drawnPast([P], (m) => m.t === "b" && m.sc !== undefined, IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + BIG_SCARE_FREEZE_MS);
+    if (scaredCharged()) await drawnPast([P], (m) => m.t === "b" && m.sc !== undefined, IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + BIG_SCARE_FREEZE_MS);
     for (const [name, page] of pages) {
       // Frozen, eyes wide, at where his dash ended, when a plain scare would already have him running.
       const from = IMPACT_MS + SCARE_START_MS + SCARE_FREEZE_MS + 60;
       const frozen = await drewDuring(page, P, (m) => m.t === "b" && m.sc !== undefined, from, from + BIG_SCARE_FREEZE_MS - 160, (f) => f.fright === "bigscare" && f.scared >= 0.95 && Math.abs(f.x - b.kx) <= 6, (f) => `${f.fright}:${f.scared}@${Math.round(f.x)}`, { ownKick: true });
-      seen(b?.sc === A ? frozen.ok : scareInTime ? false : null, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
+      seen(scaredCharged() ? frozen.ok : scareInTime ? false : null, `${look}: ${name} draws Pat frozen with fright, where he kicked, past a scare's freeze (${calm(name) ? "less motion; " : ""}${frozen.story})`);
     }
 
     // ================================================================ speeds
@@ -873,7 +883,7 @@ try {
       notLate = known && allSteal(cyAt - adaAtLatest, cyAtLatest - adaAt, spots);
       stolen = await after((m) => m.t === "hk" && m.s === C && m.o !== "jumped", 3000, mark);
       stealRight = stolen?.o === "pull" && stolen.to === B && stolen.st === A;
-      stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's; throw ${attempt})`;
+      stealSaid = `Cy's hook takes Bo off Ada's chain: the later hook takes it (${JSON.stringify(stolen && { o: stolen.o, to: stolen.to, st: stolen.st, x: stolen.x })}; the room had Cy's hook ${lateBy} ms after Ada's; placed at ${JSON.stringify(placed.map((m) => m && Math.round(m.x)))}; thrown ${ada.seen.slice(mark).filter((m) => m.t === "hook").map((m) => `${m.s} from ${m.x} facing ${m.f}`).join(", ")}; the room said ${saidSince(mark)}; throw ${attempt})`;
     }
     await counterShot("steal");
     if (stealRight || notLate) check(stealRight, stealSaid);
