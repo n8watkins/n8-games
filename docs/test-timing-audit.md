@@ -272,8 +272,50 @@ Found while running the fixed `test:counters` at load 40, not one of the three: 
 The scare's whole length was bracketed by pings around Pat's release and around the look at the room, and told from a plain scare only when the brackets were under 500 ms wide; at load 40 they were wider.
 Fix: read from one look at the room, with no ping: the room sets the kick's `bumpAt` and the scare's `stunUntil` at one moment (`LobbyCore.bump`), and its view gives `down` and the kick's cooldown `cool` at one other, so the scare's length is `down + BUMP_COOLDOWN_MS - cool` exactly (or `safe + BUMP_COOLDOWN_MS - cool - IMMUNE_MS` once he is up).
 
-### Seen and not fixed: the steal in `test:counters`
+## Three more flakes in `test:counters` and `test:paper-masks` (branch `fix/e2e-flakes`)
+
+Each step was run against one local Worker on port 8800, on the graphics card through `gpu-run`, up to three runs side by side.
+No busy loops were started for this branch: the load was the PC's own and other sessions' (5 to 56).
+Before the owner's word to stop adding load, other sessions' busy loops were running, which gave the first runs their load of 40 to 56.
+
+### Still not fixed: the steal in `test:counters`
 
 Once in eight runs of the unchanged `test:counters` at load 40 to 70, in 3D: "Cy's hook takes Bo off Ada's chain: the later hook takes it ({"o":"miss"}; the room had Cy's hook 209 to 290 ms after Ada's; throw 2)", after a first throw that came too soon and made a tug of war.
-The room's rules (`stealsAfter`) call every lag in that range a steal, and the room said miss: either the model leaves out a rule the room applies after a tug of war or on a late wake-up, or the room's verdict depends on when it wakes.
-It did not come again, and the run's output does not say what Ada's hook did on that throw, so it was not changed blind.
+Seen once more here, in 9 runs at load 24 to 56, again in 3D (the second party of the run) and on the first throw: "the room had Cy's hook 113 to 228 ms after Ada's; placed at [1192,1412,1572]; the room said hook:0 hook:2 hk:0:pull:1 hk:2:miss".
+The check did not fail: the brackets reached into a tug's lags, so it threw again, and the second throw was a steal.
+That verdict fits no lag in the brackets by the room's own rules: under about 156 ms they make a tug of war (both hooks say `tug`), from there to about 300 ms a steal.
+So the tug of war is not the cause, and it is not the model (`stealsAfter`) either: run on `LobbyCore` itself at the same three places, every lag from 100 to 300 ms with the room waking 0 to 300 ms late for each hook and other messages in between, and 3000 random throws with a tug first, the room never said a pull and a miss.
+A bare-socket copy of the throw against the local Worker (25 throws at lags of 60 to 450 ms, no pages) gave only tugs, steals, and one miss at a lag of 315 to 450 ms, all as the rules say.
+What the real run has beyond those is the rest of the run's room (Pat's page, the big screen and every section before the steal), and that was not narrowed down.
+A temporary log of every hook the room judged (not committed) was kept through 5 more runs at load 5 to 18; the case did not come again.
+Changed: the check's line now also says where all four pieces stood and which way each hook was thrown (`thrown 0 from 1192 facing 1, 2 from 1572 facing -1`) and everything the room said since the throw, so the next time it shows what the room did.
+The check itself is unchanged: it still judges only when the brackets prove a steal, and throws again otherwise.
+No room or game code was changed.
+
+### Fixed: the charged kick into a faded ghost (and into a hardened slime) in `test:counters`
+
+Found while reproducing, not one of the three: in one run at load 40 to 56, flat look, "the kick passes through Ada and Pat is scared off ({"sc":0,"x":248}; the room had the release at most 3281 ms after the earliest it can have had her fade, which lasts 2500; the room said kc:3 fade:0 vote b:3:-1 vote; try 1)", and both pages then failed "draws Pat frozen with fright ... past a scare's freeze".
+The kick carries no `c`: it was a plain kick, which goes through a faded ghost as a plain scare.
+The room keeps a charge only `CHARGE_HOLD_MS` (2500 ms) and a little (`LobbyCore.charging`); this release reached it more than 3.2 s after the press, so the room was right.
+The check required a charged kick whenever the kick went through Ada, and judged only the release against the fade, not against the charge.
+The bounce off Cy's harden just before it has the same shape: its release is timed from the harden, which comes late in the charge.
+Fix (`lobby/test/e2e-counters.mjs`): a ping on Ada's socket before Pat's key goes down is the earliest the room can have had the press; each of the two is judged only when the release surely reached the room within `CHARGE_HOLD_MS` of it as well as inside the fade or the harden, and a kick that went through or bounced uncharged is set up again (`TRIES`), as a late release already was.
+The first charged kick (`chargeKick(650)`, at the top of the file) was left as it is: it is released 650 ms after the room's word of the charge, and was never seen to fail.
+
+### Not reproduced: the walking speeds in `test:counters`
+
+The failure in the pre-deploy gate at load near 33 was not kept, so it was looked for in every run here.
+No line of the speeds section failed in any of 19 whole runs (18 in both looks and one in 3D alone, 37 parties) at load 5 to 56: "draws each walking at its own speed", "the ghost floats on", "the pawn stops where it is" and "draws the ghost come to rest" all passed.
+Nothing was changed there blind.
+
+### Not reproduced: the 10 s wait in match 2 of `test:paper-masks`
+
+The gate's failure text was not kept.
+Five runs of the three matches side by side, at load 5 to 40 (three beside two `test:counters` runs), all passed.
+Match 2 has five waits of 10 s (`:555`, `:689`, `:691`, `:708`, `:747`); without the failing line it is not known which one timed out, so nothing was changed.
+
+### After
+
+`test:counters`: 5 of 5 runs passed at load 5 to 18 with the fixes (two side by side, beside two `test:paper-masks` runs); 2 more were cut short by a reload of the local Worker and are not counted.
+`test:paper-masks`: 5 of 5 passed at load 5 to 40.
+The fixed charge checks were not exercised by a slow release in those runs: at that load every release came well inside the charge.
