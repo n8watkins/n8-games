@@ -238,6 +238,9 @@ describe("the public folder", { timeout: 30_000 }, () => {
     expect(headers).not.toContain("unsafe-inline");
     expect(headers).not.toContain("unsafe-eval");
     expect(headers).toContain("X-Content-Type-Options: nosniff");
+    // HTTPS only, from the site itself and not only the zone's setting, on every file.
+    expect(headers.split("\n/")[0]).toContain("Strict-Transport-Security: max-age=15552000; includeSubDomains");
+    expect(headers).not.toContain("preload");
     // The party room frames a hosted game's own page: this site may frame itself, and nobody else may.
     expect(headers).toContain("frame-ancestors 'self'");
     expect(headers).toContain("X-Frame-Options: SAMEORIGIN");
