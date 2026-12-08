@@ -114,22 +114,20 @@ describe("no view ever holds the viewer's own name before the reveal", () => {
     expect(holds({ src: withPicture.picture.imageUrl }, withPicture.id)).toBe(true);
   });
 
-  // The 300 matches are played in a seed to a test (all of them in one test
-  // took 8 s on an idle PC and 27 s on a busy one), and the last test checks what the batches
-  // covered together: matches, states, rounds and hints (the tests of a file run in order).
+  // The 300 matches are played one to a test (all of them in one test took 8 s on an idle PC and
+  // 27 s on a busy one), and the last test checks what they covered together: matches, states,
+  // rounds and hints (the tests of a file run in order).
   describe("across 300 random matches, every state, every viewer", () => {
     const covered = { seeds: 0, states: 0, rounds: 0, hints: 0 };
-    it.each(Array.from({ length: 300 }, (_, b) => 1 + b))("plays seed %i", (first) => {
-      for (let seed = first; seed < first + 1; seed++) {
-        const t = randomMatch(seed);
-        for (const [i, state] of t.history.entries()) {
-          for (const viewer of viewersOf(state)) checkView(state, viewer, `seed ${seed}, state ${i} (${state.phase}, round ${state.round?.n})`);
-          covered.states++;
-          if (state.round?.hints && Object.keys(state.round.hints).length) covered.hints++;
-        }
-        covered.rounds += t.state.summary?.n ?? 0;
-        covered.seeds++;
+    it.each(Array.from({ length: 300 }, (_, b) => 1 + b))("plays seed %i", (seed) => {
+      const t = randomMatch(seed);
+      for (const [i, state] of t.history.entries()) {
+        for (const viewer of viewersOf(state)) checkView(state, viewer, `seed ${seed}, state ${i} (${state.phase}, round ${state.round?.n})`);
+        covered.states++;
+        if (state.round?.hints && Object.keys(state.round.hints).length) covered.hints++;
       }
+      covered.rounds += t.state.summary?.n ?? 0;
+      covered.seeds++;
     });
     it("the walk really covered matches, rounds and hints", () => {
       expect(covered.seeds).toBe(300);
@@ -140,7 +138,7 @@ describe("no view ever holds the viewer's own name before the reveal", () => {
   });
 
   // One test a seed: each plays a match and checks every view of every state against the secret's
-  // pieces, which is most of a second's work an idle machine and several under load.
+  // pieces, which is most of a second's work on an idle machine and several under load.
   it.each([123456789, 987654321])("never holds the secret, anything drawn from it, the generator's position or the deck in any view (seed %i)", (seed) => {
     const t = randomMatch(seed, 3);
     const secret = t.state.secret;
