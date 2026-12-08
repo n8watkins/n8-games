@@ -353,3 +353,81 @@ The next deploy's gate failed here; the still taken a moment later showed the sc
 The big screen sets its own height in the frame after a resize (`who-am-i.js`, `fit`), and with the gate's steps side by side that frame came later than 350 ms.
 Fix (`games/who-am-i/test/e2e-who-am-i.mjs`, `resize`): every change of size waits until the page reports the new size and two frames have passed, so the page has laid itself out before anything is measured (all seven places that set a size and then slept).
 The check's message now also names what reaches below the screen, anywhere on the page, when the page is taller.
+
+### `test:lobby`: "a phone whose hello lands after 300 silent sockets ... is still seated" (#148)
+
+A gate run failed it with the phone not seated.
+The phone has `HELLO_MS` from its opening to say hello, and the room closes it as `hello_late` after that (`hello-logic.js`, unit-tested).
+The check opened the phone, then 300 silent sockets, then waited for the room to let all but 128 of them go before the phone said hello; in the gate, with its steps side by side, that took longer than `HELLO_MS`, and the room was right to close the phone.
+Fix (`lobby/test/e2e-lobby.mjs`): a phone the room closed as late was never put to the test, so the whole scenario is set up again (up to three times); a phone closed for any other reason, or not seated, still fails, and the message says which part failed.
+
+## A batch of gate flakes (branch `test/flake-batch`)
+
+The gate was run whole, again and again, at the PC's normal load (no busy loops), and every failure was collected and fixed at its cause in one pull request.
+Each run's full output was kept.
+
+### `test:counters`: the steal, "the room said ... hk:2:miss" (a room bug)
+
+The rare failure of the steal check ("Still not fixed: the steal" above) was the room's own.
+The room judges a hook when it wakes, `HOOK_LATE_MS` after the tip reached the first piece, or later when it wakes late.
+What a hook can catch (`LobbyCore.hookTargets`) left out a piece still safe from another robot's pull once more than `PULL_MS + HOOK_LIFE_MS` (692 ms) had passed since that pull began, measured to when the room woke, not to when the tip flew.
+So a room that woke late for Cy's hook found Bo safe, his pull long begun, and not among what the hook could catch: no piece in its way, a miss.
+In the gate's own output a verdict due about 240 ms after the throw came 890 ms after it (run 1 of this batch), so the room does wake that late beside the other steps.
+Run on `LobbyCore` with the check's own places (Ada 1192, Bo 1412, Cy 1572), Cy's hook 160 to 290 ms after Ada's: a steal for every wake up to 600 ms after Ada's pull, a miss for every wake from 700 ms.
+The model checked before (`stealsAfter`, the bare-socket throws) never woke the room late, which is why it never showed.
+Fix (`lobby/server/lobby-core.js`, `hookTargets`): a pull counts while it overlaps the tip's flight (it ends after the tip begins to fly, and began before the tip's reach ends), judged by the hook's own times, never by when the room woke.
+A unit test (`lobby/test/hook-counters.test.js`, "is a steal however late the room wakes") judges the later hook 0 to 1400 ms after the first pull; it fails on the old rule with `{ o: "miss" }` from 700 ms.
+
+### `test:moves`: "Sam's phone draws Pat pulled across the floor ... off the room's path"
+
+Run 1 of this batch, 3D, the first hook of the look: "0ms:811 (due 899; fright pull begun -85 ms after it heard the verdict, from 899)".
+The check times the slide from when the test's listener on the page's socket heard the verdict.
+That listener runs after the page's own (`party-client.js`, `onmessage`, set first), so after the page has handled the word and started the slide on its own clock; in this run the page's handling took 85 ms, and every frame of the slide looked early by that much.
+The page drew the slide right from its own start.
+Fix (`lobby/test/e2e-moves.mjs`): the slide is timed from the page's own start of it (the pull fright's `at`) when that lies between the message event's own time (`e.timeStamp`, before any listener ran) and the listener's stamp, the only moments it can be; a busy page only widens that bracket.
+A start outside it is timed from the stamp as before, and fails.
+
+### `npm test`: "two builds of one tree ... the local ones" timed out on a hosted runner
+
+On a GitHub-hosted runner the test ran 10.7 s against vitest's 5 s.
+#144 made the plain build once at collection, but each of these tests still built the tree once more inside the test with its own flags, and a build is over a second on an idle PC and far more on a small runner.
+Fix (`site/test/release.test.js`): every build of the group (the plain one, the local and production flags, and each flag alone) is made once at collection, and the tests only compare their release ids; the command line's complaint about a set of flags is kept with its build and checked in its test.
+No limit was raised.
+
+### `test:home`: "an upright phone: the hero comes in part by part (0 parts, done at 6570 ms)"
+
+Run 6 of this batch, the step started after waiting over a minute for a card token, beside the other steps.
+The hero's parts came in, but the page drew no frame for longer than they take (done at 6.6 s, against about 1.4 s in a run alone).
+The recorder put in the page (`recordEntrances`) counted a part at its `animationstart` only when that animation was still among the element's live ones and not endless, to leave out the endless shine.
+A page that draws no frame for longer than an entrance dispatches its start and its end together, and an entrance that has finished, filled `backwards`, is no longer among its live animations: every part was left out.
+The page was right.
+Fix (`site/test/e2e-home.mjs`): whether an animation is endless is read from the element's own style (`animation-name` and `animation-iteration-count`), which does not change when the animation ends.
+Run alone twice after: 7 parts on the phone, the laptop and with reduced motion, as before.
+
+### `test:counters`: "flat: Pat's phone draws the pawn jumping highest (0 against the slime's 0)"
+
+Run 7 of this batch; on the big screen the same check was not seen ("no frame fell inside it": under 3 frames in its whole 2.7 s watch).
+The pages were short of frames at that moment, and a jump lasts 520 ms (`JUMP_MS`): a page drawing a frame every second or so can draw the whole jump between two frames.
+The check took the highest frame of the whole watch against the lowest, so a jump drawn between frames read as no jump, and failed.
+Fix (`lobby/test/e2e-counters.mjs`): each page's height of each jump is read only from frames it drew near the top of that jump, from 35% to 65% of it (at least 91% of the top) by the page's own start of it (`jumpAt`, now read from the piece), against the frames where it stands.
+A jump with no frame near its top on a page is jumped again (up to three times), then not seen; a page that drew frames after it heard the jump and never began it fails, and so does a room that did not pass the jumps on.
+Run alone twice after, both looks: every page had 18 to 20 frames near each top, and drew 136 against 110 in the flat look.
+
+### Not seen in this batch
+
+The walking speeds in `test:counters` and the 10 s wait in match 2 of `test:paper-masks` (both under "Not reproduced" above) did not fail in any run of this batch, and nothing was changed for them.
+In every whole run that reached them, each page drew each walk within 1% of its speed.
+
+### A failure that was the method's own: a Worker rebuilt in the middle of a run
+
+One single-step run of `test:moves` (3D) failed its last section: Pat's view never stood in, Rob's hook and legs never reached the room.
+`wrangler dev` watches the whole working tree, and a test file was edited while the step ran: the local Worker rebuilt ("... changed, restarting build"), its build had another release id, and every page reloaded itself in the middle of the section.
+Nothing in the game or the check was wrong; no file may change in the tree while a step's local Worker serves it.
+The check's messages there now say what the room answered to the change of room, what Pat's page showed and which of the next view's files were held back, so that a real failure there says which it was.
+
+### After
+
+Whole gate runs at the PC's normal load (load average 0.4 to 6.1), one after another: run 1 failed the pull in `test:moves`, runs 2 to 5 passed with the fixes as they came in, run 6 failed the hero in `test:home` and run 7 the jump in `test:counters` (all three fixed above).
+Then three whole runs in a row on the final commit, reported in its pull request.
+`test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
+The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.

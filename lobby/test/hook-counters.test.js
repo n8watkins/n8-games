@@ -576,6 +576,19 @@ describe("steal: a robot hooks a piece another robot is pulling (the later hook 
     expect(core.members[0].pulled).toBeNull();
   });
 
+  it("is a steal however late the room wakes to judge the later hook", () => {
+    // The room wakes when it can: a gate run once judged Ada's hook so long after Rob's pull that
+    // Bo, still safe from it, was no longer among what her hook could catch, and the room said
+    // miss. What her tip met in the air decides, not when the room woke.
+    for (const late of [0, 300, 700, 1000, 1400]) {
+      const core = setup(250);
+      const { hk, at } = judged(core, 0, 2000);
+      expect(hk).toMatchObject({ o: "pull", to: 1 });
+      const adas = [...core.dueHooks(at + late + 5), ...run(core, at + late + 10, at + late + 2000)].find((m) => m.s === 2);
+      expect(adas, `woken ${late} ms after Rob's pull`).toMatchObject({ o: "pull", to: 1, st: 0 });
+    }
+  });
+
   it("lets a piece that has arrived be: a hook that reaches it after its pull passes over it", () => {
     const core = setup(420);
     const out = run(core, 2000, 3200);

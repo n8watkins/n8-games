@@ -46,7 +46,7 @@ import { BUMP_BEHIND, BUMP_REACH, CHARGE_HOLD_MS, CHARGE_MIN_MS, COOLDOWN_SLACK_
 import { BOO_LATE_MS, FADE_MS, SCARE_LANDING, SPOOK_FAR, SPOOK_LANDING, SPOOK_REACH, bigScared, fadeLeft, isFaded, mayFade, maySpook, scared, spooked } from "../shared/ghost.js";
 import { COUNTER_SAFE_MS, HOOK_SCARE_MS, TOUCH_GRACE_MS, slideLanding, touchAt } from "../shared/moves.js";
 import { CURL_CONTACT, CURL_MS, DOMINO_CONTACT, GOO_REACH, POP_MS, STICK_APART, STICK_MS, SWALLOW_MS, SWALLOW_OUT, curlDistance, curlReaches, flightReaches } from "../shared/counters.js";
-import { BONK_MS, COUNTER_LAG_MS, FREED_MS, HOOK_BACK_MS, HOOK_HAND, HOOK_HOLD, HOOK_LATE_MS, HOOK_LIFE_MS, PULLED_SAFE_MS, PULL_MS, STILT_MS, TRAIN_MS, TUG_HOLD_MS, TUG_MS, battedAway, chainInReach, counterable, firstCatch, hookEndsAt, hookLeft, isUp, jumpedOver, mayHook, mayStilt, pullAt, stiltLeft } from "../shared/robot.js";
+import { BONK_MS, COUNTER_LAG_MS, FREED_MS, HOOK_AIM_MS, HOOK_BACK_MS, HOOK_HAND, HOOK_HOLD, HOOK_LATE_MS, HOOK_LIFE_MS, PULLED_SAFE_MS, PULL_MS, STILT_MS, TRAIN_MS, TUG_HOLD_MS, TUG_MS, battedAway, chainInReach, counterable, firstCatch, hookEndsAt, hookLeft, isUp, jumpedOver, mayHook, mayStilt, pullAt, stiltLeft } from "../shared/robot.js";
 import { ABSORB_MS, HARDEN_MS, SHOVE_AHEAD, SHOVE_FAR, SHOVE_LATE_MS, SHOVE_REACH, SHOVE_SLACK, SHOVE_STEP, isHard, isSoft, mayShove, maySlime, shoved, slimeLeft } from "../shared/slime.js";
 import { DEFAULT_ROOM, ROOM_COOLDOWN_MS, isRoom, roomLocked, wallFor } from "../shared/rooms.js";
 import { COLOUR_PRESETS, DEFAULT_CHARACTER, LOOK_COOLDOWN_MS, LOOK_SLACK_MS, characterOr, cleanColour, moveOf, readLook } from "../shared/characters.js";
@@ -1353,8 +1353,13 @@ export class LobbyCore {
    * followed along its pull (shared/robot.js, pullAt).
    */
   hookTargets(m, now) {
+    // A pull is one to take the piece from while it overlaps the tip's flight: judged by the hook's
+    // own times, never by when the room woke to judge it. (Measured from `now`, a room that woke
+    // late for the later hook found the piece still safe from its pull but no longer among what the
+    // hook could catch, and called a steal a miss.)
+    const inFlight = (p) => p.at + PULL_MS >= m.hook.at + HOOK_AIM_MS && Math.min(p.at, p.struck ?? p.at) <= hookEndsAt(m.hook);
     return this.present()
-      .filter((o) => o.seat !== m.seat && !m.hook.past.includes(o.seat) && (!isSafe(o, now) || (!!o.pull && this.stealable(o, m, o.pull.at) && now - o.pull.at <= PULL_MS + HOOK_LIFE_MS)))
+      .filter((o) => o.seat !== m.seat && !m.hook.past.includes(o.seat) && (!isSafe(o, now) || (!!o.pull && this.stealable(o, m, o.pull.at) && inFlight(o.pull))))
       .map((o) => {
         const pull = o.pull && o.pull.rev === o.rev ? o.pull : null;
         return { seat: o.seat, at: (t) => (pull && t <= pull.at + PULL_MS ? (t <= pull.at ? pull.from : pullAt(pull, t)) : posAt(o, t)) };

@@ -101,6 +101,8 @@ function pageHelpers() {
       dizzy: flat ? shown(g?.querySelector(".pawn-shut")) : !!p.body?.shut?.visible,
       // How far off the floor its body is drawn: world units in the flat look, metres in 3D.
       rise: flat ? (p.rise ?? 0) : (p.body?.group?.position.y ?? 0),
+      // When the page began the piece's last jump, on its own clock (both looks keep it on the piece).
+      jumpAt: Number.isFinite(p.jumpAt) ? p.jumpAt : null,
       fright: p.fright?.kind ?? null,
       knock: !!p.knock,
       charging: !!p.attack?.charging,
@@ -585,23 +587,47 @@ try {
       seen(floating.ok, `${look}: ${name} draws the ghost come to rest at ${rest[A].x}, past where it stopped (${floating.story})`);
     }
     // The jump: Bo (a pawn) and Cy (a slime) jump at once.
-    await watchAll([B, C], 1200);
-    mark = ada.seen.length;
-    for (const c of [bo, cy]) c.send({ t: "m", x: rest[c.seat].x, d: 0, r: c.rev, j: 1 });
-    await after((m) => m.t === "m" && m.s === C && m.j, ROOM_WAIT_MS, mark);
-    await drawnPast([B, C], (m) => m.t === "m" && m.j !== undefined, JUMP_MS + 100);
-    for (const [name, page] of pages) {
-      const rise = async (s) => {
-        const path = await pathOf(page, s);
-        if (path.length < 3) return null;
-        const floor = Math.min(...path.map((f) => f.rise));
-        return Math.max(...path.map((f) => f.rise)) - floor;
-      };
-      const [pawn, slime] = [await rise(B), await rise(C)];
-      // A frame near the top of each jump shows it; the pawn's goes higher by about the rule's share.
-      const ok = pawn === null || slime === null ? null : pawn > slime * 1.12;
-      seen(ok, `${look}: ${name} draws the pawn jumping highest (${Math.round(pawn ?? -1)} against the slime's ${Math.round(slime ?? -1)}; the rule: ${JUMP_HEIGHT} and ${LOW_JUMP_HEIGHT})`);
+    // Each page's height of each jump is read from a frame it drew near the top (from 35% to 65% of
+    // the jump, by the page's own start of it: at least 91% of the top), against the frames where it
+    // stands. A page short of frames can draw the whole jump (520 ms) between two of them: once, in a
+    // gate run, the big screen drew under 3 frames in 2.7 s and the phone none in the jump, and the
+    // check, which took the highest frame of the whole watch, read that as no jump at all. A jump
+    // with no frame near its top on some page is jumped again (TRIES), then not seen; a page that
+    // drew frames after it heard the jump and never began it still fails.
+    const jumped = new Map(pages.map(([name]) => [name, { ok: null, story: "" }]));
+    for (let attempt = 1; attempt <= TRIES && [...jumped.values()].some((j) => j.ok === null); attempt++) {
+      if (attempt > 1) await sleep(JUMP_MS + 300);
+      await watchAll([B, C], 1200);
+      mark = ada.seen.length;
+      for (const c of [bo, cy]) c.send({ t: "m", x: rest[c.seat].x, d: 0, r: c.rev, j: 1 });
+      await after((m) => m.t === "m" && m.s === C && m.j, ROOM_WAIT_MS, mark);
+      await drawnPast([B, C], (m) => m.t === "m" && m.j !== undefined, JUMP_MS + 100);
+      const relayed = [B, C].map((s) => ada.seen.slice(mark).some((m) => m.t === "m" && m.s === s && m.j));
+      for (const [name, page] of pages) {
+        if (jumped.get(name).ok !== null) continue;
+        const heard = await heardOn(page, (m) => m.t === "m" && m.j !== undefined);
+        const height = async (s) => {
+          const path = await pathOf(page, s);
+          const heardAt = heard.filter((m) => m.s === s).at(-1)?.at ?? null;
+          // (The page begins it as it handles the word, before this watch's listener stamps it: by as
+          // long as its handling takes, never a jump's length.)
+          const start = path.filter((f) => heardAt !== null && f.jumpAt !== null && f.jumpAt > heardAt - JUMP_MS).at(-1)?.jumpAt ?? null;
+          const after_ = heardAt === null ? [] : path.filter((f) => f.t > heardAt);
+          if (start === null) return { top: null, never: after_.length > 0, story: `${path.length} frames, ${heardAt === null ? "never heard it" : `${after_.length} after it heard it, none in a jump`}` };
+          const standing = path.filter((f) => f.t < start || f.t >= start + JUMP_MS);
+          const near = path.filter((f) => f.t >= start + 0.35 * JUMP_MS && f.t <= start + 0.65 * JUMP_MS);
+          const floor = standing.length ? Math.min(...standing.map((f) => f.rise)) : null;
+          const top = near.length && floor !== null ? Math.max(...near.map((f) => f.rise)) - floor : null;
+          return { top, never: false, story: `${path.length} frames, ${near.length} near the top, ${standing.length} standing` };
+        };
+        const [pawn, slime] = [await height(B), await height(C)];
+        const story = `${Math.round(pawn.top ?? -1)} against the slime's ${Math.round(slime.top ?? -1)}; the rule: ${JUMP_HEIGHT} and ${LOW_JUMP_HEIGHT}; the pawn: ${pawn.story}; the slime: ${slime.story}; the room relayed the jumps: ${relayed.join(", ")}; jump ${attempt}`;
+        // The pawn's goes higher by about the rule's share (a frame near the top is within 9% of it).
+        const ok = pawn.never || slime.never || !relayed.every(Boolean) ? false : pawn.top === null || slime.top === null ? null : pawn.top > slime.top * 1.12;
+        jumped.set(name, { ok, story });
+      }
     }
+    for (const [name] of pages) seen(jumped.get(name).ok, `${look}: ${name} draws the pawn jumping highest (${jumped.get(name).story})`);
 
     // ================================================================ the hook's counters
     /** A bare socket's piece stood at x, facing `face`. */
