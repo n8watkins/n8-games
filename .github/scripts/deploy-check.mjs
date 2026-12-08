@@ -36,7 +36,7 @@ export function gateDecision(gh, sha) {
   const runs = (Array.isArray(gh.runs) ? gh.runs : []).filter((r) => r?.headSha === sha && TRUSTED_EVENTS.includes(r.event));
   if (!runs.length) return fallback(`no ${GATE_WORKFLOW} run on ${short} (from a push to main or "Run workflow")`);
   const green = runs.find((r) => r.status === "completed" && r.conclusion === "success");
-  if (green) return { skipLocal: true, line: `GitHub gate: passed on ${short} (${green.url}); skipping the local browser steps.` };
+  if (green) return { skipLocal: true, line: `GitHub gate: passed on ${short} (${green.url}); running here only the steps it leaves out.` };
   const latest = [...runs].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
   if (latest.status !== "completed") return fallback(`the run on ${short} is still ${latest.status.replace(/_/g, " ")} (${latest.url})`);
   return fallback(`the run on ${short} ended ${latest.conclusion || "without a result"} (${latest.url})`);

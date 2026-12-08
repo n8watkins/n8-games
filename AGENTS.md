@@ -49,7 +49,7 @@ The global rules file (branches, pull requests, no merging without the owner's w
   GPU pixels differ from software ones and can change with a driver update, so any stored-image comparison must run on software.
 - `npm run gate` runs the full gate on any tree: the unit tests, then every end-to-end step in `STEPS` in `.github/scripts/predeploy-steps.mjs`, each against a local Worker.
   That list is the one place that says what the gate runs (18 steps); read it rather than a copy here.
-- The GitHub workflow `predeploy-gate` (`.github/workflows/predeploy-gate.yml`) runs the same steps sharded: a job reads the list (`predeploy.mjs --list`), then each step runs on a runner of its own (`predeploy.mjs --step=<script>`, a fresh local Worker, software rendering), all at once with `fail-fast` off, beside one `unit-tests` job.
+- The GitHub workflow `predeploy-gate` (`.github/workflows/predeploy-gate.yml`) runs the same steps sharded, except those marked `local` there (`test:cork`, whose 3D battle cannot keep up in software; a deploy runs it on the owner's PC): a job reads the list (`predeploy.mjs --list`), then each step runs on a runner of its own (`predeploy.mjs --step=<script>`, a fresh local Worker, software rendering), all at once with `fail-fast` off, beside one `unit-tests` job.
   Its final job, `gate`, passes only when all of them did: one result per commit.
   It runs on every push to `main`, on pull requests that change the games, the kit, the party room, the site, the build scripts or the gate (the `paths` list is in the workflow), and by hand ("Run workflow").
   A newer push to a pull request cancels its older run; runs on `main` are never cancelled.
@@ -79,7 +79,7 @@ The short form, with the full checklist in `DEPLOY.md`:
 2. `npx wrangler whoami` names account `b2c564cf83cb9184dd6d7cc4ff8b38bf`.
 3. `npm run deploy` (it is `wrangler deploy --env=''`; never deploy `--env local`).
    npm runs a script named `pre<name>` before `npm run <name>`, so `npm run deploy` runs `predeploy` first by itself: it refuses at once a tree a deploy may not ship (uncommitted or untracked changes, a commit not on `origin/main`, `RELEASE_ALLOW_DIRTY` set; `scripts/release.mjs`).
-   Then it asks GitHub (`gh`) for the `predeploy-gate` run on this exact commit: if it passed, the local browser steps are skipped and the deploy goes on to wrangler's build and upload; if it is still running, failed or missing, or `gh` is missing or not logged in, it says which in one line, runs the whole gate here, and stops if it fails.
+   Then it asks GitHub (`gh`) for the `predeploy-gate` run on this exact commit: if it passed, only the steps that workflow leaves out (`local`) run here and the deploy goes on to wrangler's build and upload; if it is still running, failed or missing, or `gh` is missing or not logged in, it says which in one line, runs the whole gate here, and stops if it fails.
    `npm run deploy:check` makes the same checks and says what a deploy would do now, then stops before any gate or upload.
    Do not run the gate before it: that runs the gate twice.
    `npm run gate` runs the gate alone, on any tree, without deploying.
