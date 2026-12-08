@@ -45,18 +45,25 @@ describe("a solo run played again", () => {
     }
   });
 
-  it("comes to the score the page showed over many seeds, also when dead-centre hits gave corks back", () => {
+  // The 60 runs are played 5 to a test (all of them in one test took 0.4 s on an idle PC and
+  // past 5 s on a busy one), the seeds drawn first in the order the one loop drew them, and the
+  // last test checks what the batches showed together (the tests of a file run in order).
+  describe("comes to the score the page showed over many seeds, also when dead-centre hits gave corks back", () => {
     const random = rng(2026);
+    const seeds = Array.from({ length: 60 }, () => Math.floor(random() * 2 ** 32));
     let given = 0;
-    for (let i = 0; i < 60; i++) {
-      const seed = Math.floor(random() * 2 ** 32);
-      const { score, run } = playSolo({ seed, countIn: [0, 1, 1.2, COUNT_IN][i % 4], frames: i });
-      if (run.shots.length > 35) given++;
-      expect(run.shots.length).toBeLessThanOrEqual(MAX_RUN_SHOTS);
-      expect(scoreRun(run), `seed ${seed}`).toBe(score);
-    }
-    // Runs that fired more than a round's corks are common: the bound is the lever, not the tray.
-    expect(given).toBeGreaterThan(0);
+    it.each(Array.from({ length: 12 }, (_, b) => b * 5))("plays the 5 runs from %i", (first) => {
+      for (let i = first; i < first + 5; i++) {
+        const seed = seeds[i];
+        const { score, run } = playSolo({ seed, countIn: [0, 1, 1.2, COUNT_IN][i % 4], frames: i });
+        if (run.shots.length > 35) given++;
+        expect(run.shots.length).toBeLessThanOrEqual(MAX_RUN_SHOTS);
+        expect(scoreRun(run), `seed ${seed}`).toBe(score);
+      }
+    });
+    it("had runs that fired more than a round's corks: the bound is the lever, not the tray", () => {
+      expect(given).toBeGreaterThan(0);
+    });
   });
 
   it("comes to the score of a run begun by taking the gun from the house", () => {
@@ -119,26 +126,26 @@ describe("a solo run played again", () => {
 });
 
 describe("what the page records", () => {
-  it("holds only corks the stall took: a click while a cork waits for its step is refused, not recorded", () => {
-    // The worst honest case: three clicks every frame, at 30 and at 120 frames a second.
-    for (const hz of [30, 120]) {
-      for (let i = 0; i < 20; i++) {
-        const seed = i * 7919 + 1;
-        const s = new LocalSession({ seed, seats: [{ seat: 0, name: "You", kind: "human" }], mySeat: 0, countIn: 0 });
-        let refused = 0;
-        for (let n = 0; !s.over && n < 40000; n++) {
-          const b = game.bot(s.state, 0, s.now);
-          const aim = b.length ? b[0].f.slice(1) : [((n * 37) % 240) / 100 - 1.2, 0.8 + ((n * 13) % 180) / 100];
-          for (let k = 0; k < 3; k++) if (!s.fire(aim[0], aim[1])) refused++;
-          expect(s.sims[0].pending.length).toBeLessThanOrEqual(1);
-          s.advance(1 / hz);
-        }
-        expect(refused).toBeGreaterThan(0);
-        expect(s.shots.length).toBeLessThanOrEqual(MAX_RUN_SHOTS);
-        // Every cork recorded was fired by the stall (none waits, none was turned away at the door).
-        expect(s.sims[0].shots).toBe(s.shots.length);
-        expect(scoreRun({ seed, countIn: 0, shots: JSON.parse(JSON.stringify(s.shots)), v: RUN_VERSION })).toBe(s.sims[0].score);
+  // The worst honest case: three clicks every frame, at 30 and at 120 frames a second. Five seeds
+  // to a test (the 40 runs in one test took 0.4 s on an idle PC and past 5 s on a busy one).
+  const stallCases = [30, 120].flatMap((hz) => [0, 5, 10, 15].map((first) => [hz, first]));
+  it.each(stallCases)("holds only corks the stall took: a click while a cork waits for its step is refused, not recorded (%i frames a second, seeds %i to +4)", (hz, first) => {
+    for (let i = first; i < first + 5; i++) {
+      const seed = i * 7919 + 1;
+      const s = new LocalSession({ seed, seats: [{ seat: 0, name: "You", kind: "human" }], mySeat: 0, countIn: 0 });
+      let refused = 0;
+      for (let n = 0; !s.over && n < 40000; n++) {
+        const b = game.bot(s.state, 0, s.now);
+        const aim = b.length ? b[0].f.slice(1) : [((n * 37) % 240) / 100 - 1.2, 0.8 + ((n * 13) % 180) / 100];
+        for (let k = 0; k < 3; k++) if (!s.fire(aim[0], aim[1])) refused++;
+        expect(s.sims[0].pending.length).toBeLessThanOrEqual(1);
+        s.advance(1 / hz);
       }
+      expect(refused).toBeGreaterThan(0);
+      expect(s.shots.length).toBeLessThanOrEqual(MAX_RUN_SHOTS);
+      // Every cork recorded was fired by the stall (none waits, none was turned away at the door).
+      expect(s.sims[0].shots).toBe(s.shots.length);
+      expect(scoreRun({ seed, countIn: 0, shots: JSON.parse(JSON.stringify(s.shots)), v: RUN_VERSION })).toBe(s.sims[0].score);
     }
   });
 });

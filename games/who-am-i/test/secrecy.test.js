@@ -114,39 +114,46 @@ describe("no view ever holds the viewer's own name before the reveal", () => {
     expect(holds({ src: withPicture.picture.imageUrl }, withPicture.id)).toBe(true);
   });
 
-  it("across 300 random matches, every state, every viewer", () => {
-    let states = 0;
-    let rounds = 0;
-    let hints = 0;
-    for (let seed = 1; seed <= 300; seed++) {
+  // The 300 matches are played one to a test (all of them in one test took 8 s on an idle PC and
+  // 27 s on a busy one), and the last test checks what they covered together: matches, states,
+  // rounds and hints (the tests of a file run in order).
+  describe("across 300 random matches, every state, every viewer", () => {
+    const covered = { seeds: 0, states: 0, rounds: 0, hints: 0 };
+    it.each(Array.from({ length: 300 }, (_, b) => 1 + b))("plays seed %i", (seed) => {
       const t = randomMatch(seed);
       for (const [i, state] of t.history.entries()) {
         for (const viewer of viewersOf(state)) checkView(state, viewer, `seed ${seed}, state ${i} (${state.phase}, round ${state.round?.n})`);
-        states++;
-        if (state.round?.hints && Object.keys(state.round.hints).length) hints++;
+        covered.states++;
+        if (state.round?.hints && Object.keys(state.round.hints).length) covered.hints++;
       }
-      rounds += t.state.summary?.n ?? 0;
-    }
-    // The walk really covered matches, rounds and hints.
-    expect(states).toBeGreaterThan(10_000);
-    expect(rounds).toBeGreaterThan(300);
-    expect(hints).toBeGreaterThan(500);
-  }, 120_000);
+      covered.rounds += t.state.summary?.n ?? 0;
+      covered.seeds++;
+    });
+    it("the walk really covered matches, rounds and hints", () => {
+      expect(covered.seeds).toBe(300);
+      expect(covered.states).toBeGreaterThan(10_000);
+      expect(covered.rounds).toBeGreaterThan(300);
+      expect(covered.hints).toBeGreaterThan(500);
+    });
+  });
 
-  it("never holds the secret, anything drawn from it, the generator's position or the deck in any view", () => {
-    for (const seed of [123456789, 987654321]) {
-      const t = randomMatch(seed, 3);
-      const secret = t.state.secret;
-      // Every 8-hex-digit piece of the secret, and the first draws' digests as numbers and hex.
-      const pieces = Array.from({ length: secret.length - 7 }, (_, i) => secret.slice(i, i + 8));
-      const drawn = Array.from({ length: t.state.draws }, (_, n) => draw(secret, n));
-      for (const state of t.history) {
-        for (const viewer of viewersOf(state)) {
-          const json = JSON.stringify(view(state, viewer));
-          for (const piece of pieces) expect(json).not.toContain(piece);
-          for (const x of drawn) expect(json).not.toContain(String(x).slice(2, 12));
-          expect(json).not.toMatch(/"(secret|draws|rng|idKey|seed|usedIds|assign)"/);
-        }
+  // One test a seed: each plays a match and checks every view of every state against the secret's
+  // pieces, which is most of a second's work on an idle machine and several under load.
+  it.each([123456789, 987654321])("never holds the secret, anything drawn from it, the generator's position or the deck in any view (seed %i)", (seed) => {
+    const t = randomMatch(seed, 3);
+    const secret = t.state.secret;
+    // Every 8-hex-digit piece of the secret, and the first draws' digests as numbers and hex.
+    const pieces = Array.from({ length: secret.length - 7 }, (_, i) => secret.slice(i, i + 8));
+    const drawn = Array.from({ length: t.state.draws }, (_, n) => String(draw(secret, n)).slice(2, 12));
+    // Looked for with a plain includes, once a view; an expect for each of hundreds of needles in
+    // each of thousands of views was most of this test's time. The first needle found is reported.
+    const needles = [...pieces, ...drawn];
+    for (const state of t.history) {
+      for (const viewer of viewersOf(state)) {
+        const json = JSON.stringify(view(state, viewer));
+        const found = needles.find((needle) => json.includes(needle));
+        expect(found, `seed ${seed}: a view of viewer ${viewer} holds ${found}`).toBeUndefined();
+        expect(json).not.toMatch(/"(secret|draws|rng|idKey|seed|usedIds|assign)"/);
       }
     }
   });
@@ -166,40 +173,53 @@ function redeal(state, seats, rnd) {
 }
 
 describe("a view is the same whatever name the viewer was dealt", () => {
-  it("a player's view does not change when their own name is swapped (before they ask for a hint)", () => {
-    let compared = 0;
-    for (let seed = 1; seed <= 120; seed++) {
-      const rnd = testRandom(seed);
-      const t = randomMatch(seed);
-      for (const state of t.history) {
-        if (state.phase !== "playing") continue;
-        for (const p of state.players) {
-          if (state.round.hints[String(p.seat)]) continue; // a hint about your own name is the point of a hint
-          const swapped = redeal(state, [p.seat], rnd);
-          expect(view(swapped, p.seat)).toEqual(view(state, p.seat));
-          compared++;
-        }
-      }
-    }
-    expect(compared).toBeGreaterThan(2_000);
-  }, 60_000);
+  // Each of these is played in batches of 20 of its 120 seeds, a test to a batch (each seed has
+  // its own random stream, so a batch is the same work as its part of one long loop), and a last
+  // test checks how much the batches compared together.
+  const batches = Array.from({ length: 6 }, (_, b) => 1 + b * 20);
 
-  it("a watcher's and the big screen's views do not change when both names are swapped", () => {
+  describe("a player's view does not change when their own name is swapped (before they ask for a hint)", () => {
     let compared = 0;
-    for (let seed = 1; seed <= 120; seed++) {
-      const rnd = testRandom(seed + 1);
-      const t = randomMatch(seed, 3);
-      for (const state of t.history) {
-        if (state.phase !== "playing" || Object.keys(state.round.hints).length) continue;
-        const swapped = redeal(state, state.round.order, rnd);
-        for (const viewer of [...state.watchers, -1, 99]) {
-          expect(view(swapped, viewer)).toEqual(view(state, viewer));
-          compared++;
+    it.each(batches)("the 20 seeds from %i", (first) => {
+      for (let seed = first; seed < first + 20; seed++) {
+        const rnd = testRandom(seed);
+        const t = randomMatch(seed);
+        for (const state of t.history) {
+          if (state.phase !== "playing") continue;
+          for (const p of state.players) {
+            if (state.round.hints[String(p.seat)]) continue; // a hint about your own name is the point of a hint
+            const swapped = redeal(state, [p.seat], rnd);
+            expect(view(swapped, p.seat)).toEqual(view(state, p.seat));
+            compared++;
+          }
         }
       }
-    }
-    expect(compared).toBeGreaterThan(2_000);
-  }, 60_000);
+    });
+    it("compared enough views, over all the seeds", () => {
+      expect(compared).toBeGreaterThan(2_000);
+    });
+  });
+
+  describe("a watcher's and the big screen's views do not change when both names are swapped", () => {
+    let compared = 0;
+    it.each(batches)("the 20 seeds from %i", (first) => {
+      for (let seed = first; seed < first + 20; seed++) {
+        const rnd = testRandom(seed + 1);
+        const t = randomMatch(seed, 3);
+        for (const state of t.history) {
+          if (state.phase !== "playing" || Object.keys(state.round.hints).length) continue;
+          const swapped = redeal(state, state.round.order, rnd);
+          for (const viewer of [...state.watchers, -1, 99]) {
+            expect(view(swapped, viewer)).toEqual(view(state, viewer));
+            compared++;
+          }
+        }
+      }
+    });
+    it("compared enough views, over all the seeds", () => {
+      expect(compared).toBeGreaterThan(2_000);
+    });
+  });
 
   it("the whole rest of a match looks the same to a player whatever they were dealt, until the reveal", () => {
     // Two copies of a match, dealt different names for seat 0, played with the same moves: seat 0
