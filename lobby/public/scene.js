@@ -14,7 +14,7 @@ import { EmoteFigure, Sticker, bodyTransform } from "./emotes/svg.js";
 import { IMPACT_MS } from "./shared/bump.js";
 import { OWN_FADED } from "./shared/ghost.js";
 import { MoveDraw } from "./move-draw.js";
-import { dropStilts, facingOf, gooNow, heardCannon, heardCharge, heardChargedKick, heardCut, heardEmpty, heardKickCounters, heardTouch, heardHook, heardShove, heardSlime, heardStilts, heardVerdict, hookNow, hookStop, netOf, refusedOwn, resumeMoves, startCharge, startGoo, startHook, startRelease, startStilts, stiltsNow } from "./move-state.js";
+import { dropStilts, easeToward, facingOf, gooNow, heardCannon, heardCharge, heardChargedKick, heardCut, heardEmpty, heardKickCounters, heardTouch, heardHook, heardShove, heardSlime, heardStilts, heardVerdict, hookNow, hookStop, netOf, refusedOwn, resumeMoves, startCharge, startGoo, startHook, startRelease, startStilts, stiltsNow } from "./move-state.js";
 import { STILT_RISE } from "./shared/robot.js";
 import { tagLevels } from "./tag-levels.js";
 import { standings } from "./shared/tonight.js";
@@ -27,8 +27,6 @@ const GREY = "#9b948b";
 const BADGE_COLOURS = { any: ["#3db8ff", "#06263a"], phones: ["#b79cf7", "#24124d"], screen: ["#ffc93c", "#3a2a00"] };
 const POSTER = { top: 140, height: 300 };
 const SIGN_TOP = 454;
-/** How quickly another player's piece closes on where it should be (per second). */
-const EASE = 14;
 
 export class Scene {
   /**
@@ -822,8 +820,7 @@ export class Scene {
       } else {
         // At its character's own speed, a floaty one easing as the room has it (shared/world.js).
         const target = posAt(p.net, now, p.kind.id);
-        p.rx += (target - p.rx) * (1 - Math.exp(-dt * EASE));
-        if (Math.abs(target - p.rx) < 0.3) p.rx = target;
+        easeToward(p, target, now);
         walking = p.net.d !== 0 && target > ROOM.minX && target < ROOM.maxX;
       }
       const flat = p.kind.flat;
