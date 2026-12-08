@@ -17,7 +17,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { launchBrowser } from "./browser.mjs";
 import { SCREEN_GRACE_MS } from "../server/lobby-core.js";
-import { BUMP_COOLDOWN_MS, DOWN_MS, FLIGHT_MS, HIT_PAUSE_MS, IMMUNE_MS, IMPACT_MS, KNOCK_MIN, STUN_MS, WINDUP_MS, knockLanding } from "../shared/bump.js";
+import { BUMP_COOLDOWN_MS, DOWN_MS, FLIGHT_MS, HIT_PAUSE_MS, IMMUNE_MS, IMPACT_MS, KNOCK_MIN, STUN_MS, WINDUP_MS, knockLanding, knockPose } from "../shared/bump.js";
 import { ROOM, boxCentre, lightAt, lightHalf } from "../shared/world.js";
 import { partyApi, sleep } from "./client.mjs";
 
@@ -440,11 +440,28 @@ try {
   const struck = attack.filter((f) => f.a.tilt < -30 && Math.abs(f.a.x - still.a.x) < 25);
   check(wound.length >= 2 && struck.length >= 2 && wound[0].t < struck[0].t, `on the big screen the bumper is lifted with its base swung back, then kicks it forward while its head stays put (${wound.length} frames wound up, ${struck.length} striking)`);
   check(frames.at(-1).a.x === still.a.x && frames.at(-1).a.tilt === 0, "and is back on its feet where it stood");
-  const flying = frames.filter((f) => f.v.y < still.v.y - 20 && Math.abs(f.v.tilt) > 15);
-  const flat = frames.filter((f) => Math.abs(f.v.tilt) > 85);
-  const squashed = frames.filter((f) => f.v.sx < 0.9);
+  // Each phase of the fall is judged by time, not by how many frames show it: a page drawing in
+  // software on a busy machine draws fewer frames (2 of the flat ones in a gate at 81% CPU), and a
+  // frame count is the page's frame rate, not the fall. How long each pose really lasts comes from
+  // knockPose itself (a piece's drawn height is its lift: bump-draw.js). The phase must be seen,
+  // and the frames just before and just after it, which bracket it, must be at least that far
+  // apart: a slow page only widens that bracket; a phase the page never draws still fails, and
+  // at a normal frame rate so does one cut short.
+  const phases = [
+    ["squashed", (p) => p.sx < 0.9, (f) => f.v.sx < 0.9],
+    ["in the air", (p) => p.lift > 20 && Math.abs(p.tilt) > 15, (f) => f.v.y < still.v.y - 20 && Math.abs(f.v.tilt) > 15],
+    ["flat on the floor", (p) => Math.abs(p.tilt) > 85, (f) => Math.abs(f.v.tilt) > 85],
+  ].map(([name, posed, drawn]) => {
+    let lasts = 0;
+    for (let ms = 0; ms < STUN_MS; ms++) if (posed(knockPose(ms, 0, 100))) lasts++;
+    const at = frames.map((f, i) => (drawn(f) ? i : -1)).filter((i) => i >= 0);
+    const before = frames[(at[0] ?? 0) - 1]?.t ?? -Infinity;
+    const after = frames[(at.at(-1) ?? frames.length) + 1]?.t ?? Infinity;
+    const bracket = at.length ? after - before : 0;
+    return { name, ok: at.length >= 1 && bracket >= lasts, said: `${at.length} frames ${name} in ${Math.round(bracket)} ms around them, of ${lasts} ms` };
+  });
   const last = frames.at(-1).v;
-  check(squashed.length >= 1 && flying.length >= 4 && flat.length >= 3, `the one hit is squashed, thrown through the air and tips right over (${squashed.length} frames squashed, ${flying.length} in the air, ${flat.length} flat on the floor)`);
+  check(phases.every((p) => p.ok), `the one hit is squashed, thrown through the air and tips right over (${phases.map((p) => p.said).join("; ")})`);
   check(Math.abs(last.x - landing) < 1 && last.tilt === 0 && Math.abs(last.y - still.v.y) < 1, `then rights itself where the room put it (x ${last.x}, upright)`);
   const firstMove = frames.find((f) => Math.abs(f.v.x - still.v.x) > 12)?.t ?? 0;
   const upAgain = frames.find((f) => f.t > firstMove && f.v.tilt === 0 && Math.abs(f.v.x - landing) < 1)?.t ?? Infinity;
