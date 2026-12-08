@@ -258,6 +258,12 @@ describe("the build's release record", () => {
   const built = build(OUT, { workerRelease: WORKER, git: CLEAN });
   const text = readFileSync(join(OUT, RELEASE_FILE), "utf8");
   const record = recordIn(text);
+  // The same code built again from another commit, made here with the build above (a test that
+  // built it would be a second build in one test).
+  const againDir = mkdtempSync(join(tmpdir(), "party-release-again-"));
+  afterAll(() => rmSync(againDir, { recursive: true, force: true }));
+  build(againDir, { git: { commit: "ffffffffffff", dirty: true, pushed: false, paths: [] } });
+  const again = recordIn(readFileSync(join(againDir, RELEASE_FILE), "utf8"));
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 
   it("is at /release.js and written the same for the Worker; the pages' own, in the release's folder, holds its id and the site's version", () => {
@@ -354,15 +360,8 @@ describe("the build's release record", () => {
   });
 
   it("keeps its id when the same code is built again from another commit", () => {
-    const again = mkdtempSync(join(tmpdir(), "party-release-again-"));
-    try {
-      build(again, { git: { commit: "ffffffffffff", dirty: true, pushed: false, paths: [] } });
-      const second = recordIn(readFileSync(join(again, RELEASE_FILE), "utf8"));
-      expect(second.id).toBe(record.id);
-      expect(second).toMatchObject({ commit: "ffffffffffff", dirty: true, pushed: false });
-    } finally {
-      rmSync(again, { recursive: true, force: true });
-    }
+    expect(again.id).toBe(record.id);
+    expect(again).toMatchObject({ commit: "ffffffffffff", dirty: true, pushed: false });
   });
 
   it("is a module that exports RELEASE, frozen", async () => {
@@ -453,19 +452,25 @@ describe("two builds of one tree", () => {
     expect(idOf({ ...site, "previewer/index.html": "x" })).not.toBe(idOf(site));
   });
 
-  it("are one release with the exact flags the gate's Workers build with: the local ones and the production settings", () => {
-    const local = flagsOf("local");
-    const production = flagsOf("");
-    expect(local).toContain("--preview");
-    expect(production).toContain("--production");
-    const ids = [idBuiltWith(local), idBuiltWith(production), idBuiltWith([])];
-    expect(new Set(ids).size, ids.join(" ")).toBe(1);
-  }, 120_000);
+  // Each build is over a second (several under load), so no test does more than one: the plain
+  // build is made once with the others at collection, and each test builds with one set of flags.
+  const plain = idBuiltWith([]);
 
-  it("are one release with every flag the build takes: none of them changes a file a deploy ships", () => {
-    const plain = idBuiltWith([]);
-    for (const flag of Object.keys(BUILD_FLAGS)) expect(idBuiltWith([flag]), flag).toBe(plain);
-  }, 120_000);
+  it("are one release with the exact flags the gate's Workers build with: the local ones", () => {
+    const local = flagsOf("local");
+    expect(local).toContain("--preview");
+    expect(idBuiltWith(local)).toBe(plain);
+  });
+
+  it("are one release with the exact flags the gate's Workers build with: the production settings", () => {
+    const production = flagsOf("");
+    expect(production).toContain("--production");
+    expect(idBuiltWith(production)).toBe(plain);
+  });
+
+  it.each(Object.keys(BUILD_FLAGS))("are one release with the flag %s: it changes no file a deploy ships", (flag) => {
+    expect(idBuiltWith([flag]), flag).toBe(plain);
+  });
 
   it("refuses a flag it does not know, so a new one is in BUILD_FLAGS and in the test above", () => {
     expect(readArgs(["node", "x", "--prevew"]).problem).toMatch(/--prevew is not a flag/);
@@ -504,6 +509,21 @@ describe("a build that carries the releases before it", () => {
   // The release from before there were folders: every file at its own address.
   const old = made("a0", { flat: true });
   const alone = made("a4");
+  // Every other build the tests below look at, made once here with the others: each is over a
+  // second (several under load), and a test that built its own would run past the limit on a busy PC.
+  const afterOld = made("a5", { carry: [old] });
+  const afterFirst = made("a6", { carry: [afterOld, old] });
+  const third = made("a7", { carry: [afterFirst, afterOld, old] });
+  const carryingTwo = made("a4", { carry: [two, one] });
+  const carryingMany = made("a4", { carry: [alone, three, three, two, one] });
+  const asked = [];
+  const carryingByFunction = made("a4", {
+    carry: (id) => {
+      asked.push(id);
+      return [one];
+    },
+  });
+  const carryingOld = made("a4", { carry: [old] });
 
   it("builds the site as it was before release folders when asked to (a test build), with that build's own id", () => {
     expect(old.record.id).toBe(flatReleaseId(old.dir, "a0"));
@@ -514,7 +534,7 @@ describe("a build that carries the releases before it", () => {
   });
 
   it("holds each one's folder beside its own, lists them newest first, and keeps its own id", () => {
-    const next = made("a4", { carry: [two, one] });
+    const next = carryingTwo;
     expect(next.id).toBe(alone.id);
     expect(next.record.carries).toEqual([{ id: two.id, commit: two.commit }, { id: one.id, commit: one.commit }]);
     for (const id of [next.id, two.id, one.id]) expect(exists(next.dir, `r/${id}/lobby/main.js`), id).toBe(true);
@@ -541,7 +561,7 @@ describe("a build that carries the releases before it", () => {
       expect(map).toContain(`/r/${id}/cork-and-bell/game/vendor/three.module.js`);
       return `'sha256-${createHash("sha256").update(map).digest("base64")}'`;
     };
-    const next = made("a4", { carry: [two, one] });
+    const next = carryingTwo;
     const hashes = [hashOfMap(next.dir, next.id), hashOfMap(two.dir, two.id), hashOfMap(one.dir, one.id)];
     expect(new Set(hashes).size).toBe(3);
     const policies = readFileSync(join(next.dir, "_headers"), "utf8").split("\n").filter((line) => line.startsWith("  Content-Security-Policy:"));
@@ -558,25 +578,19 @@ describe("a build that carries the releases before it", () => {
 
   it(`carries ${CARRIED_RELEASES} at most, never itself, and none twice`, () => {
     expect(CARRIED_RELEASES).toBe(2);
-    const next = made("a4", { carry: [alone, three, three, two, one] });
+    const next = carryingMany;
     expect(next.record.carries.map((c) => c.id)).toEqual([three.id, two.id]);
     expect(exists(next.dir, `r/${one.id}/lobby/main.js`)).toBe(false);
   });
 
   it("asks what to carry once it knows its own id, when given a function", () => {
-    const asked = [];
-    const next = made("a4", {
-      carry: (id) => {
-        asked.push(id);
-        return [one];
-      },
-    });
+    const next = carryingByFunction;
     expect(asked).toEqual([alone.id]);
     expect(next.record.carries.map((c) => c.id)).toEqual([one.id]);
   });
 
   it("carries the release from before the folders at its old addresses, under this release's own pages", () => {
-    const first = made("a4", { carry: [old] });
+    const first = carryingOld;
     expect(first.id).toBe(alone.id);
     expect(first.record.carries).toEqual([{ id: old.id, commit: old.commit }]);
     // What a page still open on the old release loads later: a module by its old address, with what it imports, and its media.
@@ -592,16 +606,15 @@ describe("a build that carries the releases before it", () => {
   });
 
   it("goes on carrying it one release later, beside the first release with folders", () => {
-    const first = made("a5", { carry: [old] });
-    const second = made("a6", { carry: [first, old] });
-    expect(second.record.carries.map((c) => c.id)).toEqual([first.id, old.id]);
-    expect(exists(second.dir, `r/${first.id}/lobby/main.js`)).toBe(true);
-    expect(readFileSync(join(second.dir, "lobby", "main.js")).equals(readFileSync(join(old.dir, "lobby", "main.js")))).toBe(true);
-    // And lets it go after that: the third release with folders has only folders.
-    const third = made("a7", { carry: [second, first, old] });
-    expect(third.record.carries.map((c) => c.id)).toEqual([second.id, first.id]);
+    expect(afterFirst.record.carries.map((c) => c.id)).toEqual([afterOld.id, old.id]);
+    expect(exists(afterFirst.dir, `r/${afterOld.id}/lobby/main.js`)).toBe(true);
+    expect(readFileSync(join(afterFirst.dir, "lobby", "main.js")).equals(readFileSync(join(old.dir, "lobby", "main.js")))).toBe(true);
+  });
+
+  it("lets it go after that: the third release with folders has only folders", () => {
+    expect(third.record.carries.map((c) => c.id)).toEqual([afterFirst.id, afterOld.id]);
     expect(exists(third.dir, "lobby/main.js")).toBe(false);
-  }, 60_000);
+  });
 });
 
 describe("the release line on the pages", () => {

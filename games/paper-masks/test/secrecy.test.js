@@ -229,14 +229,16 @@ describe("secrecy: swapping two authors changes nothing anyone else can see", ()
     [5, 2, 4],
     [8, 1, 6],
   ]) {
-    it(`${n} seats, seats ${A} and ${B} swap, until their cards are revealed`, () => {
-      for (const seed of ["s1", "s2", "s3"]) expect(swapRun(n, seed, A, B, { skipAB: false })).toBeGreaterThan(10);
+    // One test a seed: a swap run plays whole matches twice, and a test of several seeds ran past
+    // the limit when the PC was busy.
+    it.each(["s1", "s2", "s3"])(`${n} seats, seats ${A} and ${B} swap, until their cards are revealed (seed %s)`, (seed) => {
+      expect(swapRun(n, seed, A, B, { skipAB: false })).toBeGreaterThan(10);
     });
-    it(`${n} seats, seats ${A} and ${B} swap and tap (decoy on their own card): identical until revealed`, () => {
-      for (const seed of ["s1", "s2", "s3"]) expect(swapRun(n, seed, A, B, { skipAB: false, abTap: true })).toBeGreaterThan(10);
+    it.each(["s1", "s2", "s3"])(`${n} seats, seats ${A} and ${B} swap and tap (decoy on their own card): identical until revealed (seed %s)`, (seed) => {
+      expect(swapRun(n, seed, A, B, { skipAB: false, abTap: true })).toBeGreaterThan(10);
     });
-    it(`${n} seats, seats ${A} and ${B} swap and their cards are skipped: identical to the end`, () => {
-      for (const seed of ["s1", "s2"]) expect(swapRun(n, seed, A, B, { skipAB: true })).toBeGreaterThan(10);
+    it.each(["s1", "s2"])(`${n} seats, seats ${A} and ${B} swap and their cards are skipped: identical to the end (seed %s)`, (seed) => {
+      expect(swapRun(n, seed, A, B, { skipAB: true })).toBeGreaterThan(10);
     });
   }
 });
@@ -250,17 +252,27 @@ describe("secrecy: what the shuffle does not depend on", () => {
     expect(t1.r.cards.map((c) => [c.id, c.text])).toEqual(t0.r.cards.map((c) => [c.id, c.text]));
   });
 
-  it("over many seeds a card's position is spread evenly, whatever its author's seat", () => {
+  describe("over many seeds a card's position is spread evenly, whatever its author's seat", () => {
+    // The 1500 seeds are dealt in batches of 150, a test to a batch, and the last test checks the
+    // counts of all of them together (the tests of a file run in order).
     const n = 5;
-    const counts = Array.from({ length: n }, () => Array(n).fill(0));
     const runs = 1500;
-    for (let i = 0; i < runs; i++) {
-      const t = new Table(seatsOf(n), {}, `spread-${i}`);
-      t.writeAll();
-      t.r.cards.forEach((c, pos) => counts[c.author][pos]++);
-    }
-    // each author lands in each position about runs / n times (300); allow a generous band
-    for (const row of counts) for (const c of row) expect(Math.abs(c - runs / n)).toBeLessThan(75);
+    const batch = 150;
+    const counts = Array.from({ length: n }, () => Array(n).fill(0));
+    let dealt = 0;
+    it.each(Array.from({ length: runs / batch }, (_, b) => b * batch))("deals the batch of seeds from %i", (from) => {
+      for (let i = from; i < from + batch; i++) {
+        const t = new Table(seatsOf(n), {}, `spread-${i}`);
+        t.writeAll();
+        t.r.cards.forEach((c, pos) => counts[c.author][pos]++);
+        dealt++;
+      }
+    });
+    it("lands each author in each position about as often as any other, over all the seeds", () => {
+      expect(dealt).toBe(runs);
+      // each author lands in each position about runs / n times (300); allow a generous band
+      for (const row of counts) for (const c of row) expect(Math.abs(c - runs / n)).toBeLessThan(75);
+    });
   });
 
   it("card ids are fresh each round and not seat numbers", () => {

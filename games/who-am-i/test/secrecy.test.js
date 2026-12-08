@@ -133,20 +133,23 @@ describe("no view ever holds the viewer's own name before the reveal", () => {
     expect(hints).toBeGreaterThan(500);
   }, 120_000);
 
-  it("never holds the secret, anything drawn from it, the generator's position or the deck in any view", () => {
-    for (const seed of [123456789, 987654321]) {
-      const t = randomMatch(seed, 3);
-      const secret = t.state.secret;
-      // Every 8-hex-digit piece of the secret, and the first draws' digests as numbers and hex.
-      const pieces = Array.from({ length: secret.length - 7 }, (_, i) => secret.slice(i, i + 8));
-      const drawn = Array.from({ length: t.state.draws }, (_, n) => draw(secret, n));
-      for (const state of t.history) {
-        for (const viewer of viewersOf(state)) {
-          const json = JSON.stringify(view(state, viewer));
-          for (const piece of pieces) expect(json).not.toContain(piece);
-          for (const x of drawn) expect(json).not.toContain(String(x).slice(2, 12));
-          expect(json).not.toMatch(/"(secret|draws|rng|idKey|seed|usedIds|assign)"/);
-        }
+  // One test a seed: each plays a match and checks every view of every state against the secret's
+  // pieces, which is most of a second's work an idle machine and several under load.
+  it.each([123456789, 987654321])("never holds the secret, anything drawn from it, the generator's position or the deck in any view (seed %i)", (seed) => {
+    const t = randomMatch(seed, 3);
+    const secret = t.state.secret;
+    // Every 8-hex-digit piece of the secret, and the first draws' digests as numbers and hex.
+    const pieces = Array.from({ length: secret.length - 7 }, (_, i) => secret.slice(i, i + 8));
+    const drawn = Array.from({ length: t.state.draws }, (_, n) => String(draw(secret, n)).slice(2, 12));
+    // Looked for with a plain includes, once a view; an expect for each of hundreds of needles in
+    // each of thousands of views was most of this test's time. The first needle found is reported.
+    const needles = [...pieces, ...drawn];
+    for (const state of t.history) {
+      for (const viewer of viewersOf(state)) {
+        const json = JSON.stringify(view(state, viewer));
+        const found = needles.find((needle) => json.includes(needle));
+        expect(found, `seed ${seed}: a view of viewer ${viewer} holds ${found}`).toBeUndefined();
+        expect(json).not.toMatch(/"(secret|draws|rng|idKey|seed|usedIds|assign)"/);
       }
     }
   });
