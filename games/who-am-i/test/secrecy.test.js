@@ -114,13 +114,13 @@ describe("no view ever holds the viewer's own name before the reveal", () => {
     expect(holds({ src: withPicture.picture.imageUrl }, withPicture.id)).toBe(true);
   });
 
-  // The 300 matches are played in batches of 5 seeds, a test to a batch (all of them in one test
+  // The 300 matches are played in a seed to a test (all of them in one test
   // took 8 s on an idle PC and 27 s on a busy one), and the last test checks what the batches
   // covered together: matches, states, rounds and hints (the tests of a file run in order).
   describe("across 300 random matches, every state, every viewer", () => {
     const covered = { seeds: 0, states: 0, rounds: 0, hints: 0 };
-    it.each(Array.from({ length: 60 }, (_, b) => 1 + b * 5))("plays the 5 seeds from %i", (first) => {
-      for (let seed = first; seed < first + 5; seed++) {
+    it.each(Array.from({ length: 300 }, (_, b) => 1 + b))("plays seed %i", (first) => {
+      for (let seed = first; seed < first + 1; seed++) {
         const t = randomMatch(seed);
         for (const [i, state] of t.history.entries()) {
           for (const viewer of viewersOf(state)) checkView(state, viewer, `seed ${seed}, state ${i} (${state.phase}, round ${state.round?.n})`);
