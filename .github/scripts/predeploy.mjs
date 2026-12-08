@@ -5,13 +5,26 @@
 // restarts a Worker of its own (its deploys): the gate gives it a free port and nothing else.
 //
 //   npm run gate                      (locally, from the owner's PC, on any tree)
-//   .github/workflows/predeploy-gate.yml   (the same script, on a GitHub-hosted runner)
+//   .github/workflows/predeploy-gate.yml   (on GitHub's runners, one step per runner: below)
+//
+// Flags:
+//   --list            print the end-to-end steps as JSON ([{script, name}]) and stop: the
+//                     workflow's matrix comes from it, so STEPS stays the one list.
+//   --step=<script>   run only that step (no unit tests), against a fresh local Worker of its own:
+//                     what each of the workflow's step jobs runs.
+//   --deploy          the deploy's own run (below).
+//   --dry-run         with --deploy (`npm run deploy:check`): every check before the gate, the
+//                     GitHub question included, then stop; never a gate, never an upload.
 //
 // The npm script `predeploy` runs it with --deploy on purpose: npm runs `pre<name>` before
-// `npm run <name>`, so `npm run deploy` runs this gate first by itself and stops if it fails, and
-// with --deploy it first refuses a tree a deploy may not ship (below). `npm run gate` runs the
-// gate alone without deploying. In an emergency, and only on the owner's word,
-// `npx wrangler deploy --env=''` deploys without the gate (its build still refuses such a tree).
+// `npm run <name>`, so `npm run deploy` runs this first by itself and stops if it fails. With
+// --deploy it first refuses a tree a deploy may not ship (below), then asks GitHub whether the
+// gate workflow passed on this exact commit (deploy-check.mjs): if it did, the local gate is
+// skipped and the deploy goes on to wrangler's build and upload; if the run is still going,
+// failed or is missing, or `gh` cannot be asked, it says which in one line and runs the whole
+// gate here. `npm run gate` runs the gate alone without deploying. In an emergency, and only on
+// the owner's word, `npx wrangler deploy --env=''` deploys without the gate (its build still
+// refuses such a tree).
 //
 // Needs `npm ci` first, and Playwright's Chromium for the browser steps
 // (`npx playwright install chromium`). The Windows-Chrome playtest (`npm run playtest:battle`)
@@ -19,7 +32,7 @@
 //
 // Two ways to run the end-to-end steps:
 //
-// - One after another (the default, and always on GitHub's runners): one local Worker on
+// - One after another (the default without a card): one local Worker on
 //   PREDEPLOY_PORT (default 8853), the steps in turn, stopping at the first failure. Its
 //   browser draws in software, which loads the CPU, so nothing else runs beside it.
 // - Side by side, with TEST_GPU=1 (the browser draws on the graphics card, see
@@ -52,7 +65,8 @@
 // server.
 //
 // The scripts get this process's environment unchanged, so TEST_GPU=1 and TEST_NO_GPU=1 reach
-// them as they were set. GitHub's runners have no card and set neither.
+// them as they were set. GitHub's runners have no card and set neither; there each step runs
+// alone on a runner of its own (--step), so the software browser has the runner to itself.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -91,6 +105,35 @@ if (process.argv.includes("--deploy")) {
     console.error(`\nNot deploying: ${err.message}\n\n(\`npm run gate\` runs the gate alone on any tree.)`);
     process.exit(1);
   }
+  // Has the gate workflow already passed on this exact commit (deploy-check.mjs)? Then the local
+  // browser steps are skipped and the deploy goes on to wrangler's build and upload. Otherwise
+  // (still running, failed, no run, no gh) it says which and runs the whole gate here.
+  const { askGitHub, gateDecision } = await import("./deploy-check.mjs");
+  const root = join(import.meta.dirname, "..", "..");
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const decision = gateDecision(askGitHub(sha, { cwd: root }), sha);
+  console.log(decision.line);
+  // --dry-run (`npm run deploy:check`): every check above, then stop; no gate, no upload.
+  if (process.argv.includes("--dry-run")) {
+    console.log(decision.skipLocal ? "Dry run: a deploy now would go straight to the upload." : "Dry run: a deploy now would run the full gate here first.");
+    process.exit(0);
+  }
+  if (decision.skipLocal) process.exit(0);
+}
+
+// Every end-to-end step, as JSON, for the GitHub workflow's matrix (predeploy-gate.yml):
+// [{ "script": "test:counters", "name": "..." }, ...], in STEPS order.
+if (process.argv.includes("--list")) {
+  console.log(JSON.stringify(STEPS.map(([name, script]) => ({ script, name }))));
+  process.exit(0);
+}
+
+// --step=<npm script>: exactly that one step, against a fresh local Worker of its own, without
+// the unit tests (the workflow runs them once, in a job of their own).
+const onlyStep = process.argv.find((a) => a.startsWith("--step="))?.slice("--step=".length);
+if (onlyStep !== undefined && !STEPS.some(([, script]) => script === onlyStep)) {
+  console.error(`No gate step named ${JSON.stringify(onlyStep)}. The steps: ${STEPS.map(([, s]) => s).join(", ")}`);
+  process.exit(2);
 }
 
 const port = Number(process.env.PREDEPLOY_PORT ?? "8853");
@@ -102,7 +145,7 @@ const onCard = process.env.TEST_GPU === "1" && !cardOff;
 const sideBySide = onCard && process.env.PREDEPLOY_SEQUENTIAL !== "1";
 const card = cardOff ? "off (TEST_NO_GPU=1)" : onCard ? "on (TEST_GPU=1)" : "off";
 console.log(`Browser steps on the graphics card: ${card}`);
-console.log(`End-to-end steps: ${sideBySide ? "side by side, each with its own local Worker" : "one after another" + (onCard ? " (PREDEPLOY_SEQUENTIAL=1)" : "")}`);
+console.log(`End-to-end steps: ${onlyStep !== undefined ? `only ${onlyStep}, against a local Worker of its own` : sideBySide ? "side by side, each with its own local Worker" : "one after another" + (onCard ? " (PREDEPLOY_SEQUENTIAL=1)" : "")}`);
 
 
 const gateStarted = Date.now();
@@ -371,6 +414,34 @@ async function ownWorker(p, env) {
   return { base: worker.base, ok, stop };
 }
 
+/**
+ * One named step (--step=<script>), as each job of the GitHub workflow runs it: a step that runs
+ * a Worker of its own gets a free port; any other gets a fresh local Worker in its environment
+ * (`env`, else "local") with empty storage, as side by side.
+ */
+async function oneStep(script) {
+  const i = STEPS.findIndex(([, s]) => s === script);
+  const [name, , options] = STEPS[i];
+  console.log(`\n=== ${name} ===`);
+  const t = Date.now();
+  if (options?.own) {
+    const p = await freePort(port);
+    const c = await run(npm, ["run", script, "--", `--port=${p}`]);
+    const left = await leftListening(p);
+    results.push({ name, status: c === 0 && !left ? "ok" : "FAIL", seconds: seconds(t) });
+    return;
+  }
+  const worker = await ownWorker(await freePort(port), options?.env ?? "local");
+  if (!worker.ok) {
+    results.push({ name: "start local Worker", status: "FAIL", seconds: seconds(t) });
+    return;
+  }
+  if (!(await sameBuild([worker.base]))) return;
+  const c = await run(npm, ["run", script, "--", `--base=${worker.base}`]);
+  await worker.stop();
+  results.push({ name, status: c === 0 ? "ok" : "FAIL", seconds: seconds(t) });
+}
+
 /** Side by side, each step against a local Worker of its own (TEST_GPU=1 only). */
 async function sideBySideSteps() {
   // The unit tests first, alone: they are timed (card-slots.test.js) and must not share the CPU
@@ -532,7 +603,7 @@ async function stopStep(step) {
 
 try {
   await holdGateLock();
-  await (sideBySide ? sideBySideSteps() : oneAfterAnother());
+  await (onlyStep !== undefined ? oneStep(onlyStep) : sideBySide ? sideBySideSteps() : oneAfterAnother());
 } finally {
   await cleanUp();
 }
