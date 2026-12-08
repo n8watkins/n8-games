@@ -432,7 +432,7 @@ Then three whole runs in a row on the final commit, reported in its pull request
 `test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
 The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.
 
-## Cork & Bell's battle is left to the owner's PC (2026-12-08)
+## Cork & Bell's battle is left to a gate run by hand (2026-12-08)
 
 On GitHub's hosted runners `test:cork` stopped with "Frame was detached" in about one run in three.
 The runner has no graphics card, so the three pages of the 3D battle draw in software at about 0.1 frames a second.
@@ -440,5 +440,6 @@ A page answers a question only between its frames: the slowest page took 76 s of
 The run's later questions then came after the room had ended the round and rightly taken the game away.
 Nothing was wrong in the room or the game, and the same test passes on the card, where the pages keep up.
 A first change started Ada's clicks beside the frame count (pull request #151, closed); the clicks then came in time, and the checks after them still ran past the round.
-The step is now marked `local` in `.github/scripts/predeploy-steps.mjs`: the GitHub workflow leaves it out, and a deploy that trusts a green GitHub run still runs it on the owner's PC first.
+The step is now marked `local` in `.github/scripts/predeploy-steps.mjs`: the GitHub workflow leaves it out.
+A deploy that trusts a green GitHub run does not run it either (the owner's decision: the machine deploying may have no graphics card); the full gate, `npm run gate`, still does, and is run by hand after a change to the battle.
 No limit was raised and no check was removed.

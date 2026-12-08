@@ -5,7 +5,8 @@
 // `own`: the step starts (and restarts) a Worker of its own from builds of its own, never in
 // dist/public: the gate starts none for it and gives it a free port instead (--port=<port>).
 // `local`: the step is left out of the GitHub workflow (`predeploy.mjs --list`) and runs only in a
-// gate on the owner's PC: a deploy that trusts a green GitHub run still runs these here first.
+// full gate run on a machine (`npm run gate`, by hand, or a deploy with no green GitHub run). A
+// deploy that trusts a green GitHub run does not run it: the machine deploying may have no card.
 // Cork & Bell's battle is one: three pages of a 3D game drawn in software on a hosted runner
 // manage about 0.1 frames a second, so the test's questions outlast the 90-second round
 // (docs/test-timing-audit.md).
@@ -39,7 +40,7 @@ export const STEPS = [
  * The port of step `i` when the steps run side by side, each against a Worker of its own:
  * PREDEPLOY_PORT, then +2, +3 and on (+1 is left free, as it always was).
  */
-/** The npm scripts of the steps GitHub's workflow leaves out (`local`), which a deploy runs here. */
+/** The npm scripts of the steps GitHub's workflow leaves out (`local`): only a full gate run on a machine runs them. */
 export const localOnly = () => STEPS.filter(([, , options]) => options?.local).map(([, script]) => script);
 
 export const stepPort = (base, i) => base + (i === 0 ? 0 : i + 1);

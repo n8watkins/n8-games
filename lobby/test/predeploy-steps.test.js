@@ -13,7 +13,7 @@ describe("the pre-deploy gate's steps", () => {
     expect(STEPS.map(([, script]) => script)).toEqual(["test:counters", "test:moves", "test:release", "test:who-am-i", "test:paper-masks", "test:cork", "test:hot-potato", "test:home", "test:tin-derby", "test:lobby", "test:hearing", "test:two-rooms", "test:cork:switches", "test:table", "test:mode", "test:room", "test:feel", "test:production"]);
   });
 
-  it("leave only Cork & Bell's battle to the owner's PC: every other step runs on GitHub too", () => {
+  it("leave only Cork & Bell's battle to a gate run by hand: every other step runs on GitHub too", () => {
     expect(localOnly()).toEqual(["test:cork"]);
   });
 

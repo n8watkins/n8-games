@@ -19,9 +19,9 @@
 // The npm script `predeploy` runs it with --deploy on purpose: npm runs `pre<name>` before
 // `npm run <name>`, so `npm run deploy` runs this first by itself and stops if it fails. With
 // --deploy it first refuses a tree a deploy may not ship (below), then asks GitHub whether the
-// gate workflow passed on this exact commit (deploy-check.mjs): if it did, only the steps that
-// workflow leaves out (`local` in predeploy-steps.mjs) run here, and the deploy goes on to
-// wrangler's build and upload; if the run is still going,
+// gate workflow passed on this exact commit (deploy-check.mjs): if it did, no gate runs here and
+// the deploy goes on to wrangler's build and upload (the steps that workflow leaves out, `local`
+// in predeploy-steps.mjs, are then not run: `npm run gate` runs them by hand); if the run is still going,
 // failed or is missing, or `gh` cannot be asked, it says which in one line and runs the whole
 // gate here. `npm run gate` runs the gate alone without deploying. In an emergency, and only on
 // the owner's word, `npx wrangler deploy --env=''` deploys without the gate (its build still
@@ -80,8 +80,6 @@ import { GATE_BUSY_SHARE, STEPS, localOnly, busyShare, cpuTimes, mayStartStep, r
 // releaseProblem): one clean commit already on origin/main, and no RELEASE_ALLOW_DIRTY. Wrangler's
 // build checks the same again, but only after the gate's minutes. `npm run gate` runs the gate
 // alone, on any tree.
-// Set by a deploy that found a green GitHub run: the steps that run left out, the only ones to run here.
-let restOnly = null;
 if (process.argv.includes("--deploy")) {
   const { execFileSync } = await import("node:child_process");
   console.log("Fetching origin/main (20 s at most) to check this commit is on it...");
@@ -118,13 +116,14 @@ if (process.argv.includes("--deploy")) {
   console.log(decision.line);
   // --dry-run (`npm run deploy:check`): every check above, then stop; no gate, no upload.
   if (process.argv.includes("--dry-run")) {
-    console.log(decision.skipLocal ? `Dry run: a deploy now would run only ${localOnly().join(", ") || "nothing"} here, then upload.` : "Dry run: a deploy now would run the full gate here first.");
+    console.log(decision.skipLocal ? `Dry run: a deploy now would go straight to the upload (not run anywhere: ${localOnly().join(", ") || "nothing"}; \`npm run gate\` runs it by hand).` : "Dry run: a deploy now would run the full gate here first.");
     process.exit(0);
   }
-  // The steps GitHub's workflow leaves out (`local` in predeploy-steps.mjs) still run here.
+  // The steps GitHub's workflow leaves out (`local` in predeploy-steps.mjs) are not run here
+  // either: the machine deploying may have no graphics card. `npm run gate` runs them by hand.
   if (decision.skipLocal) {
-    if (!localOnly().length) process.exit(0);
-    restOnly = localOnly();
+    if (localOnly().length) console.log(`Not run by this deploy: ${localOnly().join(", ")} (\`npm run gate\` runs it by hand).`);
+    process.exit(0);
   }
 }
 
@@ -138,7 +137,7 @@ if (process.argv.includes("--list")) {
 // --step=<npm script>: exactly that one step, against a fresh local Worker of its own, without
 // the unit tests (the workflow runs them once, in a job of their own).
 const onlyStep = process.argv.find((a) => a.startsWith("--step="))?.slice("--step=".length);
-const only = onlyStep !== undefined ? [onlyStep] : restOnly;
+const only = onlyStep !== undefined ? [onlyStep] : null;
 if (onlyStep !== undefined && !STEPS.some(([, script]) => script === onlyStep)) {
   console.error(`No gate step named ${JSON.stringify(onlyStep)}. The steps: ${STEPS.map(([, s]) => s).join(", ")}`);
   process.exit(2);

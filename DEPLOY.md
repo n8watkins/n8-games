@@ -43,7 +43,9 @@ Everything else is already in the repository.
 7. Run `npm run deploy`.
    npm runs the script `predeploy` before it, which first refuses a tree a deploy may not ship (step 8), then asks GitHub (the `gh` CLI) for the `predeploy-gate` workflow's run on this exact commit.
    That workflow runs by itself on every push to `main`, one gate step per runner (`.github/workflows/predeploy-gate.yml`).
-   If its run on this commit passed, only the steps that workflow leaves out run here (those marked `local` in `.github/scripts/predeploy-steps.mjs`: `test:cork`), and then the deploy goes on to wrangler's build and upload.
+   If its run on this commit passed, no gate runs here and the deploy goes straight to wrangler's build and upload.
+   The steps that workflow leaves out (those marked `local` in `.github/scripts/predeploy-steps.mjs`: `test:cork`) are then not run by the deploy, because the machine deploying may have no graphics card.
+   After a change to Cork & Bell's battle or the room's game frame, run `npm run gate` by hand first on a machine with a card.
    If the run is still going, failed, or is missing, or `gh` is missing or not logged in, `predeploy` says which in one line and runs the full gate here (unit tests, then every step in `.github/scripts/predeploy-steps.mjs`), and the deploy stops if it fails.
    To skip that wait, let the workflow finish first (`gh run list --workflow predeploy-gate.yml --commit $(git rev-parse HEAD)`), or re-run its failed jobs on GitHub.
    `npm run deploy:check` runs every check `predeploy` makes before the gate, the GitHub question included, says what a deploy would do now, and stops: no gate, no upload.

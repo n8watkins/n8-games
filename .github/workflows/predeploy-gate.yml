@@ -6,14 +6,14 @@
 #   local Worker, all at once; fail-fast is off, so one run shows every failing step.
 # - `unit-tests` runs `npm test` once, beside them.
 # - `gate` is the one result per commit: it passes only when every job above did. A deploy
-#   (`npm run deploy`, predeploy.mjs --deploy) runs only the steps left out below when this
+#   (`npm run deploy`, predeploy.mjs --deploy) runs no gate of its own when this
 #   workflow passed on the exact commit from a push to main or "Run workflow" (deploy-check.mjs).
 #
 # Runners have no graphics card: the browsers draw in software (TEST_GPU is never set here).
 # Left out because they cannot run on a hosted runner: the Windows-Chrome playtest (see the header
 # of .github/scripts/predeploy.mjs), and the steps marked `local` in predeploy-steps.mjs (test:cork:
-# three pages of a 3D game drawn in software fall behind its 90-second round), which a deploy runs
-# on the owner's PC.
+# three pages of a 3D game drawn in software fall behind its 90-second round), which only a full gate run
+# on a machine (`npm run gate`, by hand) covers.
 name: predeploy-gate
 
 on:
