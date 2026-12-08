@@ -13,6 +13,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 import { init as initLexer, parse as parseModule } from "es-module-lexer";
+import { HSTS } from "../src/worker/http.js";
 
 await initLexer();
 
@@ -261,6 +262,7 @@ export function headersFile(scriptHashes, { frames = "none", microphone = [], im
   ];
   return [
     "/*",
+    `  Strict-Transport-Security: ${HSTS}`,
     `  Content-Security-Policy: ${csp()}`,
     "  X-Content-Type-Options: nosniff",
     `  X-Frame-Options: ${own ? "SAMEORIGIN" : "DENY"}`,

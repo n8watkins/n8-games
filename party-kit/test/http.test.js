@@ -1,7 +1,7 @@
 // The public API's guards, without the Workers runtime: body limits, origins, the QR allowlist,
 // and the cap on shared screens. The bot check has its own file (bot-check.test.js).
 import { describe, expect, it } from "vitest";
-import { MAX_BODY_BYTES, assetOr404, isJoinLink, originAllowed, readBody } from "../src/worker/http.js";
+import { MAX_BODY_BYTES, assetOr404, error, isJoinLink, json, originAllowed, readBody } from "../src/worker/http.js";
 import { MAX_SCREENS, RoomCore } from "../src/core/room-core.js";
 
 const req = (body, headers = {}) => new Request("https://games.example/api/party/rooms", { method: "POST", body, headers });
@@ -31,6 +31,14 @@ describe("a file that is not there (assetOr404)", () => {
     expect(await assetOr404(moved)).toBe(moved);
     const same = new Response(null, { status: 304 });
     expect(await assetOr404(same)).toBe(same);
+  });
+});
+
+describe("the API's answers", () => {
+  it("are HTTPS only for half a year, from the site itself and not only the zone's setting", () => {
+    for (const res of [json({ ok: true }), error("not_found", "No such room.")]) {
+      expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=15552000; includeSubDomains");
+    }
   });
 });
 

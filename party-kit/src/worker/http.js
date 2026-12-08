@@ -44,8 +44,17 @@ export const STATUS = {
   bot_check_unavailable: 503,
 };
 
+/**
+ * HTTPS only, for half a year, on this host and every name under it. The same rule is on for the
+ * whole Cloudflare zone; the site sends it itself too, so it does not depend on that setting. Sent
+ * on every static file (`_headers`, build/public.mjs) and every API answer. No `preload`: that asks
+ * browsers to hard-code the rule for the whole domain, which is the domain owner's call.
+ */
+export const HSTS = "max-age=15552000; includeSubDomains";
+
 /** Headers on every API response. The API returns JSON or an SVG image, never a page. */
 export const API_HEADERS = {
+  "Strict-Transport-Security": HSTS,
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
