@@ -319,3 +319,29 @@ Match 2 has five waits of 10 s (`:555`, `:689`, `:691`, `:708`, `:747`); without
 `test:counters`: 5 of 5 runs passed at load 5 to 18 with the fixes (two side by side, beside two `test:paper-masks` runs); 2 more were cut short by a reload of the local Worker and are not counted.
 `test:paper-masks`: 5 of 5 passed at load 5 to 40.
 The fixed charge checks were not exercised by a slow release in those runs: at that load every release came well inside the charge.
+
+## Three gate failures before the 2026-12-07 deploy (branch `fix/feel-flat-frames`)
+
+Each failed once in a pre-deploy gate run (`TEST_GPU=1`, the steps side by side, the CPU up to 81% busy), the page was right each time, and each check is fixed so that it judges what the page drew against the game's own rule.
+
+### `test:feel`: "the one hit is squashed, thrown through the air and tips right over"
+
+It failed with "2 flat on the floor" where the check wanted 3 frames: the page drew in software, and on a busy CPU it drew fewer frames in the 110 ms the piece lies down.
+A frame count is the page's frame rate, not the fall.
+Fix (`lobby/test/e2e-feel.mjs`): each phase (squashed, in the air, flat) must be seen, and the frames just before and just after it, which bracket it, must be at least as far apart as `knockPose` holds that pose (a piece's drawn height is its lift, `bump-draw.js`).
+A slow page only widens the bracket; a phase the page never draws still fails, and at a normal frame rate so does one cut short.
+After: "5 frames squashed in 180 ms around them, of 116 ms; 7 frames in the air in 235 ms around them, of 194 ms; 3 frames flat on the floor in 259 ms around them, of 173 ms".
+
+### `test:who-am-i`: "Ann's storage holds King Kong, not a name of its own revealed to it"
+
+Ann's history held her own revealed name, Donkey Kong, as it should.
+The secrecy check looks for a name by its whole name and its aliases, and King Kong's alias "Kong" is a word of Donkey Kong; it fails only in a run whose deal gives out both.
+Fix (`games/who-am-i/test/e2e-who-am-i.mjs`): the storage and page checks take a phone's own revealed names out of the text before looking for any other name (on the page, not one it must not show now).
+
+### `test:counters`: "flat: Pat is drawn dashing"
+
+Pat's phone drew one frame in the window, 6 ms after his key came up, 1 unit along a dash of 128.
+The dash eases in and out over the wind-up (`attackPose`, `smooth(u)`), so that frame was right; the window (5 to 100 ms) took in both ends, where no frame can be clear of them.
+Fix (`lobby/test/e2e-counters.mjs`): only frames from 15% to 85% of the wind-up are judged, where the rule has him at least 6% of the way from either end.
+
+After all three: the whole gate passed (`TEST_GPU=1`, 823 s).
