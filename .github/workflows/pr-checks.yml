@@ -1,5 +1,6 @@
-# The small check on every pull request: install and the unit tests. Merging runs nothing more.
-# The full suite is the pre-deploy gate (predeploy-gate.yml), run by hand before a deploy.
+# The small check on every pull request: install and the unit tests.
+# The full suite is the pre-deploy gate (predeploy-gate.yml): on every push to main, and on a pull
+# request that changes what it runs.
 name: pr-checks
 
 # Not for a pull request that changes only what no unit test reads: Markdown, the committed stills
