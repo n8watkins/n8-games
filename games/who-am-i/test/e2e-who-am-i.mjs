@@ -307,8 +307,11 @@ async function audit(label) {
       // Storage: before a round's reveal nothing of it; after it, on a player's phone, only that
       // player's own revealed names (its play history). Never the other player's name, a hint, a
       // question; on a watcher's phone or the big screen, no name at all.
+      // A name is looked for by its words and aliases, and one name's alias can be a word of
+      // another ("Kong", King Kong's, is in Donkey Kong): so this phone's own revealed names, which
+      // its history may hold, are taken out of the text first, and what is left must hold no other.
       for (const [k, value] of dom.store) {
-        const text = `${k} ${value}`;
+        const text = [...p.ownRevealed].reduce((t, own) => t.split(own).join(" "), `${k} ${value}`);
         for (const round of dealt.values()) {
           for (const name of Object.values(round)) {
             if (p.ownRevealed.has(name)) continue;
@@ -331,7 +334,10 @@ async function audit(label) {
       const names = forbidden(p, s, matchNo);
       if (!names) return;
       const where = `${label}, ${p.name}'s page (${s.phase} r${s.round})`;
-      const html = dom.html;
+      // The page may show this phone's own revealed names ("Names you've played"): taken out first,
+      // as for storage, unless one of them is a name this page must not show now.
+      const shut = new Set(names.map(([, name]) => name));
+      const html = [...p.ownRevealed].filter((own) => !shut.has(own)).reduce((t, own) => t.split(own).join(" "), dom.html);
       for (const [seat, name] of names) {
         const found = holds(html, name);
         pass(!found, `${where}: ${p.name}'s page holds ${roleOf(p) === "player" ? "their own name" : `seat ${seat}'s name`} (${name}, as ${found})`);
