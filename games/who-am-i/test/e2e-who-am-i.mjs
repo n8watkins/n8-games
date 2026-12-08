@@ -431,10 +431,18 @@ async function fits(p, label, { screen = p.screen } = {}) {
     // What sticks out past the stage's own box, when it scrolls sideways inside (for the message).
     const past = root.scrollWidth > root.clientWidth + 1 ? [...root.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > frame.left + root.clientWidth + 1 && !e.closest(".wa-suggest > *")).map((e) => `${e.className || e.tagName}@${Math.round(e.getBoundingClientRect().right)}`).slice(0, 5) : [];
     wide.push(...past);
-    return { cut: cut.slice(0, 4), cutCount: cut.length, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, w: innerWidth, h: innerHeight, rootWide: root.scrollWidth - root.clientWidth, wide: wide.slice(0, 4), small };
+    // What reaches below the screen, anywhere on the page, when the page is taller (for the message).
+    const tall = document.documentElement.scrollHeight > innerHeight + 1
+      ? [...document.querySelectorAll("body *")]
+          // The outermost: those whose parent ends on the screen.
+          .filter((e) => e.getBoundingClientRect().bottom > innerHeight + 1 && !(e.parentElement && e.parentElement.getBoundingClientRect().bottom > innerHeight + 1))
+          .map((e) => { const r = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""}${e.className && typeof e.className === "string" ? `.${e.className.trim().split(/\s+/).join(".")}` : ""} ${Math.round(r.top)}-${Math.round(r.bottom)} ${getComputedStyle(e).position}${e.checkVisibility() ? "" : " hidden"}`; })
+          .slice(0, 5)
+      : [];
+    return { cut: cut.slice(0, 4), cutCount: cut.length, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, w: innerWidth, h: innerHeight, rootWide: root.scrollWidth - root.clientWidth, wide: wide.slice(0, 4), small, tall };
   });
   check(m.sw <= m.w && m.rootWide <= 1 && !m.wide.length, `${label}: nothing scrolls sideways (${m.sw} in ${m.w}, inner ${m.rootWide}${m.wide.length ? `, wide: ${m.wide.join(", ")}` : ""})`);
-  if (screen) check(m.sh <= m.h && !m.cutCount, `${label}: the big screen does not scroll and cuts nothing off (${m.sh} in ${m.h}${m.cutCount ? `, cut: ${m.cut.join(" | ")}` : ""})`);
+  if (screen) check(m.sh <= m.h && !m.cutCount, `${label}: the big screen does not scroll and cuts nothing off (${m.sh} in ${m.h}${m.cutCount ? `, cut: ${m.cut.join(" | ")}` : ""}${m.tall.length ? `, below the screen: ${m.tall.join(" | ")}` : ""})`);
   check(!m.small.length, `${label}: every tap target is at least 44 pixels${m.small.length ? ` (${m.small.join(", ")})` : ""}`);
 }
 
@@ -482,8 +490,7 @@ async function worstReveal(phone) {
     window.__worst.observe(document.querySelector(".wa"), { childList: true, subtree: true });
   }, WORST);
   // Every card of the deck, one by one, in both cards' places, at the narrowest phone.
-  await phone.page.setViewportSize({ width: 320, height: 568 });
-  await wait(350);
+  await resize(phone, 320, 568);
   const sweep = IDENTITIES.map((i) => ({ name: i.name, credit: i.picture?.filePage ? creditLine(i.picture) : null }));
   const offenders = await phone.page.evaluate((cards) => {
     const root = document.querySelector(".wa");
@@ -506,8 +513,7 @@ async function worstReveal(phone) {
   }, sweep);
   check(!offenders.length, `reveal at 320x568: no card of the deck makes it scroll sideways or stick out (${offenders.length} do: ${offenders.slice(0, 3).join(", ")})`);
   for (const [w, h] of [[320, 568], [375, 667], [414, 896]]) {
-    await phone.page.setViewportSize({ width: w, height: h });
-    await wait(350);
+    await resize(phone, w, h);
     await fits(phone, `reveal with the longest names and credits, ${phone.name} at ${w}x${h}`, { screen: false });
     const outside = await phone.page.evaluate(() =>
       [...document.querySelectorAll(".wa-rev")].flatMap((card) => {
@@ -524,17 +530,27 @@ async function worstReveal(phone) {
 }
 
 /** One phone at every size, then the big screen at both of its sizes, for one phase. */
+/**
+ * Sets a page's size and waits until the page has laid itself out for it: the page reports the
+ * new size, then two frames pass. The big screen sets its own height in the frame after a resize
+ * (who-am-i.js, `fit`), so a fixed wait measured the old layout when frames came late (a gate at
+ * load: "1077 in 720", the 1920x1080 layout measured at 1280x720).
+ */
+async function resize(p, width, height) {
+  await p.page.setViewportSize({ width, height });
+  await p.page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height], { timeout: 10000 });
+  await p.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
 async function sizes(phone, phase) {
   for (const [w, h] of [[320, 568], [375, 667], [844, 390], [1280, 720], [390, 844]]) {
-    await phone.page.setViewportSize({ width: w, height: h });
-    await wait(350);
+    await resize(phone, w, h);
     await fits(phone, `${phase}, ${phone.name} at ${w}x${h}`, { screen: false });
     if (w !== 390) await still(phone, `${phase}-${phone.name.toLowerCase()}-${w}x${h}`, `${phase}: ${phone.name}'s phone at ${w}x${h}.`);
   }
   if (!tv) return;
   for (const [w, h] of [[1920, 1080], [1280, 720]]) {
-    await tv.page.setViewportSize({ width: w, height: h });
-    await wait(350);
+    await resize(tv, w, h);
     await fits(tv, `${phase}, big screen ${w}x${h}`);
     if (w === 1920) await still(tv, `${phase}-screen-${w}x${h}`, `${phase} on a ${w}x${h} big screen.`);
   }
@@ -635,8 +651,7 @@ async function howToPlay(p, label) {
   await p.page.locator(".wa-bar .wa-tools").click();
   await p.page.waitForSelector(".wa-dialog[open] .wa-steps li", { timeout: 5000 });
   for (const [w, h] of [[320, 568], [390, 844]]) {
-    await p.page.setViewportSize({ width: w, height: h });
-    await wait(300);
+    await resize(p, w, h);
     const d = await dialogOf(p);
     check(d?.title === "How to play" && d.inside, `How to play ${label}: open, and inside a ${w}x${h} screen`);
     await fits(p, `How to play ${label}, ${p.name} at ${w}x${h}`, { screen: false });
@@ -909,8 +924,7 @@ try {
     check(await ann.page.locator(".stage-head .stop").isHidden(), "on the reveal that decided the match the Table's own End the game is hidden");
     await still(ann, "final-390x844", "The match is decided: who won, both last names, the final scores, Rematch, Change settings, Share result, Back to the Table.");
     for (const [w, h] of [[320, 568], [375, 667], [568, 320], [844, 390]]) {
-      await ann.page.setViewportSize({ width: w, height: h });
-      await wait(350);
+      await resize(ann, w, h);
       await fits(ann, `final, Ann at ${w}x${h}`, { screen: false });
       // Change settings and Share result side by side are the same height, whatever their words take.
       const pair = await ann.page.evaluate(() => [...document.querySelectorAll(".wa-act .wa-row.two .wa-btn")].map((b) => Math.round(b.getBoundingClientRect().height)));
@@ -1161,8 +1175,7 @@ try {
     await rested();
     for (const [width, height] of [[320, 568], [844, 390]]) {
       await awayFor(`the still at ${width}x${height}`, async () => {
-        await w.page.setViewportSize({ width, height });
-        await wait(350);
+        await resize(w, width, height);
         const n = await note(w);
         check(!!n?.inside, `the away note fits a ${width}x${height} phone with no sideways scroll`);
         await still(w, `away-countdown-${width}x${height}`, `The away note on a ${width}x${height} phone.`);
@@ -1171,8 +1184,7 @@ try {
       await rested();
     }
     await awayFor("the still at 1920x1080", async () => {
-      await tv.page.setViewportSize({ width: 1920, height: 1080 });
-      await wait(350);
+      await resize(tv, 1920, 1080);
       check(!!(await note(tv))?.inside, "the away note fits a 1920x1080 big screen");
       await still(tv, "away-countdown-screen-1920x1080", "The away note on a 1920x1080 big screen.");
       await tv.page.setViewportSize({ width: 1280, height: 720 });

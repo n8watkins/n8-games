@@ -345,3 +345,11 @@ The dash eases in and out over the wind-up (`attackPose`, `smooth(u)`), so that 
 Fix (`lobby/test/e2e-counters.mjs`): only frames from 15% to 85% of the wind-up are judged, where the rule has him at least 6% of the way from either end.
 
 After all three: the whole gate passed (`TEST_GPU=1`, 823 s).
+
+### `test:who-am-i`: "final, big screen 1280x720: the big screen does not scroll and cuts nothing off (1077 in 720)"
+
+The next deploy's gate failed here; the still taken a moment later showed the screen as it should be, and 6 runs of the step alone passed.
+1077 is the 1920x1080 layout: the step measured the big screen at 1920x1080, set 1280x720, waited a fixed 350 ms and measured again.
+The big screen sets its own height in the frame after a resize (`who-am-i.js`, `fit`), and with the gate's steps side by side that frame came later than 350 ms.
+Fix (`games/who-am-i/test/e2e-who-am-i.mjs`, `resize`): every change of size waits until the page reports the new size and two frames have passed, so the page has laid itself out before anything is measured (all seven places that set a size and then slept).
+The check's message now also names what reaches below the screen, anywhere on the page, when the page is taller.
