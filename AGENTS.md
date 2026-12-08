@@ -49,20 +49,25 @@ The global rules file (branches, pull requests, no merging without the owner's w
   GPU pixels differ from software ones and can change with a driver update, so any stored-image comparison must run on software.
 - `npm run gate` runs the full gate on any tree: the unit tests, then every end-to-end step in `STEPS` in `.github/scripts/predeploy-steps.mjs`, each against a local Worker.
   That list is the one place that says what the gate runs (18 steps); read it rather than a copy here.
-  The GitHub workflow `predeploy-gate` is not this gate as run here: it runs the same script one step after another in software, which no longer fits in its time limit (it last ran on 2026-11-25).
+- The GitHub workflow `predeploy-gate` (`.github/workflows/predeploy-gate.yml`) runs the same steps sharded: a job reads the list (`predeploy.mjs --list`), then each step runs on a runner of its own (`predeploy.mjs --step=<script>`, a fresh local Worker, software rendering), all at once with `fail-fast` off, beside one `unit-tests` job.
+  Its final job, `gate`, passes only when all of them did: one result per commit.
+  It runs on every push to `main`, on pull requests that change the games, the kit, the party room, the site, the build scripts or the gate (the `paths` list is in the workflow), and by hand ("Run workflow").
+  A newer push to a pull request cancels its older run; runs on `main` are never cancelled.
+  To run one step locally the way a job does: `PREDEPLOY_PORT=<port> node .github/scripts/predeploy.mjs --step=test:mode`.
 - One gate runs at a time on this machine: a second one waits for the first and says so (a flock on `$TMPDIR/n8-party-games-predeploy.lock`), so two gates never pick the same port.
 - On this PC the fastest safe way is `TEST_GPU=1 npm run gate` (or `TEST_GPU=1 npm run deploy`): the unit tests run first, then the steps run side by side, each against a local Worker of its own with empty storage.
   The steps start in the order of `STEPS`, longest first, each once the CPU is under 70% busy (`GATE_BUSY_SHARE`), or at once when none of them runs: on a quiet PC all start within a minute; on one other sessions keep busy the gate waits instead of failing a timed step (2026-11-29: three runs in a row failed on three different steps at load 38 to 44).
   Measured on 2026-11-29 and 30 with the 16 steps: 766 to 945 s side by side on the card (13 to 16 minutes, from the card job's log); the longest steps are `test:moves` and `test:counters` (they check every move in both looks).
   Each step's output is printed whole when it ends, then a table of every step's time; the first failure stops the others and fails the gate.
   `PREDEPLOY_SEQUENTIAL=1` keeps the steps one after another on the card.
-  Without `TEST_GPU` the gate is one after another, exactly as on GitHub's runners, because a software browser beside other work loads the whole PC.
+  Without `TEST_GPU` the gate is one after another, because a software browser beside other work loads the whole PC.
 
 ## The CI policy
 
 1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it changes only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
-2. Merging runs nothing more.
-3. The full suite (`npm run gate`, or the `predeploy-gate` workflow) runs once before a deploy, on the combined result of everything merged.
+   A pull request that changes the games, the kit, the party room, the site, the build scripts or the gate also runs the sharded `predeploy-gate` workflow.
+2. Every push to `main` runs the `predeploy-gate` workflow on the combined result of everything merged.
+3. A deploy needs a green gate on its exact commit: the `predeploy-gate` run from that push (or "Run workflow"), else the full local gate, which `npm run deploy` runs by itself when GitHub has no green run (`.github/scripts/deploy-check.mjs`).
 4. Merges and deploys both happen only on the owner's word.
 
 ## Deploying
@@ -73,7 +78,9 @@ The short form, with the full checklist in `DEPLOY.md`:
 1. On `main`, up to date, `npm ci`, then the manual checks in "Before every deploy".
 2. `npx wrangler whoami` names account `b2c564cf83cb9184dd6d7cc4ff8b38bf`.
 3. `npm run deploy` (it is `wrangler deploy --env=''`; never deploy `--env local`).
-   npm runs a script named `pre<name>` before `npm run <name>`, so `npm run deploy` runs `predeploy` first by itself: it refuses at once a tree a deploy may not ship (uncommitted or untracked changes, a commit not on `origin/main`, `RELEASE_ALLOW_DIRTY` set; `scripts/release.mjs`), then runs the whole gate, and stops if it fails.
+   npm runs a script named `pre<name>` before `npm run <name>`, so `npm run deploy` runs `predeploy` first by itself: it refuses at once a tree a deploy may not ship (uncommitted or untracked changes, a commit not on `origin/main`, `RELEASE_ALLOW_DIRTY` set; `scripts/release.mjs`).
+   Then it asks GitHub (`gh`) for the `predeploy-gate` run on this exact commit: if it passed, the local browser steps are skipped and the deploy goes on to wrangler's build and upload; if it is still running, failed or missing, or `gh` is missing or not logged in, it says which in one line, runs the whole gate here, and stops if it fails.
+   `npm run deploy:check` makes the same checks and says what a deploy would do now, then stops before any gate or upload.
    Do not run the gate before it: that runs the gate twice.
    `npm run gate` runs the gate alone, on any tree, without deploying.
    In an emergency, and only on the owner's word, `npx wrangler deploy --env=''` deploys without the gate; its build still refuses such a tree.

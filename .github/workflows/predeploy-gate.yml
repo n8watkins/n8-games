@@ -1,23 +1,93 @@
-# The pre-deploy gate: the full suite, run once on the combined result before a deploy, by hand
-# (Actions tab, "Run workflow") or called from another workflow. Same script as `npm run gate` (`npm run deploy` runs it too, after its tree check).
+# The pre-deploy gate on GitHub's hosted runners, one end-to-end step per runner.
+#
+# - `list-steps` asks the gate script for its list (`predeploy.mjs --list`, from STEPS in
+#   predeploy-steps.mjs), so the list lives in one place.
+# - `step` runs each one on a runner of its own (`predeploy.mjs --step=<script>`), against a fresh
+#   local Worker, all at once; fail-fast is off, so one run shows every failing step.
+# - `unit-tests` runs `npm test` once, beside them.
+# - `gate` is the one result per commit: it passes only when every job above did. A deploy
+#   (`npm run deploy`, predeploy.mjs --deploy) skips its local browser steps when this workflow
+#   passed on the exact commit from a push to main or "Run workflow" (deploy-check.mjs).
+#
+# Runners have no graphics card: the browsers draw in software (TEST_GPU is never set here).
 # Left out because it cannot run on a hosted runner: the Windows-Chrome playtest (see the header of
 # .github/scripts/predeploy.mjs).
 name: predeploy-gate
 
 on:
+  push:
+    branches: [main]
+  # Only a pull request that changes what the gate runs: the games, the kit, the party room, the
+  # site, the build and the tests in them, the gate itself. The patterns are read in order: the
+  # later ones take back Markdown and the committed stills.
+  pull_request:
+    paths:
+      - "games/**"
+      - "party-kit/**"
+      - "lobby/**"
+      - "site/**"
+      - "landing/**"
+      - "party/**"
+      - "scripts/**"
+      - "worker.js"
+      - "games.js"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/scripts/**"
+      - ".github/workflows/predeploy-gate.yml"
+      - "!**/*.md"
+      - "!lobby/shots/**"
   workflow_dispatch:
   workflow_call:
+
+# A new push to a pull request cancels its older run. Runs on main are never cancelled: each
+# commit there needs its own result for the deploy to find.
+concurrency:
+  group: predeploy-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  gate:
+  list-steps:
     runs-on: ubuntu-latest
-    # The whole gate, one step after another on a 4-thread runner drawing in software, is longer than 30 minutes: on
-    # 2026-11-24 every step through test:counters had passed when 30 minutes stopped it in test:who-am-i (setup 2 min,
-    # unit tests 1, test:cork 8, test:moves 4, test:counters 6, and two steps still to come).
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The list needs no install: predeploy-steps.mjs imports nothing outside Node.
+      - id: list
+        run: echo "list=$(node .github/scripts/predeploy.mjs --list)" >> "$GITHUB_OUTPUT"
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  step:
+    needs: list-steps
+    name: ${{ matrix.step.script }}
+    runs-on: ubuntu-latest
+    # The longest steps took about 5.5 minutes in software on one runner (test:cork, test:moves,
+    # November 2026); a step that hangs is stopped well before GitHub's six hours.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        step: ${{ fromJSON(needs.list-steps.outputs.list) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,4 +96,21 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run gate
+      - name: ${{ matrix.step.script }}
+        env:
+          STEP: ${{ matrix.step.script }}
+        run: node .github/scripts/predeploy.mjs "--step=$STEP"
+
+  gate:
+    needs: [unit-tests, step]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every step and the unit tests passed
+        env:
+          UNIT: ${{ needs.unit-tests.result }}
+          STEPS: ${{ needs.step.result }}
+        run: |
+          echo "unit tests: $UNIT; end-to-end steps: $STEPS"
+          test "$UNIT" = success && test "$STEPS" = success
