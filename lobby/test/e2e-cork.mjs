@@ -118,6 +118,26 @@ async function quietBooks() {
   throw new Error("other rooms keep this server's room budget moving, so what this run's rooms cost cannot be told apart: use a server of its own with an empty persist folder (wrangler dev --persist-to <empty folder>)");
 }
 const inner = async (code) => (await (await fetch(api + "/debug/" + code)).json()).room;
+/**
+ * The battle's run on the round's clock, for the report if it stops: what the run had done when, and whether the room
+ * had ended the round by then (a page whose round is over has its game taken away, and a question to that game's frame
+ * then stops with "Frame was detached").
+ */
+const battle = {
+  start: null,
+  watcher: null,
+  marks: [],
+  mark(what) {
+    this.marks.push([what, Date.now()]);
+  },
+  /** The marks so far, and `now` (what the run is doing) with the room's end of the round if it has come. */
+  told(now) {
+    if (!this.start) return null;
+    const round = (ms) => ((ms - this.start.s.startAt) / 1000 - COUNT_IN).toFixed(1);
+    const end = this.watcher.seen.slice(this.watcher.seen.indexOf(this.start)).find((m) => m.t === "end");
+    return `the battle, in round seconds (time is called at ${ROUND_SECONDS}): ${this.marks.map(([what, at]) => `${what} at ${round(at)}`).join(", ")}; ${now} at ${round(Date.now())}, ` + (end ? `and the room had ended the round at ${round(end.at)}` : "and the room had not ended the round");
+  },
+};
 const FRAME = 'iframe[title="Cork & Bell"]';
 
 /** Every page opened, by name, and what any of them complained of: reported if the run stops. */
@@ -293,6 +313,8 @@ try {
   await shot(screen, "50-screen-count-cork-and-bell");
   const start = await watcher.wait((m) => m.t === "start", 16000, 0);
   const startedAt = Date.now();
+  battle.start = start;
+  battle.watcher = watcher;
   // The room's result card is up for under six seconds once the battle ends, which may be while
   // the run is still busy with its checks: watched for from now, on the big screen, with its
   // stills taken the moment it is there (where the pages keep up). Resolves with the card's text.
@@ -321,6 +343,38 @@ try {
   // was ready in (gameFrame): about what her reload in the middle will take, which the round must leave time for
   // (below). (Not read once all three pages were up: that added the wait for the other two.)
   const adaLoadMs = frames.Ada.readyMs;
+  // Ada fires with real clicks: a click on the picture aims there and fires.
+  const fired = async () => (await summary(frames.Ada)).stalls[0].shots;
+  /** Ada's five clicks, each once her page lets her fire; resolves with how many were clicked. */
+  async function fireFive() {
+    // The watching pages' frame gaps, for the report if one of them falls behind (see below). Not waited for: a page
+    // that draws in software takes the question only between its frames, and Ada's clicks wait on nothing but her own.
+    for (const name of ["screen", "Cy"]) {
+      frames[name]
+        .evaluate(() => {
+          const gaps = (window.__gaps = []);
+          let last = performance.now();
+          const tick = (now) => {
+            if (now - last > 250) gaps.push({ at: +window.__cab.session.time().toFixed(2), ms: Math.round(now - last) });
+            last = now;
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })
+        .catch(() => {});
+    }
+    let clicks = 0;
+    for (let i = 0; i < 5; i++) {
+      const had = await fired();
+      await frames.Ada.waitForFunction(() => window.__cab.session.canFire(), null, { timeout: 30000 });
+      await ada.mouse.click(300 + (i % 4) * 80, 150 + (i % 3) * 22);
+      if (!clicks) battle.mark("Ada's first click");
+      clicks++;
+      await frames.Ada.waitForFunction((n) => window.__cab.session.sims[0].shots > n, had, { timeout: 30000 }).catch(() => {});
+    }
+    battle.mark("Ada's clicks were done");
+    return clicks;
+  }
   // A browser that draws WebGL in software (Playwright's own, in WSL) has pages that run many
   // seconds behind the room. What needs a page to keep up with the round is left
   // out there, and said so; everything the room decides is checked either way.
@@ -328,12 +382,31 @@ try {
   // frames over two seconds. (How long the game took to come up was this run's own waits, mostly:
   // asked one page after another it read 26 to 55 s on GitHub's runner, asked all at once 1 to 2 s,
   // and there the pages drew a few frames a second and fell behind the round.)
-  const fps = await Promise.all(Object.values(frames).map((f) => f.evaluate(() => new Promise((done) => { let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else done(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(tick); }))));
-  const slowest = Math.min(...fps);
+  //
+  // A page answers a question only between its frames, and drawn in software a page's first frames of the game can
+  // take tens of seconds (on GitHub's runner the count of frames below took 78 s of the battle's 90 to be answered by
+  // the slowest page). So Ada's clicks start now, beside those questions, and wait only on her own page, which is in a
+  // browser of its own: asked after them, her clicks came after the round was over, and the room had rightly taken
+  // her game away ("Frame was detached").
+  battle.mark("the game was up on every page");
+  const adaClicks = fireFive();
+  adaClicks.catch(() => {}); // (awaited below; a failure is reported there)
+  const asked = Date.now();
+  const fpsOf = await Promise.all(
+    Object.entries(frames).map(async ([name, f]) => {
+      const seen = await f.evaluate(() => new Promise((done) => { let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else done({ fps: n / ((performance.now() - t0) / 1000), began: performance.timeOrigin + t0 }); }; requestAnimationFrame(tick); }));
+      return { name, fps: seen.fps, late: seen.began - asked, answered: Date.now() - asked };
+    }),
+  );
+  battle.mark("every page drew 2 s of frames");
+  const slowest = Math.min(...fpsOf.map((p) => p.fps));
   const slow = loadedIn > 15_000 || slowest < 15;
   stillsWanted = !slow;
+  // Each page's frame rate, how long it took to begin the count (its first answer) and to finish it, for the report.
+  const pageRates = fpsOf.map((p) => `${p.name} ${p.fps.toFixed(1)} a second, began ${(p.late / 1000).toFixed(1)} s and answered ${(p.answered / 1000).toFixed(1)} s after it was asked`).join("; ");
   if (slow) {
     console.log(`     (the game took ${(loadedIn / 1000).toFixed(0)} seconds to come up, and its slowest page drew ${slowest.toFixed(1)} frames a second: this browser draws in software. The reload in the middle, the door sheet, the result card's text and the stills are left out, and listed at the end; run with --win=1 for all of it.)`);
+    console.log(`     (frames: ${pageRates})`);
     notVerified.push(
       "a reload in the middle comes back to the same stall, with its corks and points, and can fire again",
       "in the game, the door button offers Leave the party on a sheet that fits a sideways phone",
@@ -363,29 +436,9 @@ try {
   for (const [name, seen] of tops) {
     check(seen.door && seen.bars === 0 && seen.fills && seen.clear && !seen.scroll, `${name}: the game fills the screen, the room's bars, buttons and opened board are put away, and its door button stays, clear of the game's sound switch`);
   }
-  // Ada fires with real clicks: a click on the picture aims there and fires.
-  const fired = async () => (await summary(frames.Ada)).stalls[0].shots;
-  // The watching pages' frame gaps, for the report if one of them falls behind (see below).
-  await Promise.all(["screen", "Cy"].map((name) =>
-    frames[name].evaluate(() => {
-      const gaps = (window.__gaps = []);
-      let last = performance.now();
-      const tick = (now) => {
-        if (now - last > 250) gaps.push({ at: +window.__cab.session.time().toFixed(2), ms: Math.round(now - last) });
-        last = now;
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }),
-  ));
-  let clicks = 0;
-  for (let i = 0; i < 5; i++) {
-    const had = await fired();
-    await frames.Ada.waitForFunction(() => window.__cab.session.canFire(), null, { timeout: 30000 });
-    await ada.mouse.click(300 + (i % 4) * 80, 150 + (i % 3) * 22);
-    clicks++;
-    await frames.Ada.waitForFunction((n) => window.__cab.session.sims[0].shots > n, had, { timeout: 30000 }).catch(() => {});
-  }
+  battle.mark("the layout checks were done");
+  const clicks = await adaClicks;
+  if (slow) console.log(`     (${battle.told("the run went on")})`);
   const shots = await fired();
   // Each click sends one cork, which the room relays ({k: "f", seat: 0}, at about the page's
   // stamp: the room holds a stamp to within half a second of its clock). Ada's stall can show more
@@ -692,6 +745,8 @@ try {
 } catch (err) {
   console.log("FAIL the run stopped: " + (err?.stack ?? err));
   problems.push("the run stopped");
+  const told = battle.told("the run stopped");
+  if (told) console.log("     " + told);
   // What every page was showing when it stopped, so a failure says where to look.
   for (const [name, page] of opened) {
     const was = await page
