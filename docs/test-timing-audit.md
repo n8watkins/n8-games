@@ -431,3 +431,16 @@ Whole gate runs at the PC's normal load (load average 0.4 to 6.1), one after ano
 Then three whole runs in a row on the final commit, reported in its pull request.
 `test:moves` was run alone in 3D five times against one local Worker: four passed, with the pull timed from the page's own start (1 ms before the stamp when the page was not busy), and one is the method's failure above.
 The steal's fix is proven by its unit test and the model; the gate's runs of the steal check all passed (it is rare), and the room's late verdicts were seen in them.
+
+## `test:cork`: "Frame was detached" at Ada's clicks (branch `fix/cork-frame-detached`)
+
+On GitHub's runner, which draws in software, the step stopped with `frame.waitForFunction: Frame was detached` at Ada's five clicks ([run 48121583695](https://github.com/n8watkins/n8-games/actions/runs/48121583695/job/147673478356)); the same stop came on 2026-11-24 at `summary` just after the clicks (run 45477724572).
+The room took Ada's game away because the round was over, which is right: when the run stopped, her page showed the room's result card and no frame.
+The game was up on all three pages 2.8 s after the start, but the run then counted each page's frames for two seconds, all three at once, and a page answers only between its frames: the slowest page's first frames of the game took so long that its answer came 78 s after the game was up.
+The layout checks followed, and only then Ada's clicks, about 84 s into the 90 s round; the room called time while she was clicking.
+The passing run on the same branch the day before had the same 76 s wait and finished the clicks just inside the round, so it was a race the run lost now and then.
+No socket drop, reload or resize took the frame: the room's page takes the game away at the round's end, as it should.
+Fix (`lobby/test/e2e-cork.mjs`): Ada's clicks start as soon as her game is up and wait only on her own page, which is in a browser of its own, beside the frame count and the checks on the other pages, instead of after them; the watching pages' frame gaps (kept for the report) are asked for without waiting.
+No timeout was raised and nothing is retried.
+The run now prints each page's frame rate with how long after the question it began and finished its count, and the battle's timeline in round seconds; if it stops, it says whether the room had already ended the round.
+On the runner after the fix: Cy's page began its count 46 s after it was asked and answered at 56 s, while Ada's first click came 11 s into the round and her fifth at 17.7 s.
