@@ -225,6 +225,11 @@ Four of the five runs passed whole; the fifth failed one test of `games/cork-and
 A run of the final version under load 47 to 56 was not made.
 A first version of the walk in batches of 15 and then 5 seeds failed at load 40 (6.0 s and 5.2 s for a batch), because the seeds are uneven (0.1 to 1.1 s each on an idle PC), which is why it is a test a seed.
 
+`games/cork-and-bell/test/run.test.js` failed in 2 of the 9 `npm test` runs at load 25 to 42 ("holds only corks the stall took": 5.4 s; "comes to the score the page showed over many seeds": 5.7 s).
+Alone and idle each takes 0.4 s (the file 1.3 s), and in the other runs of `npm test` at that load 1.3 to 4.3 s, so each is a loop of independent runs (40 and 60) that only runs long when the CPU is shared.
+Fix: the 40 stall runs are 8 tests of 5 seeds (30 and 120 frames a second, four batches each), and the 60 replays are 12 tests of 5, the seeds drawn first in the order the one loop drew them, with a last test checking that some run fired more than a round's corks (the same check as before).
+Alone, the slowest test of the file is now 0.08 to 0.13 s over 10 runs.
+
 `lobby/test/public-files.test.js`, "holds none of Who Am I?'s names" (once, 5.5 s), is in them: it searched the served files (7.7 MB, three.js among them) for each of 929 names in turn, 1 to 3 s at load 40.
 Fix: one pattern for them all searches each file once, and the names are listed one by one only for a file that holds one (0.5 s at load 40); the same for Paper Masks' deck.
 
