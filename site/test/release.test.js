@@ -433,15 +433,16 @@ describe("two builds of one tree", () => {
   afterAll(() => {
     for (const dir of built) rmSync(dir, { recursive: true, force: true });
   });
-  const idBuiltWith = (flags) => {
+  /** {problem, id}: the command line's complaint about `flags` (null when none), and the release id it built (null when it refused). */
+  const builtWith = (flags) => {
     const args = readArgs(["node", "build-public.mjs", ...flags]);
-    expect(args.problem, flags.join(" ")).toBeNull();
+    if (args.problem) return { problem: args.problem, id: null };
     const dir = mkdtempSync(join(tmpdir(), "party-release-flags-"));
     built.push(dir);
     // --production only refuses a tree a deploy may not ship (a test's tree may be dirty): what it
     // builds is the same code, called here directly, with what the flags ask of it.
     build(dir, { git: CLEAN, preview: args.preview });
-    return recordIn(readFileSync(join(dir, RELEASE_FILE), "utf8")).id;
+    return { problem: null, id: recordIn(readFileSync(join(dir, RELEASE_FILE), "utf8")).id };
   };
   /** The build command's flags of a wrangler environment ("" is production's settings). */
   const flagsOf = (env) => unstable_readConfig({ config: join(ROOT, "wrangler.jsonc"), env: env || undefined }).build.command.split(/\s+/).slice(2);
@@ -452,24 +453,26 @@ describe("two builds of one tree", () => {
     expect(idOf({ ...site, "previewer/index.html": "x" })).not.toBe(idOf(site));
   });
 
-  // Each build is over a second (several under load), so no test does more than one: the plain
-  // build is made once with the others at collection, and each test builds with one set of flags.
-  const plain = idBuiltWith([]);
+  // Each build is over a second (several under load: one took 10.7 s on a hosted runner inside a
+  // test), so no test builds: every build is made once at collection, and the tests compare them.
+  const plain = builtWith([]);
+  const local = flagsOf("local");
+  const production = flagsOf("");
+  const builds = { local: builtWith(local), production: builtWith(production), ...Object.fromEntries(Object.keys(BUILD_FLAGS).map((flag) => [flag, builtWith([flag])])) };
 
   it("are one release with the exact flags the gate's Workers build with: the local ones", () => {
-    const local = flagsOf("local");
     expect(local).toContain("--preview");
-    expect(idBuiltWith(local)).toBe(plain);
+    expect(plain.problem).toBeNull();
+    expect(builds.local).toEqual({ problem: null, id: plain.id });
   });
 
   it("are one release with the exact flags the gate's Workers build with: the production settings", () => {
-    const production = flagsOf("");
     expect(production).toContain("--production");
-    expect(idBuiltWith(production)).toBe(plain);
+    expect(builds.production).toEqual({ problem: null, id: plain.id });
   });
 
   it.each(Object.keys(BUILD_FLAGS))("are one release with the flag %s: it changes no file a deploy ships", (flag) => {
-    expect(idBuiltWith([flag]), flag).toBe(plain);
+    expect(builds[flag], flag).toEqual({ problem: null, id: plain.id });
   });
 
   it("refuses a flag it does not know, so a new one is in BUILD_FLAGS and in the test above", () => {

@@ -71,10 +71,21 @@ function recordEntrances() {
   const at = () => performance.now() - t0;
   window.__entrances = { hero: [], heroEnd: 0, reveals: [] };
   const isHero = (el) => el.closest?.("#hero") && el.matches?.(".plate, .enter, .or span");
+  // Whether the animation `name` on `el` plays a set number of times (an entrance), not endlessly
+  // (a shine), by the element's own style. (Not by its live animations: a page that draws no frame
+  // for longer than an entrance dispatches its start and end together, and a finished entrance
+  // filled `backwards` is no longer among them, so a starved page once counted 0 parts.)
+  const finite = (el, name) => {
+    const s = getComputedStyle(el);
+    const names = s.animationName.split(",").map((n) => n.trim());
+    const counts = s.animationIterationCount.split(",").map((n) => n.trim());
+    const i = names.indexOf(name);
+    return i !== -1 && counts[i % counts.length] !== "infinite";
+  };
   document.addEventListener(
     "animationstart",
     (e) => {
-      if (isHero(e.target) && e.target.getAnimations?.().some((a) => a.animationName === e.animationName && a.effect?.getComputedTiming().iterations !== Infinity)) window.__entrances.hero.push(e.target.className || e.target.tagName);
+      if (isHero(e.target) && finite(e.target, e.animationName)) window.__entrances.hero.push(e.target.className || e.target.tagName);
     },
     true,
   );
