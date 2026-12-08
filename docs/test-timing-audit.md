@@ -353,3 +353,43 @@ The next deploy's gate failed here; the still taken a moment later showed the sc
 The big screen sets its own height in the frame after a resize (`who-am-i.js`, `fit`), and with the gate's steps side by side that frame came later than 350 ms.
 Fix (`games/who-am-i/test/e2e-who-am-i.mjs`, `resize`): every change of size waits until the page reports the new size and two frames have passed, so the page has laid itself out before anything is measured (all seven places that set a size and then slept).
 The check's message now also names what reaches below the screen, anywhere on the page, when the page is taller.
+
+### `test:lobby`: "a phone whose hello lands after 300 silent sockets ... is still seated" (#148)
+
+A gate run failed it with the phone not seated.
+The phone has `HELLO_MS` from its opening to say hello, and the room closes it as `hello_late` after that (`hello-logic.js`, unit-tested).
+The check opened the phone, then 300 silent sockets, then waited for the room to let all but 128 of them go before the phone said hello; in the gate, with its steps side by side, that took longer than `HELLO_MS`, and the room was right to close the phone.
+Fix (`lobby/test/e2e-lobby.mjs`): a phone the room closed as late was never put to the test, so the whole scenario is set up again (up to three times); a phone closed for any other reason, or not seated, still fails, and the message says which part failed.
+
+## A batch of gate flakes (branch `test/flake-batch`)
+
+The gate was run whole, again and again, at the PC's normal load (no busy loops), and every failure was collected and fixed at its cause in one pull request.
+Each run's full output was kept.
+
+### `test:counters`: the steal, "the room said ... hk:2:miss" (a room bug)
+
+The rare failure of the steal check ("Still not fixed: the steal" above) was the room's own.
+The room judges a hook when it wakes, `HOOK_LATE_MS` after the tip reached the first piece, or later when it wakes late.
+What a hook can catch (`LobbyCore.hookTargets`) left out a piece still safe from another robot's pull once more than `PULL_MS + HOOK_LIFE_MS` (692 ms) had passed since that pull began, measured to when the room woke, not to when the tip flew.
+So a room that woke late for Cy's hook found Bo safe, his pull long begun, and not among what the hook could catch: no piece in its way, a miss.
+In the gate's own output a verdict due about 240 ms after the throw came 890 ms after it (run 1 of this batch), so the room does wake that late beside the other steps.
+Run on `LobbyCore` with the check's own places (Ada 1192, Bo 1412, Cy 1572), Cy's hook 160 to 290 ms after Ada's: a steal for every wake up to 600 ms after Ada's pull, a miss for every wake from 700 ms.
+The model checked before (`stealsAfter`, the bare-socket throws) never woke the room late, which is why it never showed.
+Fix (`lobby/server/lobby-core.js`, `hookTargets`): a pull counts while it overlaps the tip's flight (it ends after the tip begins to fly, and began before the tip's reach ends), judged by the hook's own times, never by when the room woke.
+A unit test (`lobby/test/hook-counters.test.js`, "is a steal however late the room wakes") judges the later hook 0 to 1400 ms after the first pull; it fails on the old rule with `{ o: "miss" }` from 700 ms.
+
+### `test:moves`: "Sam's phone draws Pat pulled across the floor ... off the room's path"
+
+Run 1 of this batch, 3D, the first hook of the look: "0ms:811 (due 899; fright pull begun -85 ms after it heard the verdict, from 899)".
+The check times the slide from when the test's listener on the page's socket heard the verdict.
+That listener runs after the page's own (`party-client.js`, `onmessage`, set first), so after the page has handled the word and started the slide on its own clock; in this run the page's handling took 85 ms, and every frame of the slide looked early by that much.
+The page drew the slide right from its own start.
+Fix (`lobby/test/e2e-moves.mjs`): the slide is timed from the page's own start of it (the pull fright's `at`) when that lies between the message event's own time (`e.timeStamp`, before any listener ran) and the listener's stamp, the only moments it can be; a busy page only widens that bracket.
+A start outside it is timed from the stamp as before, and fails.
+
+### `npm test`: "two builds of one tree ... the local ones" timed out on a hosted runner
+
+On a GitHub-hosted runner the test ran 10.7 s against vitest's 5 s.
+#144 made the plain build once at collection, but each of these tests still built the tree once more inside the test with its own flags, and a build is over a second on an idle PC and far more on a small runner.
+Fix (`site/test/release.test.js`): every build of the group (the plain one, the local and production flags, and each flag alone) is made once at collection, and the tests only compare their release ids; the command line's complaint about a set of flags is kept with its build and checked in its test.
+No limit was raised.

@@ -1353,7 +1353,9 @@ try {
         () => true,
         () => false,
       );
-      check(standing, "Pat's view stands in while the next one loads");
+      // (What the room said to the pick, for a check that fails: the change, or why not.)
+      const picked = ada.seen.slice(mark).find((m) => m.t === "pick" || m.t === "pick-no") ?? null;
+      check(standing, `Pat's view stands in while the next one loads (the room said ${JSON.stringify(picked && { t: picked.t, v: picked.v, why: picked.why })}; Pat's page shows ${await pat.evaluate(() => globalThis.__partyRoom?.view?.look ?? "?")})`);
       // Every frame Pat's page draws from here (none while it stands in), Rob's, Pat's and Ada's,
       // and what the new view has of their moves the moment it takes over.
       await pat.evaluate(([r, p, a]) => (window.watchMoves(r, 15000), window.watchMoves(p, 15000), window.watchMoves(a, 15000), window.watchSwap([r, p, a])), [R, P, A]);
