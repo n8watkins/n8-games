@@ -4,6 +4,11 @@
 // settings; without it the step shares the gate's "local" Worker when the steps run one after another).
 // `own`: the step starts (and restarts) a Worker of its own from builds of its own, never in
 // dist/public: the gate starts none for it and gives it a free port instead (--port=<port>).
+// `local`: the step is left out of the GitHub workflow (`predeploy.mjs --list`) and runs only in a
+// gate on the owner's PC: a deploy that trusts a green GitHub run still runs these here first.
+// Cork & Bell's battle is one: three pages of a 3D game drawn in software on a hosted runner
+// manage about 0.1 frames a second, so the test's questions outlast the 90-second round
+// (docs/test-timing-audit.md).
 // Kept in a module of its own so a unit test can check the gate covers what it must
 // (lobby/test/predeploy-steps.test.js).
 // Longest first (their times in the card gates of 2026-11-29 and 30): side by side, the steps start
@@ -15,7 +20,7 @@ export const STEPS = [
   ["a new build reaching the pages already open: deploys, a rollback, both protocols, on a Worker of its own, headless browser (test:release)", "test:release", { own: true }],
   ["Who Am I? at the Table, four matches with every secret checked and the away timer run out, headless browser (test:who-am-i)", "test:who-am-i"],
   ["Paper Masks at the Table, three whole matches side by side, each in a party of its own, with every secret checked, headless browser (test:paper-masks)", "test:paper-masks"],
-  ["Cork & Bell in the party room, the battle and the round alone side by side, headless browser (test:cork)", "test:cork"],
+  ["Cork & Bell in the party room, the battle and the round alone side by side, headless browser (test:cork)", "test:cork", { local: true }],
   ["Hot Potato, its cases four at a time in one browser, headless (test:hot-potato)", "test:hot-potato"],
   ["the front page: joining with a code, starting a party, the three demos and every way out, headless browser (test:home)", "test:home"],
   ["Tin Derby in the party room, one short race with every trouble at once, headless browser (test:tin-derby)", "test:tin-derby"],
@@ -34,6 +39,9 @@ export const STEPS = [
  * The port of step `i` when the steps run side by side, each against a Worker of its own:
  * PREDEPLOY_PORT, then +2, +3 and on (+1 is left free, as it always was).
  */
+/** The npm scripts of the steps GitHub's workflow leaves out (`local`), which a deploy runs here. */
+export const localOnly = () => STEPS.filter(([, , options]) => options?.local).map(([, script]) => script);
+
 export const stepPort = (base, i) => base + (i === 0 ? 0 : i + 1);
 
 /**

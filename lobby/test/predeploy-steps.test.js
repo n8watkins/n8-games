@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GATE_BUSY_SHARE, STEPS, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "../../.github/scripts/predeploy-steps.mjs";
+import { GATE_BUSY_SHARE, STEPS, localOnly, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "../../.github/scripts/predeploy-steps.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const scripts = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).scripts;
@@ -11,6 +11,10 @@ const scripts = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).
 describe("the pre-deploy gate's steps", () => {
   it("include the room, the party room, Cork & Bell, Hot Potato, the Table's suites, Paper Masks, the front page's, Tin Derby's, the robot's and slime's moves, the characters' counters, Who Am I?'s, Cork & Bell's switches, a new build's, the room's feel and the production settings", () => {
     expect(STEPS.map(([, script]) => script)).toEqual(["test:counters", "test:moves", "test:release", "test:who-am-i", "test:paper-masks", "test:cork", "test:hot-potato", "test:home", "test:tin-derby", "test:lobby", "test:hearing", "test:two-rooms", "test:cork:switches", "test:table", "test:mode", "test:room", "test:feel", "test:production"]);
+  });
+
+  it("leave only Cork & Bell's battle to the owner's PC: every other step runs on GitHub too", () => {
+    expect(localOnly()).toEqual(["test:cork"]);
   });
 
   it("run Cork & Bell's test switches and the production check against Workers of their own with the production settings, and every other step on the local ones", () => {

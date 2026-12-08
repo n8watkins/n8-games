@@ -19,8 +19,9 @@
 // The npm script `predeploy` runs it with --deploy on purpose: npm runs `pre<name>` before
 // `npm run <name>`, so `npm run deploy` runs this first by itself and stops if it fails. With
 // --deploy it first refuses a tree a deploy may not ship (below), then asks GitHub whether the
-// gate workflow passed on this exact commit (deploy-check.mjs): if it did, the local gate is
-// skipped and the deploy goes on to wrangler's build and upload; if the run is still going,
+// gate workflow passed on this exact commit (deploy-check.mjs): if it did, only the steps that
+// workflow leaves out (`local` in predeploy-steps.mjs) run here, and the deploy goes on to
+// wrangler's build and upload; if the run is still going,
 // failed or is missing, or `gh` cannot be asked, it says which in one line and runs the whole
 // gate here. `npm run gate` runs the gate alone without deploying. In an emergency, and only on
 // the owner's word, `npx wrangler deploy --env=''` deploys without the gate (its build still
@@ -72,13 +73,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GATE_BUSY_SHARE, STEPS, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "./predeploy-steps.mjs";
+import { GATE_BUSY_SHARE, STEPS, localOnly, busyShare, cpuTimes, mayStartStep, releaseIdIn, releaseMismatch, stepPort } from "./predeploy-steps.mjs";
 
 // The deploy's own run of the gate (`npm run deploy` runs `predeploy`, which passes --deploy):
 // before anything else, the tree must be what a deploy may ship (scripts/release.mjs,
 // releaseProblem): one clean commit already on origin/main, and no RELEASE_ALLOW_DIRTY. Wrangler's
 // build checks the same again, but only after the gate's minutes. `npm run gate` runs the gate
 // alone, on any tree.
+// Set by a deploy that found a green GitHub run: the steps that run left out, the only ones to run here.
+let restOnly = null;
 if (process.argv.includes("--deploy")) {
   const { execFileSync } = await import("node:child_process");
   console.log("Fetching origin/main (20 s at most) to check this commit is on it...");
@@ -115,22 +118,27 @@ if (process.argv.includes("--deploy")) {
   console.log(decision.line);
   // --dry-run (`npm run deploy:check`): every check above, then stop; no gate, no upload.
   if (process.argv.includes("--dry-run")) {
-    console.log(decision.skipLocal ? "Dry run: a deploy now would go straight to the upload." : "Dry run: a deploy now would run the full gate here first.");
+    console.log(decision.skipLocal ? `Dry run: a deploy now would run only ${localOnly().join(", ") || "nothing"} here, then upload.` : "Dry run: a deploy now would run the full gate here first.");
     process.exit(0);
   }
-  if (decision.skipLocal) process.exit(0);
+  // The steps GitHub's workflow leaves out (`local` in predeploy-steps.mjs) still run here.
+  if (decision.skipLocal) {
+    if (!localOnly().length) process.exit(0);
+    restOnly = localOnly();
+  }
 }
 
 // Every end-to-end step, as JSON, for the GitHub workflow's matrix (predeploy-gate.yml):
-// [{ "script": "test:counters", "name": "..." }, ...], in STEPS order.
+// [{ "script": "test:counters", "name": "..." }, ...], in STEPS order, without the `local` ones.
 if (process.argv.includes("--list")) {
-  console.log(JSON.stringify(STEPS.map(([name, script]) => ({ script, name }))));
+  console.log(JSON.stringify(STEPS.filter(([, , options]) => !options?.local).map(([name, script]) => ({ script, name }))));
   process.exit(0);
 }
 
 // --step=<npm script>: exactly that one step, against a fresh local Worker of its own, without
 // the unit tests (the workflow runs them once, in a job of their own).
 const onlyStep = process.argv.find((a) => a.startsWith("--step="))?.slice("--step=".length);
+const only = onlyStep !== undefined ? [onlyStep] : restOnly;
 if (onlyStep !== undefined && !STEPS.some(([, script]) => script === onlyStep)) {
   console.error(`No gate step named ${JSON.stringify(onlyStep)}. The steps: ${STEPS.map(([, s]) => s).join(", ")}`);
   process.exit(2);
@@ -145,7 +153,7 @@ const onCard = process.env.TEST_GPU === "1" && !cardOff;
 const sideBySide = onCard && process.env.PREDEPLOY_SEQUENTIAL !== "1";
 const card = cardOff ? "off (TEST_NO_GPU=1)" : onCard ? "on (TEST_GPU=1)" : "off";
 console.log(`Browser steps on the graphics card: ${card}`);
-console.log(`End-to-end steps: ${onlyStep !== undefined ? `only ${onlyStep}, against a local Worker of its own` : sideBySide ? "side by side, each with its own local Worker" : "one after another" + (onCard ? " (PREDEPLOY_SEQUENTIAL=1)" : "")}`);
+console.log(`End-to-end steps: ${only ? `only ${only.join(", ")}, against a local Worker of its own` : sideBySide ? "side by side, each with its own local Worker" : "one after another" + (onCard ? " (PREDEPLOY_SEQUENTIAL=1)" : "")}`);
 
 
 const gateStarted = Date.now();
@@ -603,7 +611,8 @@ async function stopStep(step) {
 
 try {
   await holdGateLock();
-  await (onlyStep !== undefined ? oneStep(onlyStep) : sideBySide ? sideBySideSteps() : oneAfterAnother());
+  if (only) for (const script of only) await oneStep(script);
+  else await (sideBySide ? sideBySideSteps() : oneAfterAnother());
 } finally {
   await cleanUp();
 }
