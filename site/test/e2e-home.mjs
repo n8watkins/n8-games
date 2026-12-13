@@ -21,7 +21,8 @@
 // page in the same tab, and the back button comes home. The clips play while seen, under reduced
 // motion too (the owner's call), where the entrances are plain fades; with scripts blocked every
 // link and the code field still work. Along the way: nothing scrolls sideways, every tap target
-// is at least 44 pixels (words in a sentence aside), no prop sits on words or buttons, the outside
+// is at least 44 pixels (words in a sentence aside), no prop sits on words or buttons, a card's
+// prop stays on it while Bo points at the card, the outside
 // links open a new tab, and no page logs an error.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -224,7 +225,10 @@ try {
     const e = await page.evaluate(() => window.__entrances);
     check(e.hero.length >= 6 && e.heroEnd > 0, `${label}: the hero comes in part by part (${e.hero.length} parts, done at ${Math.round(e.heroEnd)} ms)`);
     const first = e.reveals[0]?.t ?? Infinity;
-    check(e.reveals.length > 0 && first >= e.heroEnd - 1, `${label}: nothing below the hero starts before the hero has finished (hero done at ${Math.round(e.heroEnd)} ms, the first part below at ${Math.round(first)} ms)`);
+    // Within a frame: the page goes on when the hero's animations report finished, which is in the
+    // same frame as, but just before, the animationend events this timeline takes its end from (a
+    // reduced-motion run once logged the first part 2 ms before the hero's end).
+    check(e.reveals.length > 0 && first >= e.heroEnd - 17, `${label}: nothing below the hero starts before the hero has finished (hero done at ${Math.round(e.heroEnd)} ms, the first part below at ${Math.round(first)} ms)`);
     const gaps = e.reveals.slice(1).map((r, i) => r.t - e.reveals[i].t);
     check(
       gaps.every((g) => g >= 80),
@@ -294,6 +298,38 @@ try {
   await calmEntrance(bo, "a laptop");
   await looksRight(bo, "the front page on a laptop");
   await shot(bo, "03-front-1280x900", { fullPage: true });
+  // A card's prop stays on it while the card is pointed at (lifted and tilted), even when the props
+  // are placed again meanwhile, as they are whenever another card lands or the page finishes
+  // loading. (The owner saw Cork & Bell's and Who Am I?'s vanish and pop back, 2026-12-13.)
+  const gone = [];
+  for (const game of ["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"]) {
+    const card = bo.locator(`[data-game="${game}"]`);
+    await card.scrollIntoViewIfNeeded();
+    const box = await card.boundingBox();
+    for (const [fx, fy] of [
+      [0.1, 0.1],
+      [0.9, 0.1],
+      [0.5, 0.5],
+      [0.1, 0.9],
+      [0.9, 0.9],
+    ]) {
+      await bo.mouse.move(box.x + box.width * fx, box.y + box.height * fy, { steps: 4 });
+      // The lift and the tilt land, then the props are placed again, as the page's own load does.
+      await bo.waitForTimeout(500);
+      await bo.evaluate(() => dispatchEvent(new Event("load")));
+      await bo.waitForTimeout(200);
+      const shown = await bo.evaluate((g) => {
+        const perch = document.querySelector(`[data-game="${g}"]`).dataset.perch;
+        const prop = [...document.querySelectorAll(".perches .prop")].find((p) => p.querySelector("img").src.endsWith(perch));
+        return !!prop && !prop.hidden;
+      }, game);
+      if (!shown) gone.push(`${game} pointed at ${fx},${fy}`);
+    }
+    await bo.mouse.move(2, 2);
+    await bo.waitForTimeout(500);
+  }
+  check(!gone.length, `a card's prop stays on it while the card is pointed at and the props are placed again${gone.length ? ` (gone: ${gone.join("; ")})` : ""}`);
+  await bo.evaluate(() => scrollTo(0, 0));
   await bo.click("#joinGo");
   check((await said(bo)) === "Type the four digits from the host's screen." && new URL(bo.url()).pathname === "/", `Join with nothing typed says so in place: "${await said(bo)}"`);
   await bo.fill("#joinCode", "12x");

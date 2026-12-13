@@ -1571,6 +1571,23 @@ a {
   font-size: 13.5px;
   line-height: 1.35;
 }
+/* Each game beside its own little poster, the one on its card and in the README. */
+.source-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 6px;
+}
+.source-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  object-fit: cover;
+  object-position: top;
+  background: var(--line);
+}
 .credit .source-h {
   margin-top: 16px;
   color: var(--title-accent);

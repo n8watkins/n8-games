@@ -167,9 +167,21 @@ function blockers() {
 }
 const hits = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
+/** A perched prop's reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up). */
+const reachOf = (x, y, s) => ({ l: x - s / 2 - 6, r: x + s / 2 + 6, t: y - s / 2 - 20, b: y + s / 2 + 6 });
+
+/** Whether a card is lifted and tilted by a mouse pointing at it (site.css, "Hover, on a mouse"). */
+const isLifted = (card) => !reduced && finePointer && !!card?.matches(":hover");
+
+/** The page's width at the last layout. */
+let laidWidth = 0;
+
 /** Puts every prop in its place for the page as it is laid out now. Reads first, then writes. */
 function layout() {
   const vw = root.clientWidth;
+  // A new width moves every card, the pointed-at one too: then nothing keeps its old spot.
+  const sameWidth = vw === laidWidth;
+  laidWidth = vw;
   const pageH = root.scrollHeight;
   const wrap = document.querySelector(".wrap");
   const wr = wrap.getBoundingClientRect();
@@ -193,6 +205,15 @@ function layout() {
     // Not before the hero is in, nor before its card has landed (it is still moving before that).
     if (!heroDone) return null;
     if (revealOn && p.def.anchor.closest("[data-reveal]:not(.settled)")) return null;
+    // A card being pointed at is lifted and tilted (site.css), so its words are not where they
+    // rest, and measured now they would seem to cover its prop: it would vanish while the card is
+    // pointed at and pop back after (the owner saw it on Cork & Bell and Who Am I?, 2026-12-13,
+    // whenever another card landing or the page loading re-placed the props mid-hover). Its prop
+    // keeps the spot it has; once the card has settled back, the props are placed again.
+    if (sameWidth && p.shown && isLifted(p.def.hover)) {
+      taken.push(reachOf(p.x, p.y, p.s));
+      return { s: p.s, x: p.x, y: p.y };
+    }
     const r0 = p.def.anchor.getBoundingClientRect();
     if (!r0.width) return null;
     const r = { left: r0.left + scrollX, right: r0.right + scrollX, top: r0.top + scrollY, bottom: r0.bottom + scrollY };
@@ -200,8 +221,7 @@ function layout() {
     for (const spot of p.def.at) {
       const at = spot(r, s);
       if (!at) continue;
-      // Its reach: the box it fills, plus its lean (6px), its sway and its hop (up to 16px up).
-      const reach = { l: at.x - s / 2 - 6, r: at.x + s / 2 + 6, t: at.y - s / 2 - 20, b: at.y + s / 2 + 6 };
+      const reach = reachOf(at.x, at.y, s);
       // Never cut off by the sides or the top of the page (a hop may peek past it).
       if (reach.l < 2 || reach.r > vw - 2 || at.y - s / 2 < 4) continue;
       if (blocks.some((b) => hits(reach, b)) || taken.some((b) => hits(reach, b))) continue;
@@ -348,6 +368,14 @@ function wake() {
     });
     // A card's prop wiggles when the card is pointed at.
     for (const p of perches) (p.def.hover ?? p.def.anchor).addEventListener("pointerenter", () => act(p, "wiggle"));
+    // Once a card that was pointed at has settled back, the props are placed again (layout keeps
+    // its prop where it was while it was lifted).
+    for (const p of perches) {
+      const card = p.def.hover;
+      card?.addEventListener("transitionend", (e) => {
+        if (e.target === card && e.propertyName === "transform" && !card.matches(":hover")) relayout();
+      });
+    }
   }
   // A tap or click near a prop makes it hop.
   addEventListener(
