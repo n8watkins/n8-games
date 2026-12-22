@@ -86,7 +86,6 @@
     "test:release": "node lobby/test/e2e-release.mjs",
     "test:tin-derby": "node games/tin-derby/test/e2e-room.mjs --only=short",
     "test:tin-derby:full": "node games/tin-derby/test/e2e-room.mjs --only=solo,two,four,panes,trouble,stalls,noscreen,screens,look,lag,tvlag",
-    "release": "release-kit release",
     "release:check": "release-kit check && npm test && npm run build",
     "hooks": "git config core.hooksPath .githooks"
   },
@@ -100,7 +99,7 @@
     "hot-potato": "file:games/hot-potato",
     "paper-masks": "file:games/paper-masks",
     "playwright": "^1.65.2",
-    "release-kit": "github:n8watkins/release-kit#v2.12.1",
+    "release-kit": "github:n8watkins/release-kit#v3.0.1",
     "sharp": "^0.35.6",
     "three": "^0.187.0",
     "tin-derby": "file:games/tin-derby",
