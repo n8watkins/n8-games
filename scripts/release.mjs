@@ -19,7 +19,7 @@
 // - `carries`: the releases whose files this build also holds, newest first, each `{id, commit}`
 //   (scripts/carried.mjs): pages still open on one of them keep loading its files. The next
 //   deploy reads this list from the live site to know what to carry in its turn.
-// - `site`: the site's version (package.json, set by release-kit; RELEASING.md).
+// - `site`: the site's version (package.json).
 // - `commit`: the git commit the build was made from, 12 hex digits; `dirty` when the working
 //   tree had changes (gitState); `pushed` when the commit is on origin/main. A deploy refuses a
 //   dirty tree and an unpushed commit (releaseProblem).

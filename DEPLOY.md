@@ -75,16 +75,15 @@ Every build writes a release record (`scripts/release.mjs`): `dist/release.js`, 
 - `GET /api/version` answers with the record, never cached, in the shape of Who Am I?'s (`ok`, `name`, `version`, `commit`), plus `release`, `dirty`, `pushed`, `builtAt`, `games`, `carries` and `worker` (the Worker version's id, tag and upload time, from the version metadata binding `CF_VERSION_METADATA`).
 - The front page shows "Version 0.1.0, build 797991e34665" in its footer; the Floor shows it at the foot of the room picker, and the Table under "Who is here".
 
-The site's version is set by release-kit (`RELEASING.md`): Conventional Commits, `npm run release`, a `vX.Y.Z` tag and a GitHub Release.
-Making the first tag is the owner's call.
+The site's version is the one in `package.json`.
+The repo is on release-kit's light level: commits are checked, and there are no `vX.Y.Z` tags or GitHub Releases, so the build's `id` and `commit` tell builds apart.
 The Floor, the Table and Hot Potato share the site's version.
 
 The games' versions:
 
 - Cork & Bell, Tin Derby, Paper Masks and Who Am I? at the Table are folders of this repository, workspace packages (`games/*` in `package.json`), each with its version in its own `games/<id>/package.json`.
 - A game kept in this repository without a package of its own (none is hosted today) has `version` in its manifest.
-- release-kit moves only the site's version.
-  A game kept in this repository has its version bumped in the pull request that changes it: a minor for a feature, a patch for a fix.
+- A game kept in this repository has its version bumped in the pull request that changes it: a minor for a feature, a patch for a fix.
   A unit test refuses a manifest without one.
 
 ## Release folders and the browser's cache

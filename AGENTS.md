@@ -87,7 +87,8 @@ The short form, with the full checklist in `DEPLOY.md`:
    The deploy's build also holds the files of the two releases that were live before it, built again from their commits, and needs the network for that; it stops, saying why, when it cannot (`scripts/carried.mjs`; `DEPLOY.md`, "The releases a deploy carries").
    `RELEASE_CARRY=none` deploys without them, only on the owner's word.
    After cloning, `npm run hooks` once turns on the commit and push hooks (`.githooks`); it is not an install script, because this package is installed as a git dependency by the games.
-   Re-running `npx release-kit apply .` adds a `prepare` script and `.github/workflows/auto-merge.yml` back; take both out again (unattended merging is the owner's call).
+   Re-running `npx release-kit apply .` adds a `prepare` script back; take it out again.
+   `"autoMerge": false` in `.release.json` keeps `.github/workflows/auto-merge.yml` out (unattended merging is the owner's call).
 4. The checks in "Check it after a deploy".
 5. If it is wrong, "Rolling back" in `DEPLOY.md`.
 
@@ -140,11 +141,10 @@ The map of where to make each kind of change is the README's "Where things are",
 - `.github/`: the workflows and the predeploy script.
 
 <!-- release-kit -->
-## Commits and releases
+## Commits
 
-- Write every commit message as a Conventional Commit: `type(scope): subject`, with type one of feat, fix, perf, security, refactor, docs, test, build, ci, chore, style, revert. A hook and a CI check reject anything else; see RELEASING.md.
-- Use `feat` and `fix` only for changes a user would notice: they become the release notes and the public build log.
-- Write those subjects as patch notes, for users: what they can now do or what works better, not the file, library or test you touched. When the subject must stay technical, add a `Release-note: <plain sentence>` line to the body, or `Release-note: skip` for a change no user would notice.
-- Don't bump versions, edit CHANGELOG.md or releases.json, or create tags by hand: `npm run release` does all of it.
-- Land changes through pull requests: a pre-push hook blocks pushing straight to main or a release branch, force pushes and moving release tags. Don't get around it with `--no-verify` or `RELEASE_KIT_ALLOW_DIRECT_PUSH=1` (that is for emergencies the owner asks for, and a Direct push alarm reports it either way).
+- Write every commit message, and every pull request title, as a Conventional Commit: `type(scope): subject`, with type one of feat, fix, perf, security, refactor, docs, test, build, ci, chore, style, revert. A hook and a CI check reject anything else. Keep it to 100 characters or fewer; longer only warns.
+- Use `feat` and `fix` only for changes a user would notice, and write those subjects for users: what they can now do or what works better, not the file, library or test you touched.
+- This repo cuts no versioned releases, so don't bump versions, write a changelog or create `v*` tags.
+- Land changes through pull requests: a pre-push hook blocks pushing straight to main and force pushes. Don't get around it with `--no-verify` or `RELEASE_KIT_ALLOW_DIRECT_PUSH=1` (that is for emergencies the owner asks for).
 <!-- /release-kit -->
