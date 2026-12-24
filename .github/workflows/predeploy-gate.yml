@@ -4,10 +4,12 @@
 #   predeploy-steps.mjs), so the list lives in one place.
 # - `step` runs each one on a runner of its own (`predeploy.mjs --step=<script>`), against a fresh
 #   local Worker, all at once; fail-fast is off, so one run shows every failing step.
-# - `unit-tests` runs `npm test` once, beside them.
-# - `gate` is the one result per commit: it passes only when every job above did. A deploy
-#   (`npm run deploy`, predeploy.mjs --deploy) runs no gate of its own when this
-#   workflow passed on the exact commit from a push to main or "Run workflow" (deploy-check.mjs).
+# - `unit-tests` runs `npm test` once, beside them. Not on a pull request: pr-checks.yml already
+#   runs it on every pull request this workflow runs on, so there it would be the same run twice.
+# - `gate` is the one result per run: it passes only when every job above did (on a pull request,
+#   with `unit-tests` skipped). A deploy (`npm run deploy`, predeploy.mjs --deploy) runs no gate of
+#   its own when this workflow passed on the exact commit from a push to main or "Run workflow",
+#   where the unit tests do run here (deploy-check.mjs).
 #
 # Runners have no graphics card: the browsers draw in software (TEST_GPU is never set here).
 # Left out because they cannot run on a hosted runner: the Windows-Chrome playtest (see the header
@@ -22,8 +24,6 @@ on:
   # Only a pull request that changes what the gate runs: the games, the kit, the party room, the
   # site, the build and the tests in them, the gate itself. The patterns are read in order: the
   # later ones take back Markdown and the committed stills.
-  # pr-checks.yml leaves these same paths out, because `unit-tests` below runs them: a path removed
-  # here has to be removed there too.
   pull_request:
     paths:
       - "games/**"
@@ -70,6 +70,7 @@ jobs:
         run: echo "list=$(node .github/scripts/predeploy.mjs --list)" >> "$GITHUB_OUTPUT"
 
   unit-tests:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -113,8 +114,12 @@ jobs:
     steps:
       - name: Every step and the unit tests passed
         env:
+          EVENT: ${{ github.event_name }}
           UNIT: ${{ needs.unit-tests.result }}
           STEPS: ${{ needs.step.result }}
         run: |
-          echo "unit tests: $UNIT; end-to-end steps: $STEPS"
-          test "$UNIT" = success && test "$STEPS" = success
+          echo "event: $EVENT; unit tests: $UNIT; end-to-end steps: $STEPS"
+          # Skipped is right on a pull request only (see `unit-tests`): a deploy trusts every other run.
+          wanted=success
+          if [ "$EVENT" = pull_request ]; then wanted=skipped; fi
+          test "$UNIT" = "$wanted" && test "$STEPS" = success

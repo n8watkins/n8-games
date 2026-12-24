@@ -1,15 +1,12 @@
-# The unit tests for a pull request the pre-deploy gate does not run on.
+# The small check on every pull request: install and the unit tests.
 # The full suite is the pre-deploy gate (predeploy-gate.yml): on every push to main, and on a pull
-# request that changes what it runs. The gate runs `npm test` itself, so this does not repeat it.
+# request that changes what it runs.
 name: pr-checks
 
 # Not for a pull request that changes only what no unit test reads: Markdown, the committed stills
 # (lobby/shots/) and the old previews (preview/), except the sound credits list that
 # lobby/test/emote-rig.test.js checks. (No branch rule requires this check, so a skipped run blocks
-# nothing.) Nor for one that changes only what the gate runs on: the second group below is the
-# gate's `pull_request.paths`, and the two lists change together. A path left out here and not
-# there would get no unit tests. The patterns are read in order: a later one takes back what an
-# earlier one left out.
+# nothing.) The patterns are read in order: a later one takes back what an earlier one left out.
 on:
   pull_request:
     paths:
@@ -18,21 +15,6 @@ on:
       - "!lobby/shots/**"
       - "!preview/**"
       - "preview/recordings/sources.json"
-      # The gate's paths (predeploy-gate.yml).
-      - "!games/**"
-      - "!party-kit/**"
-      - "!lobby/**"
-      - "!site/**"
-      - "!landing/**"
-      - "!party/**"
-      - "!scripts/**"
-      - "!worker.js"
-      - "!games.js"
-      - "!wrangler.jsonc"
-      - "!package.json"
-      - "!package-lock.json"
-      - "!.github/scripts/**"
-      - "!.github/workflows/predeploy-gate.yml"
 
 concurrency:
   group: pr-checks-${{ github.ref }}
