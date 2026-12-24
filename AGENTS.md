@@ -49,8 +49,8 @@ The global rules file (branches, pull requests, no merging without the owner's w
   GPU pixels differ from software ones and can change with a driver update, so any stored-image comparison must run on software.
 - `npm run gate` runs the full gate on any tree: the unit tests, then every end-to-end step in `STEPS` in `.github/scripts/predeploy-steps.mjs`, each against a local Worker.
   That list is the one place that says what the gate runs (18 steps); read it rather than a copy here.
-- The GitHub workflow `predeploy-gate` (`.github/workflows/predeploy-gate.yml`) runs the same steps sharded, except those marked `local` there (`test:cork`, whose 3D battle cannot keep up in software; only a full gate on a machine, `npm run gate` by hand, runs it): a job reads the list (`predeploy.mjs --list`), then each step runs on a runner of its own (`predeploy.mjs --step=<script>`, a fresh local Worker, software rendering), all at once with `fail-fast` off, beside one `unit-tests` job.
-  Its final job, `gate`, passes only when all of them did: one result per commit.
+- The GitHub workflow `predeploy-gate` (`.github/workflows/predeploy-gate.yml`) runs the same steps sharded, except those marked `local` there (`test:cork`, whose 3D battle cannot keep up in software; only a full gate on a machine, `npm run gate` by hand, runs it): a job reads the list (`predeploy.mjs --list`), then each step runs on a runner of its own (`predeploy.mjs --step=<script>`, a fresh local Worker, software rendering), all at once with `fail-fast` off, beside one `unit-tests` job (skipped on a pull request, where `pr-checks` runs the same tests).
+  Its final job, `gate`, passes only when all the jobs that ran did: one result per run.
   It runs on every push to `main`, on pull requests that change the games, the kit, the party room, the site, the build scripts or the gate (the `paths` list is in the workflow), and by hand ("Run workflow").
   A newer push to a pull request cancels its older run; runs on `main` are never cancelled.
   To run one step locally the way a job does: `PREDEPLOY_PORT=<port> node .github/scripts/predeploy.mjs --step=test:mode`.
@@ -65,7 +65,7 @@ The global rules file (branches, pull requests, no merging without the owner's w
 ## The CI policy
 
 1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it changes only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
-   A pull request that changes the games, the kit, the party room, the site, the build scripts or the gate also runs the sharded `predeploy-gate` workflow.
+   A pull request that changes the games, the kit, the party room, the site, the build scripts or the gate also runs the sharded `predeploy-gate` workflow, which leaves the unit tests to `pr-checks`.
 2. Every push to `main` runs the `predeploy-gate` workflow on the combined result of everything merged.
 3. A deploy needs a green gate on its exact commit: the `predeploy-gate` run from that push (or "Run workflow"), else the full local gate, which `npm run deploy` runs by itself when GitHub has no green run (`.github/scripts/deploy-check.mjs`).
 4. Merges and deploys both happen only on the owner's word.
