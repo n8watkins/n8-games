@@ -64,8 +64,8 @@ The global rules file (branches, pull requests, no merging without the owner's w
 
 ## The CI policy
 
-1. A pull request runs small, targeted checks: `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it changes only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
-   A pull request that changes the games, the kit, the party room, the site, the build scripts or the gate also runs the sharded `predeploy-gate` workflow.
+1. A pull request that changes the games, the kit, the party room, the site, the build scripts or the gate runs the sharded `predeploy-gate` workflow, which runs `npm test` too.
+   Any other change runs `npm ci` and `npm test` on GitHub's hosted runners (`pr-checks`), unless it is only Markdown, `lobby/shots/` or `preview/` (the filter is in the workflow).
 2. Every push to `main` runs the `predeploy-gate` workflow on the combined result of everything merged.
 3. A deploy needs a green gate on its exact commit: the `predeploy-gate` run from that push (or "Run workflow"), else the full local gate, which `npm run deploy` runs by itself when GitHub has no green run (`.github/scripts/deploy-check.mjs`).
 4. Merges and deploys both happen only on the owner's word.

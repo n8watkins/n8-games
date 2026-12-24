@@ -22,6 +22,8 @@ on:
   # Only a pull request that changes what the gate runs: the games, the kit, the party room, the
   # site, the build and the tests in them, the gate itself. The patterns are read in order: the
   # later ones take back Markdown and the committed stills.
+  # pr-checks.yml leaves these same paths out, because `unit-tests` below runs them: a path removed
+  # here has to be removed there too.
   pull_request:
     paths:
       - "games/**"
