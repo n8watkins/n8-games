@@ -73,6 +73,7 @@ function gamesIn(chunk, cls = "game") {
 
 const hero = part('<section class="hero"');
 const solo = part('<section class="solo"');
+const tryOut = part('<section class="try-out"');
 const friends = part('<section class="friends-only"');
 const credits = part('<section class="credits"');
 const footer = part('<footer class="n8-foot"', "footer");
@@ -178,6 +179,31 @@ describe("the games to play solo", () => {
   });
 });
 
+describe("the games with a site of their own", () => {
+  const games = gamesIn(tryOut);
+
+  it("are Coldsmoke and Lighthouse Keeper, for one player, and neither is in the party", () => {
+    expect(games.map((g) => g.id)).toEqual(["coldsmoke", "lighthouse-keeper"]);
+    for (const { id, players } of games) {
+      expect(players, id).toBe("1 player");
+      expect(WALL.games.has(id) || !!box(id) || !!entry(id), `${id}: not a party game`).toBe(false);
+    }
+  });
+
+  it("each open their own site and link their own code, in a new tab", () => {
+    expect(games.map((g) => g.links.map((l) => [l.text, l.href, l.target, l.rel]))).toEqual([
+      [
+        ["Play Coldsmoke", "https://coldsmoke.n8builds.dev", "_blank", "noopener"],
+        ["", "https://github.com/n8watkins/coldsmoke", "_blank", "noopener"],
+      ],
+      [
+        ["Play Lighthouse Keeper", "https://lighthousekeeper.n8builds.dev", "_blank", "noopener"],
+        ["", "https://github.com/n8watkins/lighthouse-keeper", "_blank", "noopener"],
+      ],
+    ]);
+  });
+});
+
 describe("the games that need friends", () => {
   const games = gamesIn(friends, "friend-game");
 
@@ -235,6 +261,7 @@ describe("the sections", () => {
     const headings = [...html.matchAll(/<h2 id="(\w+)" class="([^"]+)"/g)].map(([, id, cls]) => [id, cls]);
     expect(headings).toEqual([
       ["soloTitle", "sticker"],
+      ["tryTitle", "sticker"],
       ["friendsTitle", "sticker"],
       ["creditsTitle", "sticker"],
       ["openTitle", "sticker"],
@@ -243,11 +270,11 @@ describe("the sections", () => {
   });
 
   it("are set apart by space alone, the same before each: no lines between them", () => {
-    expect(css).toMatch(/\.solo,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
+    expect(css).toMatch(/\.solo,\s*\.try-out,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
     expect(css).toMatch(/--section-gap: clamp\(\d+px, \d+vw, \d+px\);/);
-    expect(css).not.toMatch(/\.(solo|friends-only|credits|open)::before/);
+    expect(css).not.toMatch(/\.(solo|try-out|friends-only|credits|open)::before/);
     // No section sets a space of its own.
-    expect(css).not.toMatch(/\n\.(solo|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
+    expect(css).not.toMatch(/\n\.(solo|try-out|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
   });
 });
 
@@ -415,10 +442,10 @@ describe("coming in", () => {
 });
 
 describe("each game's clip", () => {
-  const games = gamesIn(solo);
+  const games = [...gamesIn(solo), ...gamesIn(tryOut)];
 
   it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it is near", () => {
-    expect(games).toHaveLength(3);
+    expect(games).toHaveLength(5);
     for (const { id, text } of games) {
       const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
       // The smaller webm (AV1) first, the mp4 for a browser that cannot play it.
@@ -439,7 +466,7 @@ describe("each game's clip", () => {
       expect(size, file).toBeLessThan(2 * 1024 * 1024);
       total += size;
     }
-    expect(total).toBeLessThan(6 * 1024 * 1024);
+    expect(total).toBeLessThan(9 * 1024 * 1024);
     expect(SERVED).toContain("clips");
   });
 
