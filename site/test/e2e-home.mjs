@@ -302,7 +302,7 @@ try {
   // are placed again meanwhile, as they are whenever another card lands or the page finishes
   // loading. (The owner saw Cork & Bell's and Who Am I?'s vanish and pop back, 2026-12-13.)
   const gone = [];
-  for (const game of ["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"]) {
+  for (const game of ["cork-and-bell", "tin-derby", "hot-potato", "coldsmoke", "lighthouse-keeper", "who-am-i", "paper-masks"]) {
     const card = bo.locator(`[data-game="${game}"]`);
     await card.scrollIntoViewIfNeeded();
     const box = await card.boundingBox();
@@ -548,7 +548,7 @@ try {
   await saver.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
   await saver.waitForTimeout(1200);
   const saved = await saver.evaluate(() => [...document.querySelectorAll(".room-view video, .demo video")].map((v) => ({ paused: v.paused, poster: !!v.poster, loaded: v.readyState > 0 })));
-  check(saved.length === 4 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
+  check(saved.length === 6 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
   await saver.context().close();
 
   // ---------------------------------------------------------------- with the scripts blocked

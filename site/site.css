@@ -1101,6 +1101,7 @@ a {
 /* ---------- Space between sections ----------
    The sections below the hero are set apart by space alone, the same before each one: no lines. */
 .solo,
+.try-out,
 .friends-only,
 .credits,
 .open {
@@ -1110,6 +1111,7 @@ a {
 /* ---------- Games to play solo ---------- */
 /* Room above the cards for each card's prop, which perches on the corner of its picture. */
 .solo .pick-line,
+.try-out .pick-line,
 .friends-only .pick-line {
   margin-bottom: 40px;
 }
@@ -1287,6 +1289,10 @@ a {
 @media (min-width: 980px) {
   .solo-games {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* Only two of these: two to a row. */
+  .try-games {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
