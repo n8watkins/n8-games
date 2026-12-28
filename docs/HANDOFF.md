@@ -1,6 +1,6 @@
-# Handoff: the front page and the new address
+# Handoff: the front page
 
-Written 2026-12-28.
+Written 2026-12-28, updated the same day when the new address went live.
 This page says what is in progress in this repository and what comes next.
 Update it when a step is done, and take out what is finished.
 It is public: no secrets, no private notes and no security settings go in it.
@@ -10,18 +10,19 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
 ## What the owner asked for (2026-12-28)
 
 1. Coldsmoke and Lighthouse Keeper move to the front of the page, as the games to try now.
-2. The address gets simpler than `partygames.n8builds.dev`: `n8games.n8builds.dev` or `games.n8builds.dev`.
+   Not started.
+2. The address gets simpler than `partygames.n8builds.dev`.
+   Done: the site is at https://games.n8builds.dev.
 
 ## Where things stand
 
-- Live: commit `9150b50` (#163), release `80fd9e2a87d0`, deployed 2026-12-28 and checked at 390 and 1440 wide.
-  It shows the new 3D Lighthouse Keeper clip and the new words on both cards.
-  The gate passed on GitHub; the steps no runner does (`test:cork` and `npm run playtest:battle`) were not run, as only the front page changed.
-- Address, chosen: `games.n8builds.dev`.
-  It is the shorter of the two, and n8builds.dev's own notes already named it for later.
-  Neither name existed on Cloudflare on 2026-12-28.
-- Address, code: done in #165 (draft, branch `feat/games-address-and-try-now`).
-  3,051 unit tests pass; no browser test has run on it.
+- Live: commit `d7c0095` (#165), release `ecf5eb86f101`, deployed 2026-12-28.
+  Checked at 390, 667, 820 and 1440 wide, with every check in `DEPLOY.md` from the config to the cache.
+  The gate passed on GitHub; the steps no runner does (`test:cork` and `npm run playtest:battle`) were not run, as only the address changed.
+- The old address sends every page to the same page at the new one, with its query, and so does whoami.n8builds.dev, by way of the old address.
+  `DEPLOY.md`, "The old address", has the details.
+- Not checked: a party started at the new address by a person.
+  The bot check loads there and asks for its tap, as it does at the old address, and it does not let a test browser through.
 - Front page: not started.
   The layout below is a proposal the owner has read about but not seen or approved.
 - #164 fixes a Paper Masks test that failed now and then on a busy runner.
@@ -37,7 +38,7 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
   Do not change that game from here.
   When its new version is live, check that the card's words ("70 levels, and a new one every night") and clip are still true.
 
-## Step 1: the front page
+## Next: the front page
 
 Today both games start about 2,700 px down the page on a phone, below "Games to play solo".
 
@@ -67,37 +68,24 @@ Done when:
 - Joining by code still works from the first screen.
 - `npm test` and `test:home` pass.
 
-## Step 2: the address
+## A test that fails now and then: test:counters
 
-Keep this order, so that neither address is ever broken:
+`test:counters` failed once on #165 and passed when run again.
+A runner without a graphics card draws 3 to 5 frames a second, and the check "draws Ada standing until Bo reaches her, then knocked over" needs a frame inside about a quarter of a second.
+When none falls there in either look, the run fails with "never seen in the 2 time(s) it ran".
+What the room did was right both times.
 
-1. Turnstile, widget "Party games new party": add the hostname `games.n8builds.dev` and keep the old one.
-   Without it nobody can start a party at the new address.
-2. The zone's rate rule "Slow down floods": name the new address wherever it names the old one.
-3. Add `games.n8builds.dev` to the Worker `n8-party-games` as a custom domain.
-   The site that is live now then answers at both addresses.
-   This comes before the deploy because `scripts/carried.mjs` in #165 asks the new address which releases to carry.
-4. Merge #165, wait for the green gate on `main`, and deploy as `DEPLOY.md` says.
-5. Start a party at the new address and join it from a second device.
-6. Add a zone redirect rule (301) from the old address to the same path at the new one, keeping the query.
-   Leave out paths that start with `/api/`, `/r/` or `/m/`, so a page still open on the old address can finish its party.
-7. Point the redirect rule for `whoami.n8builds.dev` at the new address.
-8. Change the links on the other sites, once the new address answers:
-   - `n8watkins/n8builds-web`: `N8GAMES_URL` in `data/n8games/index.ts`, the addresses in `data/games.ts` and `data/n8games/games/*.ts`, the privacy page, and `tests/unit/n8games.test.ts`.
-   - `n8watkins/dev-portfolio`: `lib/sites.ts`, `components/Projects/BuildsTeaser.tsx`, `tests/home.spec.ts` and `tests/projects.spec.ts`.
+The fix, not made yet: in `lobby/test/e2e-counters.mjs`, repeat the domino kick (up to `TRIES`) while a page drew no frame in the window, as the boo on the stilts just above it already repeats.
+The curling stone below it has the same weakness.
 
-Good to know:
+## Good to know
 
 - The old address must stay in `routes` in `wrangler.jsonc`, or its DNS record goes and the redirect stops working.
 - A browser keeps names and settings per address, so a returning player types their name once more.
-  A page reloaded on the old address in the middle of a party loses its seat, so add the redirect when nobody is playing.
 - `landing/tools/scene/scene.js` and `preview/star-lounge` still name the old address.
   They make pictures and an unused preview; change them only when those are made again.
-
-Done when both addresses open the same page, the old one by redirect, and a party can be started and joined at the new one.
-
-## Learned on the last deploy
-
 - For about a minute after a deploy some requests still reach the old version, and the new release's files answer 404 there.
   The 404s are not cached and it settles by itself.
   Wait until `/api/version` gives the new release every time, then check the page.
+- `gh run watch --exit-status` can end with 0 for a run that was cancelled.
+  Read the run's conclusion, or `npm run deploy:check`, before deploying.
