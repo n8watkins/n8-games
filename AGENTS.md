@@ -1,6 +1,6 @@
 # Agent notes for n8-games
 
-The party site and the room kit behind it, live at https://partygames.n8builds.dev on Cloudflare Workers.
+The party site and the room kit behind it, live at https://games.n8builds.dev on Cloudflare Workers.
 Read `README.md` for what is here and `DEPLOY.md` before any deploy or rollback.
 The global rules file (branches, pull requests, no merging without the owner's word, `trash` instead of `rm`, secrets only through `pass-env`) loads by itself and is not repeated here.
 

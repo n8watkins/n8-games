@@ -5,10 +5,15 @@
   "name": "n8-party-games",
   "account_id": "b2c564cf83cb9184dd6d7cc4ff8b38bf",
   "main": "worker.js",
-  // Served at https://partygames.n8builds.dev, a Workers custom domain: Cloudflare creates the
-  // DNS record and certificate on deploy. The workers.dev address and version preview URLs are
-  // off, so all traffic goes through the zone.
-  "routes": [{ "pattern": "partygames.n8builds.dev", "custom_domain": true }],
+  // Served at https://games.n8builds.dev, a Workers custom domain: Cloudflare creates the DNS
+  // record and certificate on deploy. The workers.dev address and version preview URLs are off,
+  // so all traffic goes through the zone. partygames.n8builds.dev was the address until
+  // 2026-12-28: a zone rule sends its pages here, and it stays on this Worker so that rule has a
+  // record to stand on and a page still open there can finish its party (DEPLOY.md, "The old address").
+  "routes": [
+    { "pattern": "games.n8builds.dev", "custom_domain": true },
+    { "pattern": "partygames.n8builds.dev", "custom_domain": true }
+  ],
   "workers_dev": false,
   "preview_urls": false,
   // A game's server code may name the kit as a package ("n8-games/kit"). Here the kit is
@@ -62,7 +67,7 @@
     "PARTY_SIM_LATENCY": "off",
     // The bot check on new rooms (Cloudflare Turnstile) is off until both keys exist: the site
     // key here (it is public: the widget "Party games new party", Managed, for
-    // partygames.n8builds.dev only) and TURNSTILE_SECRET_KEY as a secret. With the site key alone
+    // games.n8builds.dev and the old address only) and TURNSTILE_SECRET_KEY as a secret. With the site key alone
     // the site behaves as if there were none: /api/party/config hands it out only once the secret
     // is set too. See DEPLOY.md, "The bot check". The local environment has neither.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGM24cDseqMFt3A0"
@@ -71,7 +76,7 @@
     // Local play and the test runs: npm run dev, npm run dev:lan. Never deployed.
     "local": {
       // No custom domain: with the top level's route, `wrangler dev` would show the Worker
-      // partygames.n8builds.dev as its own address, and this site's local join links (and QR
+      // games.n8builds.dev as its own address, and this site's local join links (and QR
       // codes) would be refused.
       "routes": [],
       // The local build also holds the pages that are not approved yet (/preview/...): see

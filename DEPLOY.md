@@ -1,13 +1,13 @@
 # Deploying to Cloudflare Workers
 
 This is the checklist for putting the party site online and for every deploy after the first.
-The site is live at https://partygames.n8builds.dev (first deployed on 2026-11-12).
+The site is live at https://games.n8builds.dev (first deployed on 2026-11-12, at partygames.n8builds.dev until 2026-12-28: see "The old address").
 Steps marked **Owner** need the owner's accounts, secrets or a decision only the owner can make.
 Everything else is already in the repository.
 
 ## What is already prepared
 
-- `wrangler.jsonc` top level is the production Worker: the account, the custom domain `partygames.n8builds.dev`, rate limits on, simulated latency off, the 10% room budget, Workers Logs on.
+- `wrangler.jsonc` top level is the production Worker: the account, the custom domains `games.n8builds.dev` and `partygames.n8builds.dev` (the old address), rate limits on, simulated latency off, the 10% room budget, Workers Logs on.
 - The `workers.dev` address and version preview URLs are off (`"workers_dev": false`, `"preview_urls": false`), so every request goes through the zone.
 - The custom domain is a Workers custom domain: the deploy creates its DNS record and certificate, and nothing is set up by hand in DNS.
 - The `local` environment keeps the test switches for `npm run dev` and the playtests, has no custom domain (`"routes": []`), and is never deployed.
@@ -198,13 +198,13 @@ Pages already open load the new version by themselves (`site/release-switch.js`)
 The live address is shared by everyone, and Cloudflare sees your real address there, so the room limits (5 new rooms in ten minutes, 20 a day) count against you.
 Make at most a handful of rooms when checking.
 
-9. Open `https://partygames.n8builds.dev/api/party/config` and confirm `simLatency` is `false`, and that `turnstileSiteKey` is the site key once the bot check is on (`null` until then).
-10. Confirm `https://partygames.n8builds.dev/cork-and-bell/` loads over HTTPS with `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` (`SAMEORIGIN`: the party room shows the game in a frame, and no other site may) and `Referrer-Policy` headers, and that `/package.json`, `/wrangler.jsonc` and `/party-kit/README.md` answer 404.
-11. Open `https://partygames.n8builds.dev/` and confirm the front page shows "Join a party" and "Start a party", and that each "Play the demo" opens its game; then open the game on a laptop, make a room, and join it by PIN from a phone, typed into the front page's code field.
-12. Open `https://partygames.n8builds.dev/api/party/scores/cork-and-bell` and confirm it answers `{"ok":true,"top":[...]}`.
-    Open `https://partygames.n8builds.dev/api/version` and confirm `commit` is the commit you deployed, `dirty` is `false` and `worker.id` is the version `npx wrangler deployments status --env=''` names; the line at the foot of the front page shows the same `release`.
+9. Open `https://games.n8builds.dev/api/party/config` and confirm `simLatency` is `false`, and that `turnstileSiteKey` is the site key once the bot check is on (`null` until then).
+10. Confirm `https://games.n8builds.dev/cork-and-bell/` loads over HTTPS with `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` (`SAMEORIGIN`: the party room shows the game in a frame, and no other site may) and `Referrer-Policy` headers, and that `/package.json`, `/wrangler.jsonc` and `/party-kit/README.md` answer 404.
+11. Open `https://games.n8builds.dev/` and confirm the front page shows "Join a party" and "Start a party", and that each "Play the demo" opens its game; then open the game on a laptop, make a room, and join it by PIN from a phone, typed into the front page's code field.
+12. Open `https://games.n8builds.dev/api/party/scores/cork-and-bell` and confirm it answers `{"ok":true,"top":[...]}`.
+    Open `https://games.n8builds.dev/api/version` and confirm `commit` is the commit you deployed, `dirty` is `false` and `worker.id` is the version `npx wrangler deployments status --env=''` names; the line at the foot of the front page shows the same `release`.
     Confirm `carries` names the release that was live before (and the one before that), unless the deploy was made with `RELEASE_CARRY=none`.
-    Then the cache, with the `release` id from that answer: `curl -sI https://partygames.n8builds.dev/lobby/` shows `cache-control: public, max-age=0, must-revalidate`; `curl -sI https://partygames.n8builds.dev/r/<release>/lobby/main.js` shows `200` and `cache-control: public, max-age=31536000, immutable`; `curl -sI https://partygames.n8builds.dev/r/<release>/lobby/sounds/jump.mp3` shows `301`, a `location` under `/m/` and the same `immutable` header; `curl -sI https://partygames.n8builds.dev/r/<release>/nope.js` shows `404` and `cache-control: no-store`; and `main.js` under the id in `carries` shows `200` (after the first deploy with folders, the carried release is the old site instead: `curl -sI https://partygames.n8builds.dev/lobby/main.js` shows `200`).
+    Then the cache, with the `release` id from that answer: `curl -sI https://games.n8builds.dev/lobby/` shows `cache-control: public, max-age=0, must-revalidate`; `curl -sI https://games.n8builds.dev/r/<release>/lobby/main.js` shows `200` and `cache-control: public, max-age=31536000, immutable`; `curl -sI https://games.n8builds.dev/r/<release>/lobby/sounds/jump.mp3` shows `301`, a `location` under `/m/` and the same `immutable` header; `curl -sI https://games.n8builds.dev/r/<release>/nope.js` shows `404` and `cache-control: no-store`; and `main.js` under the id in `carries` shows `200` (after the first deploy with folders, the carried release is the old site instead: `curl -sI https://games.n8builds.dev/lobby/main.js` shows `200`).
 
 ## Confirming that waiting rooms sleep
 
@@ -217,13 +217,26 @@ Make at most a handful of rooms when checking.
 
 ## The party room
 
-19. Open `https://partygames.n8builds.dev/` on a laptop, start a party as the room's screen, and join it from two phones with the code or the QR code on the wall.
+19. Open `https://games.n8builds.dev/` on a laptop, start a party as the room's screen, and join it from two phones with the code or the QR code on the wall.
 20. Check the wall: Cork & Bell, Flood, Tin Derby, Fox Trouble and the "Got a game idea?" poster, with no Who Am I? and no Coin Flip (the test game hangs only where `PARTY_TEST_GAMES` is `"on"`, which production is not). Stand both phones in Cork & Bell's light: the battle opens on both phones and the laptop shows both stalls, and when the round is over (at ninety seconds, or sooner once both phones have spent all their corks) everyone is back in the room with the scores on a card and points on the Tonight board. Then walk about, and put the phones down with the room open for at least 8 minutes. Last of all, stand both phones under the ideas poster: no light comes on and no count starts; tap the poster on a phone and the contact form on `https://n8builds.dev/#contact` opens in a new tab.
 21. In the dashboard open the `LobbyRoom` namespace's Metrics tab: expect requests while people moved, one block of duration of about a minute and a half for the round of Cork & Bell (the room is awake for all of a round, as a game's own room is), and nothing at all while the phones lay still.
 22. If duration grows while nobody touches anything, something is keeping the room awake, so set `PARTY_ROOM_BUDGET_SHARE` to a tiny value (open party rooms close within three minutes and no new ones open) and investigate.
-23. Confirm that `https://partygames.n8builds.dev/api/lobby/debug` answers 404: the door into the budget's books is for local tests only.
+23. Confirm that `https://games.n8builds.dev/api/lobby/debug` answers 404: the door into the budget's books is for local tests only.
 24. After a busy evening, compare Durable Objects requests under Billable Usage with the numbers in `lobby/README.md`: requests, not duration, are what a busy party room uses most of. The `usage` key in step 17 also holds the requests the party rooms counted (`dayRequests`, `monthRequests`).
 25. `node lobby/test/e2e-budget.mjs` checks locally what a spent allowance does to the party room; its header says which server to start.
+
+## The old address
+
+The site was at `partygames.n8builds.dev` until 2026-12-28.
+Four things outside this repository know the address, and a change of address has to change each of them:
+
+- A zone redirect rule on n8builds.dev sends every page of the old address to the same page here, with its query, so old links and QR codes still work.
+  It leaves `/api/`, `/r/` and `/m/` alone: a page still open on the old address keeps its party's socket and its files until it reloads.
+- The zone redirect rule for `whoami.n8builds.dev` points here.
+- The zone's rate rule "Slow down floods" names both addresses.
+- The Turnstile widget "Party games new party" lists both hostnames.
+
+The old address stays in `routes` in `wrangler.jsonc`: a deploy without it removes its DNS record, and then the redirect rule has nothing to answer on.
 
 ## The bot check (Turnstile)
 
@@ -236,7 +249,7 @@ Only the pages that make rooms may load anything from `https://challenges.cloudf
 A deploy whose secret is one of Cloudflare's public test secrets makes no room at all (they pass any token) and logs why; so does a secret set without `TURNSTILE_SITE_KEY`, once.
 
 It is off until the secret exists: with no secret, rooms are made without it, `/api/party/config` hands out no site key, and the rate limits and the room budget still apply.
-The widget "Party games new party" (Managed, hostname `partygames.n8builds.dev` only, site key `0x4AAAAAAGM24cDseqMFt3A0`) was made on 2026-11-21 and its site key is already in the top-level `vars` of `wrangler.jsonc`.
+The widget "Party games new party" (Managed, hostnames `games.n8builds.dev` and `partygames.n8builds.dev` only, site key `0x4AAAAAAGM24cDseqMFt3A0`) was made on 2026-11-21 and its site key is already in the top-level `vars` of `wrangler.jsonc`.
 To switch it on:
 
 26. **Owner:** in the Cloudflare dashboard open Turnstile, the widget "Party games new party", copy its secret key, and store it with `! pass-env set n8-party-games/TURNSTILE_SECRET_KEY` (`.env.pass` already names it).

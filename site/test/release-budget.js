@@ -10,5 +10,5 @@
  */
 export const API_REQUESTS_PER_RELOAD = 2;
 
-/** The zone's rate rule on partygames.n8builds.dev ("Slow down floods"): this many /api/ requests per window per address. */
+/** The zone's rate rule on games.n8builds.dev ("Slow down floods"): this many /api/ requests per window per address. */
 export const FLOOD_RULE = { requests: 100, windowMs: 10_000 };

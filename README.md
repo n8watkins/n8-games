@@ -3,7 +3,7 @@
 Small party games for two to four people that share one room kit.
 You open a room, friends join with a 4-digit PIN or a QR code, and everyone plays from their own phone or laptop.
 Playing alone runs entirely in your browser.
-Play it at https://partygames.n8builds.dev.
+Play it at https://games.n8builds.dev.
 
 "n8 Party" is a working name.
 

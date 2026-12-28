@@ -18,7 +18,7 @@ vi.mock("cloudflare:workers", () => ({
 const { testAwayGrace } = await import("../server/lobby-room.js");
 
 const config = async (env) => {
-  const res = await handlePartyApi(new Request("https://partygames.n8builds.dev/api/party/config", { headers: { [PROTOCOL_HEADER]: PROTOCOL } }), { PARTY_RATE_LIMIT: "off", ...env });
+  const res = await handlePartyApi(new Request("https://games.n8builds.dev/api/party/config", { headers: { [PROTOCOL_HEADER]: PROTOCOL } }), { PARTY_RATE_LIMIT: "off", ...env });
   return res.json();
 };
 

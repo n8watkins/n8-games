@@ -1,6 +1,6 @@
 // The party site: one Worker that serves the front page, the party room (the lobby), every
 // hosted game's files, the party kit's browser files and the room APIs.
-// Live at https://partygames.n8builds.dev (DEPLOY.md); locally: `npm run dev`.
+// Live at https://games.n8builds.dev (DEPLOY.md); locally: `npm run dev`.
 // The games are their own repositories (games.js lists them); the kit and the lobby are this repository's.
 import { createPartyRoom, PinDirectory, RateLimiter, RoomBudget, ScoreBoard, handlePartyApi } from "./party-kit/src/worker/index.js";
 import { assetOr404, json } from "./party-kit/src/worker/http.js";
