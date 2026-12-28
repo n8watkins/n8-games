@@ -159,7 +159,7 @@ describe("checking a token", () => {
     const at = (host) => new Request(`http://${host}/api/party/rooms`, { method: "POST" });
     expect(testKeysAllowed(at(SITE), {})).toBe(false);
     expect(testKeysAllowed(at(SITE), { PARTY_TEST_GAMES: "off" })).toBe(false);
-    expect(testKeysAllowed(at("partygames.n8builds.dev"), { PARTY_PUBLIC_ORIGIN: "http://localhost:8791" })).toBe(false);
+    expect(testKeysAllowed(at("games.n8builds.dev"), { PARTY_PUBLIC_ORIGIN: "http://localhost:8791" })).toBe(false);
     expect(testKeysAllowed(at(SITE), { PARTY_TEST_GAMES: "on" })).toBe(true);
     for (const host of ["localhost:8791", "127.0.0.1:9281", "[::1]:8791"]) expect(testKeysAllowed(at(host), {}), host).toBe(true);
   });

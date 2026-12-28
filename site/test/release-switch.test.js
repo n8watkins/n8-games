@@ -116,14 +116,14 @@ describe("the test protocol", () => {
   it("is honoured on a local server only, and only as a number", () => {
     expect(testProtocol("?protocol=3", "localhost")).toBe("3");
     expect(testProtocol("?start&protocol=1", "127.0.0.1")).toBe("1");
-    expect(testProtocol("?protocol=3", "partygames.n8builds.dev")).toBeNull();
+    expect(testProtocol("?protocol=3", "games.n8builds.dev")).toBeNull();
     expect(testProtocol("?protocol=three", "localhost")).toBeNull();
     expect(testProtocol("?start", "localhost")).toBeNull();
   });
 
   it("is left out of the address a page let go for its protocol reloads into", () => {
     expect(withoutTestProtocol("http://localhost:9540/lobby/?protocol=1&look=flat")).toBe("http://localhost:9540/lobby/?look=flat");
-    expect(withoutTestProtocol("https://partygames.n8builds.dev/lobby/")).toBe("https://partygames.n8builds.dev/lobby/");
+    expect(withoutTestProtocol("https://games.n8builds.dev/lobby/")).toBe("https://games.n8builds.dev/lobby/");
   });
 });
 

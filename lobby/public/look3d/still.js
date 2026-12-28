@@ -126,7 +126,7 @@ const view3d = await View.open(app, {
   skin: query.get("room") ?? "bar",
   compact: phone() && role === "player",
   own: role === "player" ? YOU : -1,
-  host: "partygames.n8builds.dev",
+  host: "games.n8builds.dev",
   qr: new URL("./rooms/qr.svg", import.meta.url).href,
 });
 // In stepped time the clock is this page's own: it starts now and moves only when told to.

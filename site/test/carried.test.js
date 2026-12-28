@@ -114,7 +114,7 @@ describe("asking the live site (liveVersion)", () => {
       },
     });
     expect(got).toEqual(live(A));
-    expect(LIVE).toBe("https://partygames.n8builds.dev");
+    expect(LIVE).toBe("https://games.n8builds.dev");
     expect(asked).toEqual([[`${LIVE}/api/version`, "no-store"]]);
   });
 

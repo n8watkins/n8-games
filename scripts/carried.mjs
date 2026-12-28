@@ -32,7 +32,7 @@ import { RELEASE_DIR } from "../party-kit/build/folders.mjs";
 import { MAIN_REF, RELEASE_FILE, RELEASE_ID, recordIn } from "./release.mjs";
 
 /** The live site. */
-export const LIVE = "https://partygames.n8builds.dev";
+export const LIVE = "https://games.n8builds.dev";
 /** How many releases before its own a deploy holds. */
 export const CARRIED_RELEASES = 2;
 /** The environment variable that lets a deploy go out without the releases before it: only `none` is taken. */

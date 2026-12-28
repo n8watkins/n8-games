@@ -7,7 +7,7 @@
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 /** The party's own address, written on the card (the page may be served from anywhere in a test). */
-export const SITE = "partygames.n8builds.dev";
+export const SITE = "games.n8builds.dev";
 
 const FONT = '"WA Nunito", "Nunito", "Segoe UI", system-ui, sans-serif';
 const INK = "#1d1a2e";

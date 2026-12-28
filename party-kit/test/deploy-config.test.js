@@ -28,8 +28,11 @@ describe("the production configuration", () => {
     expect(prod.vars.PARTY_TEST_GAMES).toBeUndefined();
   });
 
-  it("answers only at its custom domain", () => {
-    expect(prod.routes).toEqual([{ pattern: "partygames.n8builds.dev", custom_domain: true }]);
+  it("answers only at its custom domains: the site's address first, then the old one, whose pages a zone rule sends on", () => {
+    expect(prod.routes).toEqual([
+      { pattern: "games.n8builds.dev", custom_domain: true },
+      { pattern: "partygames.n8builds.dev", custom_domain: true },
+    ]);
     expect(prod.workers_dev).toBe(false);
     expect(prod.preview_urls).toBe(false);
   });
