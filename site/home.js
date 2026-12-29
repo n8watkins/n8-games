@@ -3,19 +3,19 @@
 // party just left and which build this is.)
 //
 // - Coming in, calmly and in reading order. The hero comes in first, part by part from top to
-//   bottom (title, line, Join, or, Start, the room: site.css, .enter), and nothing below it starts
-//   until it has finished. Then each [data-reveal] part comes in once it is in view, one at a
+//   bottom (title, line, the party row: site.css, .enter), and nothing below it starts until it
+//   has finished. Then each [data-reveal] part comes in once it is in view, one at a
 //   time in page order (a section's heading, its line, then its cards left to right and top to
 //   bottom), a short even beat apart, and a longer beat before the next section. Under reduced
 //   motion the same entrances are plain fades (site.css).
 // - The props. Some drift in the wide margins of a big screen, behind the page. Others perch on
 //   the page itself: each game's own prop on the corner of its picture, the pawn beside the
-//   title, the slime on the code field (or on Start). They come out once the hero is in and their
+//   title, the slime on the party row. They come out once the hero is in and their
 //   part of the page has landed. They bob, sway when the page is scrolled, lean toward a mouse
 //   that comes near, hop when tapped near, and now and then one hops and a neighbor answers. A
 //   prop is placed only where it covers no words, field, button or the room's loop, cards first
 //   (a decoration never takes a card's spot), and every move is transform or opacity.
-// - The real room's loop in the hero and every game's clip play by themselves, muted and looping,
+// - The real room's loop (in "With friends") and every game's clip play by themselves, muted and looping,
 //   only while in view (no Pause), reduced motion or not: the owner's call.
 // - Nothing here depends on the window's own scroll to happen: entrances and clips go by
 //   IntersectionObserver.
@@ -55,9 +55,9 @@ const LANDED_MS = 1100;
 
 // ---------------------------------------------------------------- the hero first
 
-/** Resolves once the hero's entrance has played (the parts that come in, not the endless wobble and shine). */
+/** Resolves once the hero's entrance has played (the parts that come in, not anything endless). */
 const heroIn = (() => {
-  const parts = [...($("hero")?.querySelectorAll(".plate, .enter, .or span") ?? [])];
+  const parts = [...($("hero")?.querySelectorAll(".plate, .enter") ?? [])];
   const finite = parts.flatMap((el) => el.getAnimations?.() ?? []).filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity);
   const played = Promise.all(finite.map((a) => a.finished.catch(() => null)));
   return Promise.race([played, new Promise((r) => setTimeout(r, HERO_CAP_MS))]);
@@ -95,15 +95,9 @@ const PERCHES = [
     r: i % 2 ? 8 : -8,
   })),
   { img: "fl-pawn.webp", anchor: $("title"), size: (vw) => (vw < 400 ? 50 : 60), at: [heroSpot], r: -4 },
-  // The slime: on the code field's card, or failing that on Start's.
-  { img: "fl-slime.webp", anchor: $("join"), size: (vw) => (vw < 400 ? 46 : 54), at: [(r, s) => ({ x: r.right - s * 0.46, y: r.top + s * 0.02 }), slimeOnStart], r: 6 },
+  // The slime: on the party row's top edge, over Join, where the row has room between its words (a big screen).
+  { img: "fl-slime.webp", anchor: $("party"), size: () => 54, at: [(r, s) => ({ x: $("start").getBoundingClientRect().left + scrollX - s * 1.1, y: r.top + s * 0.02 })], r: 6 },
 ];
-
-/** The slime's second spot: the top right corner of the Start card. */
-function slimeOnStart(_, s) {
-  const b = $("start").getBoundingClientRect();
-  return { x: b.right + scrollX - s * 0.46, y: b.top + scrollY + s * 0.02 };
-}
 
 /** The pawn: in the free room to the right of the title, inside the name's column. */
 function heroSpot(plate, s) {

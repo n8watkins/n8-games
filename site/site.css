@@ -313,58 +313,51 @@ a {
 }
 
 
-/* ---------- First: join a party, or start one ---------- */
-.join,
-.start {
+/* ---------- The party row: join one with its code, or start one ----------
+   One slim card: the code and Join on the left, a line, and the way to start one on the right.
+   Each side is a few words over its control, so the two sit level. What came of a code
+   (.join-say) shows under both, and takes no room until there is something to say. */
+.party {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 10px;
-  padding: 18px 18px 14px;
-  border-radius: 22px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding: 10px 12px 14px;
+  border-radius: 20px;
   border: 3px solid var(--ink);
   background: var(--card);
-  box-shadow: 0 7px 0 var(--ink);
+  box-shadow: 0 6px 0 var(--ink);
 }
-/* Its buttons sit at its foot, level with the code field's row when the two are side by side. */
 .start {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 22px;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
 }
 .join-title,
 .start-title {
-  font: 800 30px/1.05 var(--display);
-}
-.join-help,
-.start-help {
-  max-width: 44ch;
-  color: var(--ink-soft);
-  font-size: 16px;
-  line-height: 1.4;
-  text-wrap: pretty;
+  display: block;
+  margin-bottom: 5px;
+  font: 800 15px/1.25 var(--text);
+  white-space: nowrap;
 }
 .join-row {
   display: flex;
-  gap: 12px;
-  margin-top: 4px;
+  gap: 8px;
 }
-/* The code: four big digits, as the host's screen shows them. */
+/* The code: four digits, as the host's screen shows them. */
 .join-code {
   flex: 1 1 0;
   width: 100%;
   min-width: 0;
-  max-width: 260px;
-  height: 72px;
-  padding: 8px 0 0 0.3em;
-  border-radius: 16px;
+  height: 50px;
+  padding: 5px 0 0 0.1em;
+  border-radius: 14px;
   border: 3px solid var(--ink);
   background: var(--ground);
   color: var(--ink);
-  font: 800 clamp(36px, 11vw, 46px) / 1 var(--display);
+  /* Sized so four wide digits (0888) fit the field on a 360 pixel phone. */
+  font: 800 clamp(24px, 7.2vw, 28px) / 1 var(--display);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.1em;
   text-align: center;
   caret-color: var(--title-accent);
 }
@@ -376,33 +369,93 @@ a {
   outline: 3px solid var(--title-accent);
   outline-offset: 2px;
 }
-.btn-join {
+.btn-join,
+.btn-begin {
   flex: none;
-  min-height: 72px;
-  padding: 8px 24px 4px;
-  font-size: 26px;
-  border-radius: 16px;
+  min-height: 50px;
+  padding: 6px 14px 3px;
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 18px;
 }
 .btn-join:disabled {
   cursor: progress;
   opacity: 0.8;
 }
 .join-say {
-  min-height: 1.4em;
+  grid-column: 1 / -1;
+  margin-top: 10px;
   font: 800 16px/1.4 var(--text);
   color: var(--ink-soft);
+}
+.join-say:empty {
+  display: none;
 }
 .join.is-wrong .join-code {
   border-color: #ff9a7a;
 }
-.join.is-wrong .join-say {
+.join.is-wrong ~ .join-say {
   color: #ffb39a;
 }
 .join.is-found .join-code {
   border-color: #7fe0a6;
 }
-.join.is-found .join-say {
+.join.is-found ~ .join-say {
   color: #9debbd;
+}
+/* The narrowest phones: the way to start one goes under the code, its words beside its button. */
+@media (max-width: 349px) {
+  .party {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .start {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-left: 0;
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 3px solid var(--line);
+  }
+  .start-title {
+    margin-bottom: 0;
+  }
+  .join-say {
+    margin-top: 0;
+  }
+}
+/* Bigger only where half the page has room for four big digits. */
+@media (min-width: 980px) {
+  .party {
+    padding: 16px 20px 22px;
+    border-radius: 22px;
+    box-shadow: 0 7px 0 var(--ink);
+  }
+  .start {
+    margin-left: 20px;
+    padding-left: 20px;
+  }
+  .join-title,
+  .start-title {
+    margin-bottom: 8px;
+    font-size: 18px;
+  }
+  .join-row {
+    gap: 10px;
+  }
+  .join-code {
+    height: 60px;
+    padding-left: 0.2em;
+    font-size: 36px;
+    letter-spacing: 0.2em;
+  }
+  .btn-join,
+  .btn-begin {
+    min-height: 60px;
+    padding-inline: 20px;
+    font-size: 22px;
+  }
 }
 
 /* "Pick a game" says the idea once: demos alone now, a party for friends. */
@@ -606,30 +659,20 @@ a {
   }
 }
 
-/* ---------- The hero: the name, the real room, and Join OR Start ----------
-   A phone held upright: the name and its line, then the room, then the two ways in.
-   Wider (or a phone sideways): the name above the room on the left, the two ways in beside. */
+/* ---------- The hero: the name, its line, and the party row ----------
+   Short, so the games to try now show on the first screen. A phone held upright: one under the
+   other. Wider (or a phone sideways): the name on the left, the party row beside it. */
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "name" "room" "actions";
-  gap: 22px;
-  padding: max(28px, env(safe-area-inset-top, 0px)) 0 8px;
+  gap: 16px;
+  padding-top: max(22px, env(safe-area-inset-top, 0px));
 }
 .hero-name {
-  grid-area: name;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 20px;
-}
-.hero-actions {
-  grid-area: actions;
-  display: flex;
-  flex-direction: column;
-}
-.hero-room {
-  grid-area: room;
 }
 .plate {
   padding: 0.06em 0.32em 0;
@@ -646,24 +689,11 @@ a {
   color: var(--title-accent);
 }
 .hero-line {
-  max-width: 28ch;
-  font: 700 clamp(19px, 4.6vw, 24px) / 1.3 var(--text);
-  text-wrap: balance;
+  font: 700 clamp(18px, 4.6vw, 24px) / 1.3 var(--text);
 }
-
-.hero-actions .join,
-.hero-actions .start {
-  gap: 8px;
-  padding: 16px 18px 18px;
-}
-.hero-actions .join-code {
-  max-width: none;
-}
-.hero-actions .join-say {
-  min-height: 0;
-}
-.hero-actions .join-say:empty {
-  display: none;
+/* It breaks between its two sentences first, not inside one. */
+.hero-line span {
+  display: inline-block;
 }
 .btn-start {
   position: relative;
@@ -673,36 +703,6 @@ a {
   margin-top: 6px;
   padding: 8px 26px 4px;
   font-size: 24px;
-}
-
-/* The "or" between the two: a small sticker on a line. */
-.or {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 12px 0 14px;
-}
-.or::before,
-.or::after {
-  content: "";
-  flex: 1;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
-}
-.or span {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  padding-top: 4px;
-  border-radius: 50%;
-  border: 3px solid var(--ink);
-  background: var(--sticker);
-  color: var(--on-sticker);
-  box-shadow: 0 4px 0 var(--ink);
-  font: 800 24px/1 var(--display);
-  rotate: -6deg;
 }
 
 /* The real room, looping on its own. The clip is 640 by 414 and its top third is the dark wall
@@ -735,35 +735,6 @@ a {
 @media (max-height: 500px) and (orientation: landscape) {
   .room-view {
     aspect-ratio: 2 / 1;
-  }
-}
-/* On an upright phone the room comes in right after the name and its line, then Join, the
-   "or" and Start: the same beats as the page's own order elsewhere (the d-* classes), moved to
-   follow what is seen. */
-.hero .hero-room {
-  --d: 280;
-}
-.hero .join {
-  --d: 420;
-}
-.hero .or {
-  --d: 540;
-}
-.hero .start {
-  --d: 680;
-}
-@media (min-width: 760px), (max-height: 500px) and (orientation: landscape) {
-  .hero .join {
-    --d: 280;
-  }
-  .hero .or {
-    --d: 420;
-  }
-  .hero .start {
-    --d: 540;
-  }
-  .hero .hero-room {
-    --d: 680;
   }
 }
 .room-tag {
@@ -799,85 +770,46 @@ a {
 
 @media (min-width: 760px) {
   .hero {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-areas: "name actions" "room actions";
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
     column-gap: 36px;
-    row-gap: 26px;
-    padding-top: 40px;
+    padding-top: 36px;
+  }
+  .hero-name {
+    gap: 24px;
   }
   .hero-name .plate {
-    font-size: 84px;
-  }
-  .hero-name .hero-line {
-    max-width: 30ch;
-  }
-  .hero-actions {
-    align-self: center;
+    font-size: 72px;
   }
 }
 
-/* A phone held sideways: the same two columns, smaller, so the ways in start in view. */
+/* A phone held sideways: the same two columns, smaller, so the games start in view. */
 @media (max-height: 500px) and (orientation: landscape) {
   .hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "name actions" "room actions";
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    align-items: center;
     column-gap: 24px;
-    row-gap: 16px;
-    padding-block: max(16px, env(safe-area-inset-top, 0px)) 4px;
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
   }
   .hero-name {
-    gap: 12px;
+    gap: 16px;
   }
   .hero-name .plate {
     font-size: 44px;
   }
   .hero-name .hero-line {
-    font-size: 17px;
-  }
-  .hero-actions {
-    align-self: start;
-  }
-  .hero-actions .join,
-  .hero-actions .start {
-    padding: 12px 14px 14px;
-  }
-  .hero-actions .join-title,
-  .hero-actions .start-title {
-    font-size: 24px;
-  }
-  .hero-actions .join-help,
-  .hero-actions .start-help {
-    font-size: 15px;
-  }
-  .hero-actions .join-code {
-    height: 58px;
-    font-size: 34px;
-  }
-  .hero-actions .btn-join {
-    min-height: 58px;
-    padding-inline: 18px;
-    font-size: 22px;
+    font-size: 16px;
   }
   .btn-start {
     min-height: 54px;
     font-size: 21px;
   }
-  .or {
-    margin: 8px 0 10px;
-  }
-  .or span {
-    width: 44px;
-    height: 44px;
-    font-size: 21px;
-  }
 }
 
 /* ---------- Coming in: the hero first, in reading order ----------
-   The name, its line, Join, the "or", Start, then the room, each a beat after the one before
-   (--d, in ms), all settling with only a touch of overshoot. The hero has finished by about
-   1.4 s; nothing below it starts before then (home.js). */
+   The name, its line, then the party row, each a beat after the one before (--d, in ms), all
+   settling with only a touch of overshoot. The hero has finished by about 0.9 s; nothing below
+   it starts before then (home.js). */
 .motion .plate {
   animation: plate-in 0.7s var(--settle) backwards;
 }
@@ -922,16 +854,6 @@ a {
   animation-name: enter-rise;
   animation-duration: 0.7s;
 }
-/* The "or" fades in on its line as its sticker turns on, then wobbles now and then. */
-.motion .or.enter {
-  animation-name: fade-in;
-  animation-duration: 0.4s;
-}
-.motion .or span {
-  animation:
-    sticker-in 0.6s var(--settle) calc(var(--d, 0) * 1ms) backwards,
-    wobble 7s var(--ease-soft) 3s infinite;
-}
 /* Start a party: a shine runs across it now and then. */
 .motion .btn-start::after {
   content: "";
@@ -968,31 +890,6 @@ a {
   }
   50% {
     opacity: 1;
-  }
-}
-@keyframes sticker-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.5) rotate(-90deg);
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@keyframes wobble {
-  0%,
-  84%,
-  100% {
-    transform: none;
-  }
-  88% {
-    transform: rotate(14deg) scale(1.08);
-  }
-  92% {
-    transform: rotate(-10deg);
-  }
-  96% {
-    transform: rotate(4deg);
   }
 }
 @keyframes shine {
@@ -1099,19 +996,32 @@ a {
 }
 
 /* ---------- Space between sections ----------
-   The sections below the hero are set apart by space alone, the same before each one: no lines. */
+   The sections are set apart by space alone, the same before each one: no lines. The games to try
+   now are the exception: they belong to the first screen, so they follow the hero closely. */
 .solo,
-.try-out,
 .friends-only,
 .credits,
 .open {
   margin-top: var(--section-gap);
 }
+.try-out {
+  margin-top: clamp(22px, 4vw, 44px);
+}
 
-/* ---------- Games to play solo ---------- */
-/* Room above the cards for each card's prop, which perches on the corner of its picture. */
+/* ---------- The games to try now: two big cards ----------
+   Room above the cards for each card's prop, which perches on the corner of its picture. */
+.try-out .sticker {
+  margin-bottom: clamp(26px, 3vw, 34px);
+}
+.try-games .game h3 {
+  font-size: 30px;
+}
+.try-games .game p:not(.fit) {
+  font-size: 16.5px;
+}
+
+/* ---------- More to play solo ---------- */
 .solo .pick-line,
-.try-out .pick-line,
 .friends-only .pick-line {
   margin-bottom: 40px;
 }
@@ -1355,22 +1265,25 @@ a {
   align-self: flex-end;
   margin-top: auto;
 }
-/* The heading and its line, with Start a party on their level: beside them on a wide screen,
-   right under the line on a phone. */
+/* The heading and its line, the real room and Start a party: one under the other on a phone; on a
+   wide screen the room sits beside the words and the button. */
 .friends-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 14px 32px;
+  gap: 28px 40px;
   margin-bottom: 40px;
+}
+.friends-room {
+  width: 100%;
 }
 .friends-only .friends-say .pick-line {
   margin-bottom: 0;
 }
-/* Start a party, beside the heading: the one yellow thing in the section, with an arrow, so it
-   reads as the way on and not as another label. */
+/* Start a party: the one yellow thing in the section, with an arrow, so it reads as the way on
+   and not as another label. */
 .friends-start {
-  align-self: center;
+  align-self: start;
   gap: 10px;
   margin-top: 0;
 }
@@ -1393,8 +1306,19 @@ a {
 }
 @media (min-width: 640px) {
   .friends-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "say room" "start room";
+    grid-template-rows: auto 1fr;
+  }
+  .friends-say {
+    grid-area: say;
+  }
+  .friends-room {
+    grid-area: room;
+    align-self: center;
+  }
+  .friends-start {
+    grid-area: start;
   }
 }
 @media (min-width: 760px) {
@@ -2273,7 +2197,6 @@ a {
   }
   .motion .plate,
   .motion .enter,
-  .motion .or span,
   .motion .made-digits span {
     animation: fade-in 0.6s ease-out calc(var(--d, 0) * 1ms) backwards !important;
   }
