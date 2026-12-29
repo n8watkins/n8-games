@@ -2,6 +2,7 @@
 
 The party site and the room kit behind it, live at https://games.n8builds.dev on Cloudflare Workers.
 Read `README.md` for what is here and `DEPLOY.md` before any deploy or rollback.
+`docs/HANDOFF.md` says what is in progress and what comes next; keep it current, here and not only in the ops repo.
 The global rules file (branches, pull requests, no merging without the owner's word, `trash` instead of `rm`, secrets only through `pass-env`) loads by itself and is not repeated here.
 
 ## Ports
