@@ -10,7 +10,7 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
 ## What the owner asked for (2026-12-28)
 
 1. Coldsmoke and Lighthouse Keeper move to the front of the page, as the games to try now.
-   Not started.
+   Built, with a preview for the owner; not merged or live.
 2. The address gets simpler than `partygames.n8builds.dev`.
    Done: the site is at https://games.n8builds.dev.
 
@@ -23,10 +23,10 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
   `DEPLOY.md`, "The old address", has the details.
 - Not checked: a party started at the new address by a person.
   The bot check loads there and asks for its tap, as it does at the old address, and it does not let a test browser through.
-- Front page: not started.
-  The layout below is a proposal the owner has read about but not seen or approved.
-- #164 fixes a Paper Masks test that failed now and then on a busy runner.
-  Its checks are green and it waits for the owner's word.
+- Front page: built on the branch `feat/front-page-try-now`, with the layout below, and waiting for the owner's look.
+  The preview is https://n8games-preview.n8builds.workers.dev, a Worker of its own (`n8games-preview`) that serves only this page and sends every other page to the live site.
+  After a yes: update `site/test/home.test.js` (ten tests describe the old layout) and `site/test/e2e-home.mjs`, then open the pull request.
+  Once it is live, the preview Worker can go, on the owner's word.
 - #162 is Dependabot's; nobody has looked at it yet.
 
 ## Rules for this work
