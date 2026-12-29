@@ -480,12 +480,18 @@ function makeParty(tag) {
     await Promise.all(list.map((p) => p.page.waitForFunction((ph) => document.querySelector(".pm")?.dataset.phase === ph, phase, { timeout })));
   }
 
-  /** Clicks a button whose text is `text` inside the game on page `p`. */
+  /**
+   * Clicks a button whose text is `text` inside the game on page `p`, once that page's last tap has
+   * gone through: until then the game ignores the next one (`send` in public/paper-masks.js), and
+   * the test would wait for a deal that never comes.
+   */
   async function tap(p, text, { exact = true } = {}) {
     const b = p.page.locator(".pm button", { hasText: text }).filter({ hasText: exact ? new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : text });
     try {
       await b.first().waitFor({ state: "visible", timeout: 15000 });
-      await p.page.waitForFunction((t) => [...document.querySelectorAll(".pm button")].some((b) => b.textContent === t && !b.disabled), text, { timeout: 15000 }).catch(() => {});
+      await p.page
+        .waitForFunction((t) => !document.querySelector(".pm.pm-busy") && [...document.querySelectorAll(".pm button")].some((b) => b.textContent === t && !b.disabled), text, { timeout: 15000 })
+        .catch(() => {});
       await b.first().click();
     } catch (err) {
       // What the page showed when the tap could not be made: its buttons, how often the game's view
