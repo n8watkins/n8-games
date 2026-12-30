@@ -30,7 +30,7 @@ Find the thing you want to change in the left column, then open what is on the r
 This is the home of every n8games game: each has a folder of its own under [`games/`](games).
 Who Am I? lives here too, at the Table.
 
-The front page also links two solo demos that have a site and a repository of their own, and are not part of the party: [Coldsmoke](https://coldsmoke.n8builds.dev) ([code](https://github.com/n8watkins/coldsmoke)) and [Lighthouse Keeper](https://lighthousekeeper.n8builds.dev) ([code](https://github.com/n8watkins/lighthouse-keeper)).
+The front page also links three solo games that have a site and a repository of their own, and are not part of the party: [Werwulf](https://werwulf.n8builds.dev) ([code](https://github.com/n8watkins/werwulf)), the newest and first on the page, [Coldsmoke](https://coldsmoke.n8builds.dev) ([code](https://github.com/n8watkins/coldsmoke)), and [Lighthouse Keeper](https://lighthousekeeper.n8builds.dev) ([code](https://github.com/n8watkins/lighthouse-keeper)).
 Only their clip, picture and prop are kept here (`site/clips/`, `site/art/`).
 
 <table>

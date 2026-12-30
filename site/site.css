@@ -1100,6 +1100,7 @@ a {
 
 /* ---------- Space between sections ----------
    The sections below the hero are set apart by space alone, the same before each one: no lines. */
+.newest,
 .solo,
 .try-out,
 .friends-only,
@@ -1268,6 +1269,30 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* The newest game has its row to itself: its clip beside its words, the clip the larger part. */
+.new-games {
+  margin-top: 40px;
+}
+@media (min-width: 640px) {
+  .new-games {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .new-games .game {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: none;
+  }
+  .new-games .demo {
+    border-bottom: 0;
+    border-right: 3px solid var(--ink);
+  }
+  .new-games .game-text {
+    justify-content: center;
+    padding: 20px;
+  }
+  .new-games .game-foot {
+    margin-top: 6px;
+  }
+}
 /* Two to a row: Hot Potato, the odd one out, takes the whole row, its clip beside its words. */
 @media (min-width: 640px) and (max-width: 979px) {
   .solo-games .game-potato {
@@ -1289,6 +1314,18 @@ a {
 @media (min-width: 980px) {
   .solo-games {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .new-games {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .new-games h3 {
+    font-size: 40px;
+  }
+  .new-games .game-text > p:not(.fit) {
+    font-size: 18px;
+  }
+  .new-games .game-text {
+    padding: 28px;
   }
   /* Only two of these: two to a row. */
   .try-games {

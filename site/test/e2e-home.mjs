@@ -246,9 +246,9 @@ try {
   await home(ann);
   const order = await ann.evaluate(() => {
     const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
-    return { join: top("#join"), start: top("#start"), room: top(".hero-room"), solo: top(".solo"), friends: top(".friends-only"), credits: top(".credits"), open: top(".open"), foot: top(".n8-foot") };
+    return { join: top("#join"), start: top("#start"), room: top(".hero-room"), newest: top(".newest"), solo: top(".solo"), friends: top(".friends-only"), credits: top(".credits"), open: top(".open"), foot: top(".n8-foot") };
   });
-  check(order.room > 0 && order.room < order.join && order.join < order.start && order.start < order.solo && order.solo < order.friends && order.friends < order.credits && order.credits < order.open && order.open < order.foot, `the hero comes first (the real room, Join, Start), then the games to play solo, with friends, the credits, open source and the footer: ${JSON.stringify(order)}`);
+  check(order.room > 0 && order.room < order.join && order.join < order.start && order.start < order.newest && order.newest < order.solo && order.solo < order.friends && order.friends < order.credits && order.credits < order.open && order.open < order.foot, `the hero comes first (the real room, Join, Start), then the games to play solo, with friends, the credits, open source and the footer: ${JSON.stringify(order)}`);
   // On an upright phone the room shows under the name, so it comes in before Join, the "or" and Start.
   const beats = await ann.evaluate(() => ["#hero .hero-room", "#join", "#hero .or", "#start"].map((s) => Number(getComputedStyle(document.querySelector(s)).getPropertyValue("--d"))));
   check(beats.every((d, i) => !i || d > beats[i - 1]), `and comes in in that order: the room, Join, or, Start (${beats.join(", ")} ms)`);
@@ -302,7 +302,7 @@ try {
   // are placed again meanwhile, as they are whenever another card lands or the page finishes
   // loading. (The owner saw Cork & Bell's and Who Am I?'s vanish and pop back, 2026-12-13.)
   const gone = [];
-  for (const game of ["cork-and-bell", "tin-derby", "hot-potato", "coldsmoke", "lighthouse-keeper", "who-am-i", "paper-masks"]) {
+  for (const game of ["werwulf", "cork-and-bell", "tin-derby", "hot-potato", "coldsmoke", "lighthouse-keeper", "who-am-i", "paper-masks"]) {
     const card = bo.locator(`[data-game="${game}"]`);
     await card.scrollIntoViewIfNeeded();
     const box = await card.boundingBox();

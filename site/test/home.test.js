@@ -73,6 +73,7 @@ function gamesIn(chunk, cls = "game") {
 
 const hero = part('<section class="hero"');
 const solo = part('<section class="solo"');
+const newest = part('<section class="newest"');
 const tryOut = part('<section class="try-out"');
 const friends = part('<section class="friends-only"');
 const credits = part('<section class="credits"');
@@ -90,7 +91,8 @@ describe("the hero", () => {
     expect(at('<form class="join')).toBeLessThan(at('<div class="or'));
     expect(at('<div class="or')).toBeLessThan(at('id="start"'));
     expect(at('id="start"')).toBeLessThan(at('<figure class="hero-room'));
-    expect(at('<section class="hero"')).toBeLessThan(at('<section class="solo"'));
+    expect(at('<section class="hero"')).toBeLessThan(at('<section class="newest"'));
+    expect(at('<section class="newest"')).toBeLessThan(at('<section class="solo"'));
   });
 
   it("comes in part by part in reading order, each part a beat after the one before, and waits on no scrolling", () => {
@@ -122,6 +124,24 @@ describe("the hero", () => {
       expect(size, file).toBeLessThan(512 * 1024);
       expect(hero, file).toContain(`"/${file}"`);
     }
+  });
+});
+
+describe("the newest game", () => {
+  const games = gamesIn(newest);
+
+  it("is Werwulf, the first game on the page, for one player and not in the party", () => {
+    expect(games.map((g) => [g.id, g.players])).toEqual([["werwulf", "1 player"]]);
+    expect(html.match(/data-game="([^"]+)"/)?.[1]).toBe("werwulf");
+    expect(WALL.games.has("werwulf") || !!box("werwulf") || !!entry("werwulf")).toBe(false);
+  });
+
+  it("opens its own site and links its code, in a new tab, and says that there is blood", () => {
+    expect(games[0].links.map((l) => [l.text, l.href, l.target, l.rel])).toEqual([
+      ["Play Werwulf", "https://werwulf.n8builds.dev", "_blank", "noopener"],
+      ["", "https://github.com/n8watkins/werwulf", "_blank", "noopener"],
+    ]);
+    expect(games[0].text).toContain("there is blood");
   });
 });
 
@@ -260,6 +280,7 @@ describe("the sections", () => {
   it("each have the same heading sticker, one color down the page", () => {
     const headings = [...html.matchAll(/<h2 id="(\w+)" class="([^"]+)"/g)].map(([, id, cls]) => [id, cls]);
     expect(headings).toEqual([
+      ["newTitle", "sticker"],
       ["soloTitle", "sticker"],
       ["tryTitle", "sticker"],
       ["friendsTitle", "sticker"],
@@ -270,9 +291,9 @@ describe("the sections", () => {
   });
 
   it("are set apart by space alone, the same before each: no lines between them", () => {
-    expect(css).toMatch(/\.solo,\s*\.try-out,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
+    expect(css).toMatch(/\.newest,\s*\.solo,\s*\.try-out,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
     expect(css).toMatch(/--section-gap: clamp\(\d+px, \d+vw, \d+px\);/);
-    expect(css).not.toMatch(/\.(solo|try-out|friends-only|credits|open)::before/);
+    expect(css).not.toMatch(/\.(newest|solo|try-out|friends-only|credits|open)::before/);
     // No section sets a space of its own.
     expect(css).not.toMatch(/\n\.(solo|try-out|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
   });
@@ -436,16 +457,16 @@ describe("coming in", () => {
   });
 
   it("below the hero every part waits its turn", () => {
-    const below = html.slice(html.indexOf('<section class="solo"'));
+    const below = html.slice(html.indexOf('<section class="newest"'));
     expect((below.match(/data-reveal/g) ?? []).length).toBeGreaterThan(10);
   });
 });
 
 describe("each game's clip", () => {
-  const games = [...gamesIn(solo), ...gamesIn(tryOut)];
+  const games = [...gamesIn(newest), ...gamesIn(solo), ...gamesIn(tryOut)];
 
   it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it is near", () => {
-    expect(games).toHaveLength(5);
+    expect(games).toHaveLength(6);
     for (const { id, text } of games) {
       const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
       // The smaller webm (AV1) first, the mp4 for a browser that cannot play it.
@@ -466,7 +487,7 @@ describe("each game's clip", () => {
       expect(size, file).toBeLessThan(2 * 1024 * 1024);
       total += size;
     }
-    expect(total).toBeLessThan(9 * 1024 * 1024);
+    expect(total).toBeLessThan(11 * 1024 * 1024);
     expect(SERVED).toContain("clips");
   });
 
