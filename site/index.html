@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0a1230" />
     <meta name="color-scheme" content="dark" />
     <title>n8games</title>
-    <meta name="description" content="Little party games you can play right now, in the browser. Free, no app, no sign-up." />
+    <meta name="description" content="Games you can play right now, in the browser, alone or with friends. Free, no app, no sign-up." />
     <link rel="icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -34,12 +34,12 @@
   </head>
   <body>
     <!-- The front page, in the look of https://n8builds.dev/builds/n8games. The hero first: the
-         name, Join a party OR Start a party, and the real room looping. Then the games to play
-         solo (each of the Floor's also with friends), the games that need friends, the credits,
-         the open source and the n8builds footer. The props, the entrances, the clips and joining with a code are
-         home.js; the line about a party just left and the build line are front.js. Start a party
-         goes to /start/, which makes the party and then asks where it plays: the Floor or the
-         Table (site/start/). -->
+         name and one slim row to join a party or start one. Then the two games to try now, the
+         other games to play solo (each of the Floor's also with friends), the real room and the
+         games that need friends, the credits, the open source and the n8builds footer. The props,
+         the entrances, the clips and joining with a code are home.js; the line about a party just
+         left and the build line are front.js. Start a party goes to /start/, which makes the party
+         and then asks where it plays: the Floor or the Table (site/start/). -->
 
     <!-- The GitHub mark, the "How it's made" wrench and the phone and computer of each card's top
          row, drawn once and used on every card. -->
@@ -69,60 +69,45 @@
     <div class="perches" id="perches" aria-hidden="true"></div>
 
     <main class="wrap">
-      <!-- The hero: the name and its line, Join a party OR Start a party beside it, and the real
-           room looping on its own (no Pause: it is the page's picture, not a player). It comes in
-           first, part by part in reading order (.enter; --d is its delay in ms; on an upright
-           phone, where the room shows right under the name, site.css moves its beat up to
-           match), and nothing below
-           it starts coming in until it has finished (home.js). A party has one four-digit code
-           whether it is on the Floor or at the Table (lobby/shared/mode.js), so one field joins
-           either. -->
+      <!-- The hero: the name, its line, and one slim row for a party (join with a code, or start
+           one), so the games to try now show on the first screen and a guest who typed the
+           address still finds the code field there. It comes in first, part by part in reading
+           order (.enter; --d is its delay in ms), and nothing below it starts coming in until it
+           has finished (home.js). A party has one four-digit code whether it is on the Floor or
+           at the Table (lobby/shared/mode.js), so one field joins either. -->
       <section class="hero" id="hero" data-zone="0" aria-labelledby="title">
         <div class="hero-name">
           <h1 id="title" class="plate">n8<span>games</span></h1>
-          <p class="hero-line enter d-140">Little party games you can play right now. Free, no app, no sign-up.</p>
+          <p class="hero-line enter d-140"><span>Games you can play right now.</span> <span>Free, no app, no sign-up.</span></p>
         </div>
 
-        <div class="hero-actions" aria-label="Join a party or start one">
-          <form class="join enter d-280" id="join" action="/lobby/" method="get" novalidate>
-            <label class="join-title" for="joinCode">Join a party</label>
-            <p class="join-help" id="joinHelp">Type the four digits on the host's screen.</p>
+        <div class="party enter d-280" id="party" role="group" aria-label="Join a party or start one">
+          <form class="join" id="join" action="/lobby/" method="get" novalidate>
+            <label class="join-title" for="joinCode">Got a party code?</label>
             <div class="join-row">
-              <input class="join-code" id="joinCode" name="join" type="text" size="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="joinHelp joinSay" />
+              <input class="join-code" id="joinCode" name="join" type="text" size="4" inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="4" pattern="[0-9]{4}" placeholder="····" aria-describedby="joinSay" />
               <button class="btn btn-play btn-join" id="joinGo" type="submit">Join</button>
             </div>
-            <p class="join-say" id="joinSay" role="status" aria-live="polite"></p>
           </form>
-
-          <div class="or enter d-420" aria-hidden="true"><span>or</span></div>
-
-          <div class="start enter d-540" id="start">
-            <h2 class="start-title">Start a party</h2>
-            <p class="start-help">Get a code for friends to join on their own phones. Then pick the Floor or the Table.</p>
-            <a class="btn btn-go btn-start" href="/start/">Start a party</a>
+          <div class="start" id="start">
+            <p class="start-title">No party yet?</p>
+            <a class="btn btn-go btn-begin" href="/start/">Start one</a>
           </div>
+          <p class="join-say" id="joinSay" role="status" aria-live="polite"></p>
         </div>
-
-        <figure class="hero-room enter enter-rise d-680">
-          <div class="room-view">
-            <video autoplay muted loop playsinline preload="auto" poster="/clips/hero-tall-poster.webp" aria-label="A loop from the real party room: on the bar floor, a red pawn kicks a blue one over and it gets back up, a ghost points and laughs, and an orange pawn jumps.">
-              <source src="/clips/hero-tall.webm" type="video/webm" />
-              <source src="/clips/hero-tall.mp4" type="video/mp4" />
-            </video>
-            <span class="chip chip-live room-tag"><i class="live-dot" aria-hidden="true"></i>The real room</span>
-          </div>
-        </figure>
       </section>
 
-      <!-- The newest game, first and across the whole row. It has a site and a repository of its own,
-           like the ones in "More games to try": only its clip, picture and prop are kept here. -->
-      <section class="newest" data-zone="0" aria-labelledby="newTitle">
-        <h2 id="newTitle" class="sticker" data-reveal="stamp">New game</h2>
-        <ul class="games solo-games new-games">
-          <li class="game" data-game="werwulf" data-perch="fl-moon.svg" data-reveal>
+      <!-- The games to try now: three games with a site and a repository of their own, only linked
+           from here. The newest comes first, across the whole row, with the other two under it.
+           They are not in the party room or at the Table, and nothing of them is served by this
+           site but the clip, the picture, the prop and the small icon in Open source. -->
+      <section class="try-out" data-zone="0" aria-labelledby="tryTitle">
+        <h2 id="tryTitle" class="sticker" data-reveal="stamp">Try these now</h2>
+        <ul class="games solo-games try-games">
+          <li class="game game-new" data-game="werwulf" data-perch="fl-moon.svg" data-reveal>
             <div class="demo"><video poster="/clips/werwulf.webp" muted loop playsinline preload="none" aria-label="Werwulf: on a roof above a medieval town, a werewolf rises and howls before a full moon while clouds drift past."><source src="/clips/werwulf.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/werwulf.mp4" type="video/mp4" /></video></div>
             <div class="game-text">
-              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 player</span></p>
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 player</span><span class="chip">New game</span></p>
               <h3>Werwulf</h3>
               <p>You are a werewolf in 13th-century London. Follow a scent, climb the roofs and choose who you hunt. Dark, and there is blood.</p>
               <div class="game-foot">
@@ -131,6 +116,39 @@
                 </div>
                 <div class="game-links">
                   <a class="gh" href="https://github.com/n8watkins/werwulf" target="_blank" rel="noopener" aria-label="Werwulf's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
+                </div>
+              </div>
+            </div>
+          </li>
+          <li class="game" data-game="coldsmoke" data-perch="fl-snowboard.svg" data-reveal>
+            <div class="demo"><video poster="/clips/coldsmoke.webp" muted loop playsinline preload="none" aria-label="Coldsmoke: a snowboarder rides down a snowy mountain between the trees."><source src="/clips/coldsmoke.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/coldsmoke.mp4" type="video/mp4" /></video></div>
+            <div class="game-text">
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 to 50 players</span></p>
+              <h3>Coldsmoke</h3>
+              <p>Snowboard or ski down a mountain. Spin, flip, grab and slide rails, then land it to keep the points.</p>
+              <p class="friends">Ride together: up to 50 people, with voice chat.</p>
+              <div class="game-foot">
+                <div class="game-btns">
+                  <a class="btn btn-play" href="https://coldsmoke.n8builds.dev" target="_blank" rel="noopener">Play Coldsmoke</a>
+                </div>
+                <div class="game-links">
+                  <a class="gh" href="https://github.com/n8watkins/coldsmoke" target="_blank" rel="noopener" aria-label="Coldsmoke's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
+                </div>
+              </div>
+            </div>
+          </li>
+          <li class="game" data-game="lighthouse-keeper" data-perch="fl-lighthouse.svg" data-reveal>
+            <div class="demo"><video poster="/clips/lighthouse-keeper.webp" muted loop playsinline preload="none" aria-label="Lighthouse Keeper in 3D: mirrors on a night sea turn one tap at a time, and red and blue beams light the boats until all four are safe."><source src="/clips/lighthouse-keeper.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/lighthouse-keeper.mp4" type="video/mp4" /></video></div>
+            <div class="game-text">
+              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 player</span></p>
+              <h3>Lighthouse Keeper</h3>
+              <p>Turn the mirrors to light every boat before the storm hits. 70 levels, and a new one every night.</p>
+              <div class="game-foot">
+                <div class="game-btns">
+                  <a class="btn btn-play" href="https://lighthousekeeper.n8builds.dev" target="_blank" rel="noopener">Play Lighthouse Keeper</a>
+                </div>
+                <div class="game-links">
+                  <a class="gh" href="https://github.com/n8watkins/lighthouse-keeper" target="_blank" rel="noopener" aria-label="Lighthouse Keeper's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
                 </div>
               </div>
             </div>
@@ -144,7 +162,7 @@
            each game's manifest (`devices`; Hot Potato's README: "One phone or one desktop
            browser"), the players the room's (site/test/home.test.js checks both). -->
       <section class="solo" data-zone="1" aria-labelledby="soloTitle">
-        <h2 id="soloTitle" class="sticker" data-reveal="stamp">Games to play solo</h2>
+        <h2 id="soloTitle" class="sticker" data-reveal="stamp">More to play solo</h2>
         <p class="pick-line" data-reveal>Play one right now, on your own. Or bring friends, each on their own phone.</p>
         <ul class="games solo-games">
           <li class="game" data-game="cork-and-bell" data-perch="fl-cork.svg" data-reveal>
@@ -204,55 +222,25 @@
         </ul>
       </section>
 
-      <!-- Games with a site and a repository of their own, only linked from here: they are not in the
-           party room or at the Table, and nothing of them is served by this site but the clip. -->
-      <section class="try-out" data-zone="1" aria-labelledby="tryTitle">
-        <h2 id="tryTitle" class="sticker" data-reveal="stamp">More games to try</h2>
-        <p class="pick-line" data-reveal>Two demos for one player, each on a site of its own.</p>
-        <ul class="games solo-games try-games">
-          <li class="game" data-game="coldsmoke" data-perch="fl-snowboard.svg" data-reveal>
-            <div class="demo"><video poster="/clips/coldsmoke.webp" muted loop playsinline preload="none" aria-label="Coldsmoke: a snowboarder rides down a snowy mountain between the trees."><source src="/clips/coldsmoke.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/coldsmoke.mp4" type="video/mp4" /></video></div>
-            <div class="game-text">
-              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 player</span></p>
-              <h3>Coldsmoke</h3>
-              <p>Snowboard or ski down a mountain. Spin, flip, grab and slide rails, then land it to keep the points.</p>
-              <div class="game-foot">
-                <div class="game-btns">
-                  <a class="btn btn-play btn-small" href="https://coldsmoke.n8builds.dev" target="_blank" rel="noopener">Play Coldsmoke</a>
-                </div>
-                <div class="game-links">
-                  <a class="gh" href="https://github.com/n8watkins/coldsmoke" target="_blank" rel="noopener" aria-label="Coldsmoke's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
-                </div>
-              </div>
-            </div>
-          </li>
-          <li class="game" data-game="lighthouse-keeper" data-perch="fl-lighthouse.svg" data-reveal>
-            <div class="demo"><video poster="/clips/lighthouse-keeper.webp" muted loop playsinline preload="none" aria-label="Lighthouse Keeper in 3D: mirrors on a night sea turn one tap at a time, and red and blue beams light the boats until all four are safe."><source src="/clips/lighthouse-keeper.webm" type='video/webm; codecs="av01.0.05M.08"' /><source src="/clips/lighthouse-keeper.mp4" type="video/mp4" /></video></div>
-            <div class="game-text">
-              <p class="fit"><span class="devices"><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a phone"><title>Plays on a phone</title><use href="#phone" /></svg><svg class="dev" viewBox="0 0 24 24" role="img" aria-label="Plays on a computer"><title>Plays on a computer</title><use href="#computer" /></svg></span><span class="meta">1 player</span></p>
-              <h3>Lighthouse Keeper</h3>
-              <p>Turn the mirrors to light every boat before the storm hits. 70 levels, and a new one every night.</p>
-              <div class="game-foot">
-                <div class="game-btns">
-                  <a class="btn btn-play btn-small" href="https://lighthousekeeper.n8builds.dev" target="_blank" rel="noopener">Play Lighthouse Keeper</a>
-                </div>
-                <div class="game-links">
-                  <a class="gh" href="https://github.com/n8watkins/lighthouse-keeper" target="_blank" rel="noopener" aria-label="Lighthouse Keeper's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a>
-                </div>
-              </div>
-            </div>
-          </li>
-        </ul>
-      </section>
-
-      <!-- The games that need friends: a short list, and the way to a party. -->
+      <!-- The party: the real room looping on its own (no Pause: it is a picture, not a player), the
+           way to start one, and the two games that need friends. -->
       <section class="friends-only" data-zone="2" aria-labelledby="friendsTitle">
-        <!-- The heading, its line and the way to a party, on one level (one column on a phone). -->
+        <!-- The heading, its line and the way to a party, with the room beside them (one column on
+             a phone, the room under the line). -->
         <div class="friends-head">
           <div class="friends-say">
             <h2 id="friendsTitle" class="sticker" data-reveal="stamp">With friends</h2>
-            <p class="pick-line" data-reveal>These need a party. Start one, pick the Table, and everyone plays on their own phone.</p>
+            <p class="pick-line" data-reveal>Start a party and friends join on their own phones. Walk round the Floor together, or pick the Table for the two games below.</p>
           </div>
+          <figure class="friends-room" data-reveal>
+            <div class="room-view">
+              <video muted loop playsinline preload="none" poster="/clips/hero-tall-poster.webp" aria-label="A loop from the real party room: on the bar floor, a red pawn kicks a blue one over and it gets back up, a ghost points and laughs, and an orange pawn jumps.">
+                <source src="/clips/hero-tall.webm" type="video/webm" />
+                <source src="/clips/hero-tall.mp4" type="video/mp4" />
+              </video>
+              <span class="chip chip-live room-tag"><i class="live-dot" aria-hidden="true"></i>The real room</span>
+            </div>
+          </figure>
           <a class="btn btn-go btn-start friends-start" href="/start/" data-reveal>Start a party<svg class="go-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow" /></svg></a>
         </div>
         <ul class="friend-list">
@@ -313,7 +301,7 @@
            code. Side by side on a wide screen, one under the other on a phone. -->
       <section class="open" data-zone="3" aria-labelledby="openTitle">
         <h2 id="openTitle" class="sticker" data-reveal="stamp">Open source</h2>
-        <p class="pick-line" data-reveal>All of n8games is open source, MIT licensed, in one repository.</p>
+        <p class="pick-line" data-reveal>All of n8games is open source, MIT licensed, in one repository. The games with a site of their own have a repository each.</p>
         <div class="source-cards">
           <div class="credit source-card" data-reveal>
             <div class="source-top">
@@ -336,6 +324,12 @@
               <li><span class="source-game"><img class="source-icon" src="/art/tile-potato.webp" alt="" width="36" height="36" loading="lazy" />Hot Potato</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/hot-potato" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-games/tree/main/games/hot-potato" target="_blank" rel="noopener" aria-label="Hot Potato's code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span class="source-game"><img class="source-icon" src="/art/tile-who.webp" alt="" width="36" height="36" loading="lazy" />Who Am I?</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/who-am-i" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-games/tree/main/games/who-am-i" target="_blank" rel="noopener" aria-label="Who Am I?'s code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
               <li><span class="source-game"><img class="source-icon" src="/art/tile-masks.webp" alt="" width="36" height="36" loading="lazy" />Paper Masks</span><span class="game-links"><a class="how" href="https://n8builds.dev/builds/n8games/paper-masks" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tool" /></svg><span>How it's made</span></a><a class="gh" href="https://github.com/n8watkins/n8-games/tree/main/games/paper-masks" target="_blank" rel="noopener" aria-label="Paper Masks' code on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+            </ul>
+            <p class="source-h">On sites of their own</p>
+            <ul class="source-list source-own">
+              <li><span class="source-game"><img class="source-icon" src="/art/tile-werwulf.webp" alt="" width="36" height="36" loading="lazy" />Werwulf</span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/werwulf" target="_blank" rel="noopener" aria-label="Werwulf's repository on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+              <li><span class="source-game"><img class="source-icon" src="/art/tile-coldsmoke.webp" alt="" width="36" height="36" loading="lazy" />Coldsmoke</span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/coldsmoke" target="_blank" rel="noopener" aria-label="Coldsmoke's repository on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
+              <li><span class="source-game"><img class="source-icon" src="/art/tile-lighthouse.webp" alt="" width="36" height="36" loading="lazy" />Lighthouse Keeper</span><span class="game-links"><a class="gh" href="https://github.com/n8watkins/lighthouse-keeper" target="_blank" rel="noopener" aria-label="Lighthouse Keeper's repository on GitHub" title="The code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh" /></svg></a></span></li>
             </ul>
           </div>
         </div>

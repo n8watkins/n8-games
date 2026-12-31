@@ -1,7 +1,7 @@
 {
   "name": "n8games",
   "short_name": "n8games",
-  "description": "Little party games you can play right now, in the browser. Free, no app, no sign-up.",
+  "description": "Games you can play right now, in the browser, alone or with friends. Free, no app, no sign-up.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

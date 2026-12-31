@@ -200,7 +200,7 @@ Make at most a handful of rooms when checking.
 
 9. Open `https://games.n8builds.dev/api/party/config` and confirm `simLatency` is `false`, and that `turnstileSiteKey` is the site key once the bot check is on (`null` until then).
 10. Confirm `https://games.n8builds.dev/cork-and-bell/` loads over HTTPS with `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` (`SAMEORIGIN`: the party room shows the game in a frame, and no other site may) and `Referrer-Policy` headers, and that `/package.json`, `/wrangler.jsonc` and `/party-kit/README.md` answer 404.
-11. Open `https://games.n8builds.dev/` and confirm the front page shows "Join a party" and "Start a party", and that each "Play the demo" opens its game; then open the game on a laptop, make a room, and join it by PIN from a phone, typed into the front page's code field.
+11. Open `https://games.n8builds.dev/` and confirm the front page shows "Got a party code?" with "Start one" beside it, then Werwulf, Coldsmoke and Lighthouse Keeper under "Try these now", and that each "Play" button opens its game; then open the game on a laptop, make a room, and join it by PIN from a phone, typed into the front page's code field.
 12. Open `https://games.n8builds.dev/api/party/scores/cork-and-bell` and confirm it answers `{"ok":true,"top":[...]}`.
     Open `https://games.n8builds.dev/api/version` and confirm `commit` is the commit you deployed, `dirty` is `false` and `worker.id` is the version `npx wrangler deployments status --env=''` names; the line at the foot of the front page shows the same `release`.
     Confirm `carries` names the release that was live before (and the one before that), unless the deploy was made with `RELEASE_CARRY=none`.

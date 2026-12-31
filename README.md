@@ -30,7 +30,7 @@ Find the thing you want to change in the left column, then open what is on the r
 This is the home of every n8games game: each has a folder of its own under [`games/`](games).
 Who Am I? lives here too, at the Table.
 
-The front page also links three solo games that have a site and a repository of their own, and are not part of the party: [Werwulf](https://werwulf.n8builds.dev) ([code](https://github.com/n8watkins/werwulf)), the newest and first on the page, [Coldsmoke](https://coldsmoke.n8builds.dev) ([code](https://github.com/n8watkins/coldsmoke)), and [Lighthouse Keeper](https://lighthousekeeper.n8builds.dev) ([code](https://github.com/n8watkins/lighthouse-keeper)).
+The front page also links three games that have a site and a repository of their own, and are not part of the party: [Werwulf](https://werwulf.n8builds.dev) ([code](https://github.com/n8watkins/werwulf)), the newest and first on the page, [Coldsmoke](https://coldsmoke.n8builds.dev) ([code](https://github.com/n8watkins/coldsmoke)), and [Lighthouse Keeper](https://lighthousekeeper.n8builds.dev) ([code](https://github.com/n8watkins/lighthouse-keeper)).
 Only their clip, picture and prop are kept here (`site/clips/`, `site/art/`).
 
 <table>
@@ -78,7 +78,7 @@ This repository is four things: the party kit, the party room (the lobby), the i
 - [`party-kit/`](party-kit/README.md) - the rooms: PINs, seats, reconnects, bots that take over a dropped seat, and a budget that caps how much hosted time rooms may use. It runs on Cloudflare Workers and Durable Objects. Games take it from here as a dependency.
 - [`lobby/`](lobby/README.md) - the party room: one room where up to four players vote for the next game by standing in its light, play it, and come back with points. A first playable version.
 - [`games.js`](games.js), [`worker.js`](worker.js), [`site/`](site/index.html) and [`scripts/`](scripts/build-public.mjs) - the party site: one Worker that serves the front page, the party room and every hosted game beside the kit.
-  The front page opens with joining a party with its four-digit code or starting one, beside a loop of the real room; then the games to play solo (Cork & Bell, Tin Derby, Hot Potato), the games that need friends (Who Am I? and Paper Masks, at the Table), and the credits.
+  The front page opens with one row to join a party with its four-digit code or start one, and right under it the three games to try now (Werwulf, Coldsmoke and Lighthouse Keeper, each on a site of its own); then more to play solo (Cork & Bell, Tin Derby, Hot Potato), the games that need friends (Who Am I? and Paper Masks, at the Table) with a loop of the real room, and the credits.
   Starting a party is one way in, `/start/`: it makes one party, shows its code, and then asks where it plays, the Floor or the Table (the old `/table/` address sends a visit there).
   `site/test/home.test.js` checks that every game it lists is one the production wall (`lobby/wall.js`) plays, and that every link leads to a page the site serves.
 - [`games/`](games) - every game made in this repository, one self-contained folder each, with its own `package.json`, README and tests (each is an npm workspace).
