@@ -548,7 +548,7 @@ try {
   await saver.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
   await saver.waitForTimeout(1200);
   const saved = await saver.evaluate(() => [...document.querySelectorAll(".room-view video, .demo video")].map((v) => ({ paused: v.paused, poster: !!v.poster, loaded: v.readyState > 0 })));
-  check(saved.length === 6 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
+  check(saved.length === 7 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
   await saver.context().close();
 
   // ---------------------------------------------------------------- with the scripts blocked
