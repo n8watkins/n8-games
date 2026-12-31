@@ -262,17 +262,17 @@ try {
       };
       return { screen: innerHeight, ends: list.map((s) => end(document.querySelector(s))) };
     }, sels);
-  const TRY = ["coldsmoke", "lighthouse-keeper"].map((id) => `.game[data-game="${id}"]`);
-  const first = await ends(ann, ["#joinGo", "#start a", `${TRY[0]} .btn-play`]);
-  check(first.ends.every((y) => y <= first.screen), `the first screen of an upright phone holds the code field, Start one and the whole of Coldsmoke's card down to its Play button (${first.ends.join(", ")} of ${first.screen})`);
+  const NEWEST = '.game[data-game="werwulf"]';
+  const first = await ends(ann, ["#joinGo", "#start a", `${NEWEST} .btn-play`]);
+  check(first.ends.every((y) => y <= first.screen), `the first screen of an upright phone holds the code field, Start one and the whole of Werwulf's card down to its Play button (${first.ends.join(", ")} of ${first.screen})`);
   const lists = await ann.evaluate(() => ({
     tries: [...document.querySelectorAll(".try-out .game")].map((g) => [g.querySelector("h3").textContent, ...[...g.querySelectorAll(".game-btns a")].map((a) => a.textContent)]),
     solo: [...document.querySelectorAll(".solo .game")].map((g) => [g.querySelector("h3").textContent, ...[...g.querySelectorAll(".game-btns a")].map((a) => a.textContent)]),
     friends: [...document.querySelectorAll(".friend-game h3")].map((h) => h.textContent),
   }));
   check(
-    JSON.stringify(lists) === JSON.stringify({ tries: [["Coldsmoke", "Play Coldsmoke"], ["Lighthouse Keeper", "Play Lighthouse Keeper"]], solo: [["Cork & Bell", "Play solo", "Play with friends"], ["Tin Derby", "Play solo", "Play with friends"], ["Hot Potato", "Play solo"]], friends: ["Who Am I?", "Paper Masks"] }),
-    `the two games to try now, the games to play solo, each with Play solo (and the Floor's with Play with friends), and the two that need friends: ${JSON.stringify(lists)}`,
+    JSON.stringify(lists) === JSON.stringify({ tries: [["Werwulf", "Play Werwulf"], ["Coldsmoke", "Play Coldsmoke"], ["Lighthouse Keeper", "Play Lighthouse Keeper"]], solo: [["Cork & Bell", "Play solo", "Play with friends"], ["Tin Derby", "Play solo", "Play with friends"], ["Hot Potato", "Play solo"]], friends: ["Who Am I?", "Paper Masks"] }),
+    `the three games to try now, the games to play solo, each with Play solo (and the Floor's with Play with friends), and the two that need friends: ${JSON.stringify(lists)}`,
   );
   const old = await ann.evaluate(() => document.body.textContent);
   check(!/Start on the Floor|Start at the Table|How do you want to play|Coin Flip|Count to ten/.test(old) && (await ann.locator(".door, #doors, a[href='/table/'], a[href='/lobby/?start']").count()) === 0, "no old way in, no doors and no test game anywhere on the page");
@@ -307,8 +307,8 @@ try {
   // ---------------------------------------------------------------- joining with a code
   const bo = await open("Bo", LAPTOP);
   await home(bo);
-  const both = await ends(bo, TRY.map((card) => `${card} h3`));
-  check(both.ends.every((y) => y <= both.screen), `the first screen of a laptop shows both games to try now, down to their names (${both.ends.join(", ")} of ${both.screen})`);
+  const wide = await ends(bo, ["#joinGo", NEWEST]);
+  check(wide.ends.every((y) => y <= wide.screen), `the first screen of a laptop shows the whole of Werwulf's card under the party row (${wide.ends.join(", ")} of ${wide.screen})`);
   await readThrough(bo);
   await calmEntrance(bo, "a laptop");
   await looksRight(bo, "the front page on a laptop");
@@ -317,7 +317,7 @@ try {
   // are placed again meanwhile, as they are whenever another card lands or the page finishes
   // loading. (The owner saw Cork & Bell's and Who Am I?'s vanish and pop back, 2026-12-13.)
   const gone = [];
-  for (const game of ["cork-and-bell", "tin-derby", "hot-potato", "coldsmoke", "lighthouse-keeper", "who-am-i", "paper-masks"]) {
+  for (const game of ["werwulf", "cork-and-bell", "tin-derby", "hot-potato", "coldsmoke", "lighthouse-keeper", "who-am-i", "paper-masks"]) {
     const card = bo.locator(`[data-game="${game}"]`);
     await card.scrollIntoViewIfNeeded();
     const box = await card.boundingBox();
@@ -517,7 +517,11 @@ try {
         () => false,
       );
   await eve.evaluate(() => scrollTo(0, 0));
-  check(await clipPlays(eve, '.game[data-game="coldsmoke"] video'), "Coldsmoke's clip plays, muted, on the first screen");
+  check(await clipPlays(eve, '.game[data-game="werwulf"] video'), "Werwulf's clip plays, muted, on the first screen");
+  for (const id of ["coldsmoke", "lighthouse-keeper"]) {
+    await eve.locator(`.game[data-game="${id}"] video`).scrollIntoViewIfNeeded();
+    check(await clipPlays(eve, `.game[data-game="${id}"] video`), `${id}'s clip plays, muted, while it is seen`);
+  }
   await eve.locator(".room-view video").scrollIntoViewIfNeeded();
   check(await clipPlays(eve, ".room-view video"), "the real room loops in With friends, muted");
   await eve.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
@@ -566,7 +570,7 @@ try {
   await saver.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
   await saver.waitForTimeout(1200);
   const saved = await saver.evaluate(() => [...document.querySelectorAll(".room-view video, .demo video")].map((v) => ({ paused: v.paused, poster: !!v.poster, loaded: v.readyState > 0 })));
-  check(saved.length === 6 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
+  check(saved.length === 7 && saved.every((v) => v.paused && v.poster && !v.loaded), `with Save-Data on, no clip plays or loads and each shows its poster: ${JSON.stringify(saved)}`);
   await saver.context().close();
 
   // ---------------------------------------------------------------- with the scripts blocked

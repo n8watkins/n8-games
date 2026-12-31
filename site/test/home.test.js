@@ -1,6 +1,6 @@
 // The front page never offers what the site does not serve, and says what is true of each game.
 // It is plain HTML (site/index.html), so this reads the page itself: the hero joins a party or
-// starts one; the two games to try now open their own sites; each game to play solo links its own
+// starts one; the three games to try now open their own sites; each game to play solo links its own
 // page in the same tab, and the Floor's also start a party for that game; each game that needs
 // friends is one the Table can start; every way out is a page the site serves (same tab) or an
 // outside page (a new tab). Joining with a code is join.js, whose every answer is checked here; the
@@ -179,16 +179,31 @@ describe("the games to play solo", () => {
 describe("the games with a site of their own", () => {
   const games = gamesIn(tryOut);
 
-  it("are Coldsmoke and Lighthouse Keeper, for one player, and neither is in the party", () => {
-    expect(games.map((g) => g.id)).toEqual(["coldsmoke", "lighthouse-keeper"]);
-    for (const { id, players } of games) {
-      expect(players, id).toBe("1 player");
-      expect(WALL.games.has(id) || !!box(id) || !!entry(id), `${id}: not a party game`).toBe(false);
-    }
+  it("are Werwulf, Coldsmoke and Lighthouse Keeper, the first on the page, and none is in the party", () => {
+    expect(games.map((g) => g.id)).toEqual(["werwulf", "coldsmoke", "lighthouse-keeper"]);
+    expect(html.match(/data-game="([^"]+)"/)?.[1]).toBe("werwulf");
+    for (const { id } of games) expect(WALL.games.has(id) || !!box(id) || !!entry(id), `${id}: not a party game`).toBe(false);
+  });
+
+  it("two are for one player; Coldsmoke says that up to 50 ride together, with voice chat", () => {
+    // Its rooms take 64 (its README, "Ride together"); 50 is the owner's number (2026-12-30).
+    expect(games.map((g) => g.players)).toEqual(["1 player", "1 to 50 players", "1 player"]);
+    expect(games[1].text).toContain("Ride together: up to 50 people, with voice chat.");
+  });
+
+  it("only the newest is marked new, has the whole row from 640 px, and says that there is blood", () => {
+    expect([...tryOut.matchAll(/<li class="game([^"]*)" data-game="([^"]+)"/g)].map((m) => [m[2], m[1].trim()])).toEqual([["werwulf", "game-new"], ["coldsmoke", ""], ["lighthouse-keeper", ""]]);
+    expect(games.filter((g) => g.text.includes('<span class="chip">New game</span>')).map((g) => g.id)).toEqual(["werwulf"]);
+    expect(css).toMatch(/@media \(min-width: 640px\) \{\s*\.try-games \.game-new \{\s*grid-column: 1 \/ -1;/);
+    expect(games[0].text).toContain("there is blood");
   });
 
   it("each open their own site and link their own code, in a new tab", () => {
     expect(games.map((g) => g.links.map((l) => [l.text, l.href, l.target, l.rel]))).toEqual([
+      [
+        ["Play Werwulf", "https://werwulf.n8builds.dev", "_blank", "noopener"],
+        ["", "https://github.com/n8watkins/werwulf", "_blank", "noopener"],
+      ],
       [
         ["Play Coldsmoke", "https://coldsmoke.n8builds.dev", "_blank", "noopener"],
         ["", "https://github.com/n8watkins/coldsmoke", "_blank", "noopener"],
@@ -419,7 +434,13 @@ describe("every way out of the front page", () => {
     expect(whole.replace(/<[^>]+>/g, " ")).toMatch(/The Floor\s+The party room[\s\S]*The Table[\s\S]*The party kit[\s\S]*This site/);
     // Then the games, each with its own build page and its code.
     const ids = ["cork-and-bell", "tin-derby", "hot-potato", "who-am-i", "paper-masks"];
-    expect(linksIn(games).map((l) => [l.cls, l.href])).toEqual(ids.flatMap((id) => [["how", `https://n8builds.dev/builds/n8games/${id}`], ["gh", `${tree}games/${id}`]]));
+    // Last the three with a site of their own, each with its own repository (the line above the cards says so).
+    const own = gamesIn(tryOut).map((g) => g.id);
+    expect(linksIn(games).map((l) => [l.cls, l.href])).toEqual([
+      ...ids.flatMap((id) => [["how", `https://n8builds.dev/builds/n8games/${id}`], ["gh", `${tree}games/${id}`]]),
+      ...own.map((id) => ["gh", `https://github.com/n8watkins/${id}`]),
+    ]);
+    expect(open).toContain("The games with a site of their own have a repository each.");
     // Every folder it links is a real one, so no link leads nowhere.
     for (const { href } of linksIn(open).filter((l) => l.href.startsWith(tree))) expect(existsSync(resolve(SITE, "..", href.slice(tree.length))), href).toBe(true);
   });
@@ -455,10 +476,10 @@ describe("coming in", () => {
 });
 
 describe("each game's clip", () => {
-  const games = [...gamesIn(solo), ...gamesIn(tryOut)];
+  const games = [...gamesIn(tryOut), ...gamesIn(solo)];
 
   it("is the game's own video, muted and looped, its poster shown first, and nothing is loaded until it is near", () => {
-    expect(games).toHaveLength(5);
+    expect(games).toHaveLength(6);
     for (const { id, text } of games) {
       const video = text.match(/<video\b([^>]*)>/)?.[1] ?? "";
       // The smaller webm (AV1) first, the mp4 for a browser that cannot play it.
@@ -479,7 +500,7 @@ describe("each game's clip", () => {
       expect(size, file).toBeLessThan(2 * 1024 * 1024);
       total += size;
     }
-    expect(total).toBeLessThan(9 * 1024 * 1024);
+    expect(total).toBeLessThan(11 * 1024 * 1024);
     expect(SERVED).toContain("clips");
   });
 

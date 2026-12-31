@@ -518,6 +518,8 @@ a {
 .game p {
   font-size: 15.5px;
   line-height: 1.4;
+  /* No single word left on a last line. */
+  text-wrap: pretty;
   color: var(--ink-soft);
 }
 .meta {
@@ -1002,7 +1004,7 @@ a {
   margin-top: clamp(22px, 4vw, 44px);
 }
 
-/* ---------- The games to try now: two big cards ----------
+/* ---------- The games to try now: the newest across the row, two big cards under it ----------
    Room above the cards for each card's prop, which perches on the corner of its picture. */
 .try-out .sticker {
   margin-bottom: clamp(26px, 3vw, 34px);
@@ -1172,6 +1174,25 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* The newest game has its row to itself: its clip beside its words, the clip the larger part. */
+@media (min-width: 640px) {
+  .try-games .game-new {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: none;
+  }
+  .game-new .demo {
+    border-bottom: 0;
+    border-right: 3px solid var(--ink);
+  }
+  .solo-games .game-new .game-text {
+    justify-content: center;
+    padding: 20px;
+  }
+  .game-new .game-foot {
+    margin-top: 6px;
+  }
+}
 /* Two to a row: Hot Potato, the odd one out, takes the whole row, its clip beside its words. */
 @media (min-width: 640px) and (max-width: 979px) {
   .solo-games .game-potato {
@@ -1194,7 +1215,16 @@ a {
   .solo-games {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  /* Only two of these: two to a row. */
+  .try-games .game-new h3 {
+    font-size: 40px;
+  }
+  .try-games .game-new p:not(.fit) {
+    font-size: 18px;
+  }
+  .solo-games .game-new .game-text {
+    padding: 28px;
+  }
+  /* Two to a row, under the newest. */
   .try-games {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

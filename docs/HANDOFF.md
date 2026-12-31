@@ -23,8 +23,6 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
   The bot check loads there and asks for its tap, as it does at the old address, and it does not let a test browser through.
 - The preview of the front page, https://n8games-preview.n8builds.workers.dev, is a Worker of its own (`n8games-preview`).
   Nothing needs it once the page is live; deleting it waits for the owner's word.
-- #167 adds Werwulf as the first game on the page, and was written against the front page before this one.
-  It needs the order below: the party row and the games to try now share the first screen.
 - #162 is Dependabot's; nobody has looked at it yet.
 
 ## The front page, as approved
@@ -32,11 +30,12 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
 1. The name and its line.
 2. One slim row to join a party by its code, with the way to start one beside it.
    It stays on the first screen of a phone: guests type the address and then the code.
-3. "Try these now": Coldsmoke and Lighthouse Keeper, as two big cards.
+3. "Try these now": Werwulf first, across the whole row, with Coldsmoke and Lighthouse Keeper under it (the owner's order, 2026-12-30).
    On a phone at 390 by 844 the whole first card, down to its Play button, shows without scrolling.
+   Coldsmoke's card says that up to 50 people ride together with voice chat (its rooms take 64).
 4. "More to play solo": Cork & Bell, Tin Derby and Hot Potato.
 5. "With friends", with the clip of the real room, the way to start a party, and the two games for the Table.
-6. The credits, open source and the footer.
+6. The credits, open source (every game, the three with a site of their own too) and the footer.
 
 `site/test/home.test.js` and `site/test/e2e-home.mjs` hold this order, and the second one measures the first screen on a phone and a laptop.
 
@@ -44,7 +43,8 @@ Read `AGENTS.md` first, then `DEPLOY.md` before any merge that will be deployed.
 
 - Merging, deploying and every change on Cloudflare each wait for the owner's word.
 - A new look of the front page is shown to the owner before it goes live, as the real page at an address that opens on a phone.
-- Coldsmoke and Lighthouse Keeper stay on their own sites and in their own repositories; this page only links to them.
+- Werwulf, Coldsmoke and Lighthouse Keeper stay on their own sites and in their own repositories; this page only links to them.
+  None of the three has a license file, so the page does not call them MIT licensed.
 - Another agent is working on Lighthouse Keeper itself (its music and its worlds).
   Do not change that game from here.
   When its new version is live, check that the card's words ("70 levels, and a new one every night") and clip are still true.
