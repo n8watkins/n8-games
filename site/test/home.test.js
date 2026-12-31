@@ -1,10 +1,10 @@
 // The front page never offers what the site does not serve, and says what is true of each game.
 // It is plain HTML (site/index.html), so this reads the page itself: the hero joins a party or
-// starts one; each game to play solo links its own page in the same tab, and the Floor's also
-// start a party for that game; each game that needs friends is one the Table can start; every way
-// out is a page the site serves (same tab) or an outside page (a new tab). Joining with a code
-// is join.js, whose every answer is checked here; the browser suite (site/test/e2e-home.mjs)
-// joins and starts parties for real.
+// starts one; the two games to try now open their own sites; each game to play solo links its own
+// page in the same tab, and the Floor's also start a party for that game; each game that needs
+// friends is one the Table can start; every way out is a page the site serves (same tab) or an
+// outside page (a new tab). Joining with a code is join.js, whose every answer is checked here; the
+// browser suite (site/test/e2e-home.mjs) joins and starts parties for real.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -84,18 +84,22 @@ const playersText = (min, max) => (min === max ? `${min} players` : `${min} to $
 const isSource = (l) => /\b(how|gh)\b/.test(l.cls);
 
 describe("the hero", () => {
-  it("comes first: the name, Join a party, or, Start a party, and the real room", () => {
-    const at = (s) => html.indexOf(s);
+  it("comes first: the name, then one row to join a party with its code or start one, then the games to try now", () => {
+    const at = (s) => {
+      expect(html.indexOf(s), s).toBeGreaterThanOrEqual(0);
+      return html.indexOf(s);
+    };
     expect(at('id="title"')).toBeLessThan(at('<form class="join'));
-    expect(at('<form class="join')).toBeLessThan(at('<div class="or'));
-    expect(at('<div class="or')).toBeLessThan(at('id="start"'));
-    expect(at('id="start"')).toBeLessThan(at('<figure class="hero-room'));
-    expect(at('<section class="hero"')).toBeLessThan(at('<section class="solo"'));
+    expect(at('<form class="join')).toBeLessThan(at('id="start"'));
+    const row = part('<div class="party', "div");
+    for (const id of ["join", "joinCode", "joinGo", "start", "joinSay"]) expect(row, id).toContain(`id="${id}"`);
+    const order = ["hero", "try-out", "solo", "friends-only", "credits", "open"].map((name) => at(`<section class="${name}"`));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it("comes in part by part in reading order, each part a beat after the one before, and waits on no scrolling", () => {
     const delays = [...hero.matchAll(/class="[^"]*\benter\b[^"]*\bd-(\d+)\b[^"]*"/g)].map((m) => Number(m[1]));
-    expect(delays).toHaveLength(5);
+    expect(delays).toHaveLength(2);
     expect([...delays].sort((a, b) => a - b)).toEqual(delays);
     for (const d of delays) expect(css, `d-${d}`).toContain(`.d-${d} {\n  --d: ${d};\n}`);
     expect(hero).not.toContain("data-reveal");
@@ -108,20 +112,13 @@ describe("the hero", () => {
 
   it("starts a party at /start/, a page the site serves, in the same tab", () => {
     const start = part('<div class="start', "div");
-    expect(linksIn(start).map((l) => [l.text, l.href, l.target])).toEqual([["Start a party", "/start/", null]]);
+    expect(linksIn(start).map((l) => [l.text, l.href, l.target])).toEqual([["Start one", "/start/", null]]);
+    expect(start).toContain("No party yet?");
     expect(servedPage("/start/")).toBe(true);
   });
 
-  it("loops the real room, muted, and the clip ships at a size a phone can afford", () => {
-    const video = hero.match(/<video\b([^>]*)>/)?.[1] ?? "";
-    for (const word of ["autoplay", "muted", "loop", "playsinline"]) expect(video, word).toContain(word);
-    expect(video).toMatch(/aria-label="[^"]+"/);
-    for (const file of ["clips/hero-tall.webm", "clips/hero-tall.mp4", "clips/hero-tall-poster.webp"]) {
-      const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
-      expect(size, file).toBeGreaterThan(0);
-      expect(size, file).toBeLessThan(512 * 1024);
-      expect(hero, file).toContain(`"/${file}"`);
-    }
+  it("holds no clip, so nothing pushes the games to try now off the first screen", () => {
+    expect(hero).not.toMatch(/<video\b|<img\b/);
   });
 });
 
@@ -220,6 +217,22 @@ describe("the games that need friends", () => {
     for (const g of games) expect(g.links.filter((l) => !isSource(l)), g.id).toEqual([]);
     expect(linksIn(friends).filter((l) => !isSource(l)).map((l) => [l.text, l.href])).toEqual([["Start a party", "/start/"]]);
   });
+
+  it("come after the real room, looping and muted, loaded only when it is near, at a size a phone can afford", () => {
+    const room = part('<figure class="friends-room"', "figure");
+    const video = room.match(/<video\b([^>]*)>/)?.[1] ?? "";
+    for (const word of ["muted", "loop", "playsinline", 'preload="none"']) expect(video, word).toContain(word);
+    expect(video).toMatch(/aria-label="[^"]+"/);
+    for (const file of ["clips/hero-tall.webm", "clips/hero-tall.mp4", "clips/hero-tall-poster.webp"]) {
+      const size = statSync(join(SITE, file), { throwIfNoEntry: false })?.size ?? 0;
+      expect(size, file).toBeGreaterThan(0);
+      expect(size, file).toBeLessThan(512 * 1024);
+      expect(room, file).toContain(`"/${file}"`);
+    }
+    expect(friends.indexOf('<figure class="friends-room"')).toBeLessThan(friends.indexOf('class="friend-game"'));
+    // No clip starts by itself: home.js plays each one while it is seen.
+    expect(html).not.toMatch(/<video\b[^>]*\bautoplay\b/);
+  });
 });
 
 describe("each game card's top row", () => {
@@ -260,8 +273,8 @@ describe("the sections", () => {
   it("each have the same heading sticker, one color down the page", () => {
     const headings = [...html.matchAll(/<h2 id="(\w+)" class="([^"]+)"/g)].map(([, id, cls]) => [id, cls]);
     expect(headings).toEqual([
-      ["soloTitle", "sticker"],
       ["tryTitle", "sticker"],
+      ["soloTitle", "sticker"],
       ["friendsTitle", "sticker"],
       ["creditsTitle", "sticker"],
       ["openTitle", "sticker"],
@@ -270,11 +283,17 @@ describe("the sections", () => {
   });
 
   it("are set apart by space alone, the same before each: no lines between them", () => {
-    expect(css).toMatch(/\.solo,\s*\.try-out,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
+    expect(css).toMatch(/\.solo,\s*\.friends-only,\s*\.credits,\s*\.open \{\s*margin-top: var\(--section-gap\);\s*\}/);
     expect(css).toMatch(/--section-gap: clamp\(\d+px, \d+vw, \d+px\);/);
     expect(css).not.toMatch(/\.(solo|try-out|friends-only|credits|open)::before/);
     // No section sets a space of its own.
-    expect(css).not.toMatch(/\n\.(solo|try-out|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
+    expect(css).not.toMatch(/\n\.(solo|friends-only|credits|open) \{[^}]*margin-top: (?!var\(--section-gap\))/);
+  });
+
+  it("but the games to try now follow the hero closely: they belong to the first screen", () => {
+    const most = Number(css.match(/\n\.try-out \{\s*margin-top: clamp\(\d+px, \d+vw, (\d+)px\);\s*\}/)?.[1]);
+    const least = Number(css.match(/--section-gap: clamp\((\d+)px/)[1]);
+    expect(most).toBeLessThan(least / 2);
   });
 });
 
@@ -285,24 +304,17 @@ describe("the parts below the hero", () => {
   });
 });
 
-describe("the hero on an upright phone", () => {
-  it("shows the name and its line, then the room, then Join, or, Start; two columns from 760 px and sideways", () => {
-    expect(css).toMatch(/\.hero \{[^}]*grid-template-areas: "name" "room" "actions";/);
-    expect(css).toMatch(/@media \(min-width: 760px\) \{\s*\.hero \{[^}]*grid-template-areas: "name actions" "room actions";/);
-    expect(css).toMatch(/@media \(max-height: 500px\) and \(orientation: landscape\) \{\s*\.hero \{[^}]*grid-template-areas: "name actions" "room actions";/);
+describe("how the hero and the real room are laid out", () => {
+  it("the hero is one column on an upright phone: the name, then the party row; side by side from 760 px and sideways", () => {
+    expect(css).toMatch(/\.hero \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+    const two = String.raw`\{\s*\.hero \{[^}]*grid-template-columns: minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\);`;
+    expect(css).toMatch(new RegExp(String.raw`@media \(min-width: 760px\) ` + two));
+    expect(css).toMatch(new RegExp(String.raw`@media \(max-height: 500px\) and \(orientation: landscape\) ` + two));
   });
 
-  it("brings the room in right after the line, then Join, the or and Start, a beat apart; elsewhere the page's own order", () => {
-    const beat = (block, sel) => Number(block.match(new RegExp(`\\.hero ${sel.replace(".", "\\.")} \\{\\s*--d: (\\d+);`))?.[1]);
-    const phone = css.slice(css.indexOf("On an upright phone the room comes in"));
-    const wide = phone.slice(phone.indexOf("@media (min-width: 760px), (max-height: 500px) and (orientation: landscape)"));
-    const line = Number(hero.match(/hero-line enter d-(\d+)/)[1]);
-    const upright = [".hero-room", ".join", ".or", ".start"].map((s) => beat(phone, s));
-    expect(upright[0]).toBeGreaterThan(line);
-    expect([...upright].sort((a, b) => a - b)).toEqual(upright);
-    // Two columns: the page's own order, as the classes in the markup give it.
-    const own = (cls) => Number(hero.match(new RegExp(`class="${cls}[^"]*\\bd-(\\d+)`))[1]);
-    expect([".join", ".or", ".start", ".hero-room"].map((s) => beat(wide, s))).toEqual([own("join"), own("or"), own("start"), own("hero-room")]);
+  it("the room is under the words in With friends on a phone, and beside them and the button from 640 px", () => {
+    expect(css).toMatch(/\.friends-head \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(css).toMatch(/@media \(min-width: 640px\) \{\s*\.friends-head \{[^}]*grid-template-areas: "say room" "start room";/);
   });
 
   it("crops the room's clip from the top, never the sides or the floor: 2 by 1 on a phone, 16 by 9 wide", () => {
@@ -317,7 +329,8 @@ describe("starting a party is one way in", () => {
   it("every Start a party and Play with friends goes to /start/, and nothing to the old ways", () => {
     const starts = linksIn(html).filter((l) => l.href.startsWith("/start/"));
     expect(starts.map((l) => [l.text, l.href])).toEqual([
-      ["Start a party", "/start/"],
+      // The hero's, under "No party yet?".
+      ["Start one", "/start/"],
       ["Play with friends", "/start/?game=cork-and-bell"],
       ["Play with friends", "/start/?game=tin-derby"],
       ["Start a party", "/start/"],
@@ -436,7 +449,7 @@ describe("coming in", () => {
   });
 
   it("below the hero every part waits its turn", () => {
-    const below = html.slice(html.indexOf('<section class="solo"'));
+    const below = html.slice(html.indexOf('<section class="try-out"'));
     expect((below.match(/data-reveal/g) ?? []).length).toBeGreaterThan(10);
   });
 });
@@ -515,11 +528,11 @@ describe("joining with a code (join.js)", () => {
     expect(joinPath("0042")).toBe("/lobby/?join=0042");
   });
 
-  it("is one big four-digit field with a Join button, in the hero", () => {
+  it("is one four-digit field with a Join button, in the hero", () => {
     const form = part('<form class="join', "form");
     expect(form).toContain('action="/lobby/"');
     expect(form).toMatch(/<input [^>]*id="joinCode"[^>]*name="join"[^>]*inputmode="numeric"[^>]*maxlength="4"/);
-    expect(form).toMatch(/<label class="join-title" for="joinCode">Join a party<\/label>/);
+    expect(form).toMatch(/<label class="join-title" for="joinCode">Got a party code\?<\/label>/);
     expect(form).toMatch(/<button [^>]*id="joinGo" type="submit">Join<\/button>/);
     expect(hero).toContain('id="joinCode"');
   });

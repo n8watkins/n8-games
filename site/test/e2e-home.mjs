@@ -3,8 +3,9 @@
 //
 //   node site/test/e2e-home.mjs [--base=http://localhost:8791] [--out=/tmp/claude-front-page/shots]
 //
-// Ann, on an upright phone, sees the hero first (the name, the real room, Join a party, or, Start
-// a party), then the games to play solo, the games that need friends, the credits, open source and the
+// Ann, on an upright phone, sees the hero first (the name, then one row to join a party with its
+// code or start one) and the first game to try now under it, all on the first screen; then the
+// games to play solo, the games that need friends with the real room, the credits, open source and the
 // n8builds footer. The hero comes in first, in reading order, and nothing below it starts before
 // it has finished; then the rest comes in one part at a time, in page order. She starts a party:
 // she sees its real code, picks the Floor and lands in the room with that code. Back on the front
@@ -71,7 +72,7 @@ function recordEntrances() {
   const t0 = performance.now();
   const at = () => performance.now() - t0;
   window.__entrances = { hero: [], heroEnd: 0, reveals: [] };
-  const isHero = (el) => el.closest?.("#hero") && el.matches?.(".plate, .enter, .or span");
+  const isHero = (el) => el.closest?.("#hero") && el.matches?.(".plate, .enter");
   // Whether the animation `name` on `el` plays a set number of times (an entrance), not endlessly
   // (a shine), by the element's own style. (Not by its live animations: a page that draws no frame
   // for longer than an entrance dispatches its start and end together, and a finished entrance
@@ -223,7 +224,8 @@ try {
   /** The entrances so far: the hero first and whole, then the rest one at a time in page order. */
   async function calmEntrance(page, label) {
     const e = await page.evaluate(() => window.__entrances);
-    check(e.hero.length >= 6 && e.heroEnd > 0, `${label}: the hero comes in part by part (${e.hero.length} parts, done at ${Math.round(e.heroEnd)} ms)`);
+    // The name, its line and the party row.
+    check(e.hero.length >= 3 && e.heroEnd > 0, `${label}: the hero comes in part by part (${e.hero.length} parts, done at ${Math.round(e.heroEnd)} ms)`);
     const first = e.reveals[0]?.t ?? Infinity;
     // Within a frame: the page goes on when the hero's animations report finished, which is in the
     // same frame as, but just before, the animationend events this timeline takes its end from (a
@@ -246,20 +248,31 @@ try {
   await home(ann);
   const order = await ann.evaluate(() => {
     const top = (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? -1;
-    return { join: top("#join"), start: top("#start"), room: top(".hero-room"), solo: top(".solo"), friends: top(".friends-only"), credits: top(".credits"), open: top(".open"), foot: top(".n8-foot") };
+    return { name: top("#title"), party: top("#party"), tryOut: top(".try-out"), solo: top(".solo"), friends: top(".friends-only"), room: top(".room-view"), list: top(".friend-list"), credits: top(".credits"), open: top(".open"), foot: top(".n8-foot") };
   });
-  check(order.room > 0 && order.room < order.join && order.join < order.start && order.start < order.solo && order.solo < order.friends && order.friends < order.credits && order.credits < order.open && order.open < order.foot, `the hero comes first (the real room, Join, Start), then the games to play solo, with friends, the credits, open source and the footer: ${JSON.stringify(order)}`);
-  // On an upright phone the room shows under the name, so it comes in before Join, the "or" and Start.
-  const beats = await ann.evaluate(() => ["#hero .hero-room", "#join", "#hero .or", "#start"].map((s) => Number(getComputedStyle(document.querySelector(s)).getPropertyValue("--d"))));
-  check(beats.every((d, i) => !i || d > beats[i - 1]), `and comes in in that order: the room, Join, or, Start (${beats.join(", ")} ms)`);
-  check(await ann.evaluate(() => document.getElementById("join").getBoundingClientRect().top < innerHeight), "the code field is in the first screen of an upright phone");
+  const tops = Object.values(order);
+  check(tops[0] > 0 && tops.every((y, i) => !i || y > tops[i - 1]), `the hero comes first (the name, the party row), then the games to try now, more to play solo, with friends (the real room, then its games), the credits, open source and the footer: ${JSON.stringify(order)}`);
+  // Where a part ends once it has come in: its layout box, so an entrance still playing does not count.
+  const ends = (page, sels) =>
+    page.evaluate((list) => {
+      const end = (el) => {
+        let y = el.offsetHeight;
+        for (let a = el; a; a = a.offsetParent) y += a.offsetTop;
+        return y;
+      };
+      return { screen: innerHeight, ends: list.map((s) => end(document.querySelector(s))) };
+    }, sels);
+  const TRY = ["coldsmoke", "lighthouse-keeper"].map((id) => `.game[data-game="${id}"]`);
+  const first = await ends(ann, ["#joinGo", "#start a", `${TRY[0]} .btn-play`]);
+  check(first.ends.every((y) => y <= first.screen), `the first screen of an upright phone holds the code field, Start one and the whole of Coldsmoke's card down to its Play button (${first.ends.join(", ")} of ${first.screen})`);
   const lists = await ann.evaluate(() => ({
+    tries: [...document.querySelectorAll(".try-out .game")].map((g) => [g.querySelector("h3").textContent, ...[...g.querySelectorAll(".game-btns a")].map((a) => a.textContent)]),
     solo: [...document.querySelectorAll(".solo .game")].map((g) => [g.querySelector("h3").textContent, ...[...g.querySelectorAll(".game-btns a")].map((a) => a.textContent)]),
     friends: [...document.querySelectorAll(".friend-game h3")].map((h) => h.textContent),
   }));
   check(
-    JSON.stringify(lists) === JSON.stringify({ solo: [["Cork & Bell", "Play solo", "Play with friends"], ["Tin Derby", "Play solo", "Play with friends"], ["Hot Potato", "Play solo"]], friends: ["Who Am I?", "Paper Masks"] }),
-    `the games to play solo, each with Play solo (and the Floor's with Play with friends), and the two that need friends: ${JSON.stringify(lists)}`,
+    JSON.stringify(lists) === JSON.stringify({ tries: [["Coldsmoke", "Play Coldsmoke"], ["Lighthouse Keeper", "Play Lighthouse Keeper"]], solo: [["Cork & Bell", "Play solo", "Play with friends"], ["Tin Derby", "Play solo", "Play with friends"], ["Hot Potato", "Play solo"]], friends: ["Who Am I?", "Paper Masks"] }),
+    `the two games to try now, the games to play solo, each with Play solo (and the Floor's with Play with friends), and the two that need friends: ${JSON.stringify(lists)}`,
   );
   const old = await ann.evaluate(() => document.body.textContent);
   check(!/Start on the Floor|Start at the Table|How do you want to play|Coin Flip|Count to ten/.test(old) && (await ann.locator(".door, #doors, a[href='/table/'], a[href='/lobby/?start']").count()) === 0, "no old way in, no doors and no test game anywhere on the page");
@@ -294,6 +307,8 @@ try {
   // ---------------------------------------------------------------- joining with a code
   const bo = await open("Bo", LAPTOP);
   await home(bo);
+  const both = await ends(bo, TRY.map((card) => `${card} h3`));
+  check(both.ends.every((y) => y <= both.screen), `the first screen of a laptop shows both games to try now, down to their names (${both.ends.join(", ")} of ${both.screen})`);
   await readThrough(bo);
   await calmEntrance(bo, "a laptop");
   await looksRight(bo, "the front page on a laptop");
@@ -502,7 +517,9 @@ try {
         () => false,
       );
   await eve.evaluate(() => scrollTo(0, 0));
-  check(await clipPlays(eve, ".room-view video"), "the real room loops in the hero, muted");
+  check(await clipPlays(eve, '.game[data-game="coldsmoke"] video'), "Coldsmoke's clip plays, muted, on the first screen");
+  await eve.locator(".room-view video").scrollIntoViewIfNeeded();
+  check(await clipPlays(eve, ".room-view video"), "the real room loops in With friends, muted");
   await eve.locator('.game[data-game="cork-and-bell"] video').scrollIntoViewIfNeeded();
   check(await clipPlays(eve, '.game[data-game="cork-and-bell"] video'), "a game's clip plays, muted, while it is seen");
   const outside = await eve.evaluate(() => [...document.querySelectorAll("a[href^='http']")].filter((a) => a.target !== "_blank" || !/noopener/.test(a.rel)).map((a) => a.href));
@@ -535,8 +552,9 @@ try {
       .map((a) => `${a.effect?.target?.className}: ${a.animationName ?? a.transitionProperty}`),
     hidden: [...document.querySelectorAll("[data-reveal]")].filter((el) => getComputedStyle(el).opacity !== "1").length,
     moved: [...document.querySelectorAll("[data-reveal], .enter")].filter((el) => getComputedStyle(el).transform !== "none").length,
-    room: !document.querySelector(".room-view video").paused,
   }));
+  await calm.locator(".room-view video").scrollIntoViewIfNeeded();
+  still.room = await clipPlays(calm, ".room-view video");
   check(still.moving.length === 0 && still.hidden === 0 && still.moved === 0 && still.room, `with reduced motion the parts fade in (nothing moves, everything is in view in the end) and the clips still play: ${JSON.stringify(still)}`);
   await calm.context().close();
 

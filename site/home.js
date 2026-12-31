@@ -491,20 +491,9 @@ function wakeClips() {
     v.defaultMuted = true;
   }
   // A visitor who asked the browser to save data gets each clip's poster and no video: nothing
-  // plays, and nothing more is fetched. (Reduced motion does not stop the clips: the owner wants
-  // them to play by themselves either way.)
-  if (navigator.connection?.saveData === true) {
-    for (const v of clips) {
-      v.removeAttribute("autoplay");
-      v.preload = "none";
-      v.pause();
-      // Cancels what the hero already began to fetch; the poster stays.
-      v.querySelectorAll("source").forEach((s) => s.remove());
-      v.removeAttribute("src");
-      v.load();
-    }
-    return;
-  }
+  // plays, and nothing is fetched (each is preload="none" in the markup and none starts by itself).
+  // (Reduced motion does not stop the clips: the owner wants them to play by themselves either way.)
+  if (navigator.connection?.saveData === true) return;
   const play = (v, on) => (on ? v.play().catch(() => {}) : v.pause());
   if (!("IntersectionObserver" in window)) {
     clips.forEach((v) => play(v, true));
